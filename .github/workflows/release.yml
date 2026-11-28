@@ -52,10 +52,8 @@ jobs:
         name: Install pnpm
         with:
           # Keep identical to build.yml and to package.json's `packageManager`.
-          # Both workflows must read/write `pnpm-lock.yaml` in the same format
-          # (`lockfileVersion: 9.0`); letting them drift 9-vs-latest is how
-          # build.yml silently broke.
-          version: 10.15.0
+          # Both workflows must read/write `pnpm-lock.yaml` with the same pnpm.
+          version: 12.23.0
           run_install: false
 
       - name: Get pnpm store directory

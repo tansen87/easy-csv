@@ -35,20 +35,11 @@ jobs:
         with:
           node-version: 20
 
-      - name: Enable Corepack
-        run: corepack enable
-
-      - name: Install pnpm
-        run: corepack prepare pnpm@10.15.0 --activate
-
       - uses: pnpm/action-setup@v4
         with:
-          # Pinned, NOT `latest`. `pnpm-lock.yaml` is `lockfileVersion: 9.0`;
-          # `latest` silently moved to pnpm 12, whose `--frozen-lockfile`
-          # refuses that format — which is what broke this workflow on all
-          # three platforms at "Install frontend dependencies" (2026-09-26).
-          # Keep in sync with package.json's `packageManager`.
-          version: 10.15.0
+          # Pinned, NOT `latest`. Keep in sync with package.json's
+          # `packageManager`; the lockfile is written by this exact pnpm.
+          version: 12.23.0
 
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
