@@ -1,12 +1,15 @@
 /** Update dialog + update settings */
 export const zhUpdate = {
   updateDownloadAndInstall: "下载并安装",
-  updateDownloading: "正在下载…",
-  updateInstalling: "正在安装…",
+  updateDownloading: "正在下载",
+  updateInstalling: "正在安装",
   updateReleaseNotes: "更新说明",
   updateSource: "更新源",
   updatePublishedAt: "发布时间",
   updateCheckFailed: "检查更新失败",
+  updateAvailableToast: "发现新版本 {version}",
+  updateUpToDate: "当前已是最新版本 ({version})",
+  updateViewDetails: "查看详情",
   updateInstallFailed: "安装更新失败",
   updateManualDownload: "打开下载页",
   updateManualDownloadHint: "无法自动更新时, 可手动下载安装包",

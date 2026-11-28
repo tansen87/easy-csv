@@ -291,6 +291,7 @@ function AppContent() {
   // Windows installer quits the app before replacing it.
   const updater = useUpdater({
     showToast,
+    checkFailedLabel: t.updateCheckFailed,
     beforeInstall: () => session.flushSession(),
   });
 
@@ -354,15 +355,42 @@ function AppContent() {
     setAIConfig(config);
   }, []);
 
-  // Check for updates. Interactive checks always surface the dialog; the
-  // caller decides, because a silent startup check must not pop one open.
+  // Check for updates. A manual check reports through a **toast** now (design
+  // 084 feedback): popping the whole dialog to say "no update" was a surface
+  // for a one-bit answer. An available update carries an action that opens the
+  // dialog — downloading/installing still lives there. The silent startup
+  // check stays silent and only lights the Help menu's dot.
   const checkForUpdates = useCallback(
     async (options?: { silent?: boolean }) => {
       const result = await updater.check(options);
-      if (!options?.silent) ui.setShowUpdateDialog(true);
+      if (!options?.silent) {
+        if (result?.update) {
+          showToast(
+            t.updateAvailableToast.replace("{version}", result.version),
+            "info",
+            {
+              // Actionable toasts need more than the 5 s default: reading the
+              // message, deciding and reaching for the button takes a while.
+              duration: 8000,
+              action: {
+                label: t.updateViewDetails,
+                onClick: () => ui.setShowUpdateDialog(true),
+              },
+            },
+          );
+        } else if (result) {
+          showToast(
+            t.updateUpToDate.replace(
+              "{version}",
+              result.currentVersion || updater.appVersion || "",
+            ),
+            "success",
+          );
+        }
+      }
       return result;
     },
-    [updater, ui],
+    [updater, ui, showToast, t],
   );
 
   // Silent update check shortly after launch. Delayed so it

@@ -370,6 +370,9 @@ export interface Translations {
   updateSource: string;
   updatePublishedAt: string;
   updateCheckFailed: string;
+  updateAvailableToast: string;
+  updateUpToDate: string;
+  updateViewDetails: string;
   updateInstallFailed: string;
   updateManualDownload: string;
   updateManualDownloadHint: string;

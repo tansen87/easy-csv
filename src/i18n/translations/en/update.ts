@@ -1,11 +1,14 @@
 /** Update dialog + update settings */
 export const enUpdate = {
   updateDownloadAndInstall: "Download and install",
-  updateDownloading: "Downloading…",
-  updateInstalling: "Installing…",
+  updateDownloading: "Downloading",
+  updateInstalling: "Installing",
   updateReleaseNotes: "Release notes",
   updateSource: "Update source",
   updatePublishedAt: "Published",
+  updateAvailableToast: "Update available: {version}",
+  updateUpToDate: "You're on the latest version ({version})",
+  updateViewDetails: "View details",
   updateCheckFailed: "Update check failed",
   updateInstallFailed: "Update install failed",
   updateManualDownload: "Open download page",

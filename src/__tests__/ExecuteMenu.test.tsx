@@ -452,17 +452,16 @@ describe("update check feedback on the Help button (design 022 §5.4)", () => {
       '[aria-haspopup="menu"][data-checking]',
     ) as HTMLButtonElement;
 
-  it("runs the shared bottom line while a check is in flight", () => {
+  it("carries no in-flight animation while a check is in flight", () => {
     const { container } = renderMenu({ isCheckingUpdate: true });
     const help = helpButton(container);
 
     expect(help).toBeTruthy();
+    // `data-checking` is only a test hook now: the check reports through a
+    // toast when it lands, and the menu bar never animates (design 084).
     expect(help.getAttribute("data-checking")).toBe("true");
-    // Same 2px indeterminate line as the execute button runs.
-    expect(help.className).toContain("update-busy");
-    // `::after` needs a positioning context and must not spill past the button.
-    expect(help.className).toContain("relative");
-    expect(help.className).toContain("overflow-hidden");
+    expect(help.className).not.toContain("update-busy");
+    expect(help.className).not.toContain("exec-busy");
   });
 
   it("stays clickable while a check is in flight (a slow check must not lock Help away)", () => {

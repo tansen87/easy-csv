@@ -23,6 +23,8 @@ interface UseUpdaterOptions {
     message: string,
     type?: "info" | "success" | "warning" | "error",
   ) => void;
+  /** Localized prefix for check failures ("检查更新失败"). */
+  checkFailedLabel?: string;
   /**
    * Persist user state immediately before the installer takes over. On Windows
    * the installer quits the app, so this is the last reliable moment to flush —
@@ -37,7 +39,11 @@ interface UseUpdaterOptions {
  * progress and the install hand-off. Dialog visibility stays with the caller,
  * because a silent check must not open a dialog on its own.
  */
-export function useUpdater({ showToast, beforeInstall }: UseUpdaterOptions) {
+export function useUpdater({
+  showToast,
+  checkFailedLabel,
+  beforeInstall,
+}: UseUpdaterOptions) {
   const [updateInfo, setUpdateInfo] = useState<UpdateSession | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
@@ -93,7 +99,7 @@ export function useUpdater({ showToast, beforeInstall }: UseUpdaterOptions) {
         setError(message);
         // A silent check must never interrupt the user with a toast.
         if (!options?.silent) {
-          showToast(`Failed to check for updates: ${message}`, "error");
+          showToast(`${checkFailedLabel ?? "Failed to check for updates"}: ${message}`, "error");
         }
         return null;
       } finally {

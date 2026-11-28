@@ -706,9 +706,6 @@
    indeterminate line sliding along an edge. Everything about it is shared,
    because it means the same thing everywhere it appears:
      - `.exec-busy`      - "Execute" while a run is in flight;
-     - `.update-busy`    - Help while an update check is in flight, so a manual
-                           check is visible instead of looking like a click
-                           that did nothing;
      - `.run-rail-sweep` - the run rail under the tab strip (HomeView). It is a
                            real node rather than a `::after` because the rail
                            already holds the determinate fill, and it paints
@@ -725,7 +722,6 @@
   }
 }
 .exec-busy::after,
-.update-busy::after,
 .run-rail-sweep {
   content: "";
   position: absolute;
@@ -742,7 +738,6 @@
    width tint says "in flight" without it, and all three hosts stay identical. */
 @media (prefers-reduced-motion: reduce) {
   .exec-busy::after,
-  .update-busy::after,
   .run-rail-sweep {
     animation: none;
     width: 100%;

@@ -989,12 +989,11 @@ export const MainMenu = React.memo(function MainMenu({
         {/* Help menu - help dialog + check update. The entry stays clickable in
             every state: a slow check must not lock away the Help Center. The
             "update found" dot inherited from the former standalone button lives
-            on this button's top-right. The check itself gets the same 2px
-            indeterminate bottom line as the "Execute" button: a
-            manual check otherwise looks like a click that did nothing until the
-            dialog finally opens. The marker is `data-checking`, deliberately not
-            `data-busy` - the execute button is the only `data-busy` menu trigger
-            (ExecuteMenu.test.tsx). */}
+            on this button's top-right. There is deliberately **no** in-flight
+            animation: the check reports through a toast when it lands (design
+            084 feedback), so the menu bar never flickers. `data-checking` is a
+            test hook only, deliberately not `data-busy` - the execute button is
+            the only `data-busy` menu trigger (ExecuteMenu.test.tsx). */}
         <div className="relative">
           <button
             onClick={() => toggleMenu("help")}
@@ -1004,11 +1003,8 @@ export const MainMenu = React.memo(function MainMenu({
             data-checking={isCheckingUpdate ? "true" : "false"}
             data-menu-trigger="help"
             className={cn(
-              "relative flex items-center gap-1.5 overflow-hidden rounded-md px-3 py-1.5 text-xs font-medium text-primary transition-colors",
+              "relative flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary transition-colors",
               activeMenu === "help" ? "bg-primary/12" : "hover:bg-primary/10",
-              // The in-flight line is purely additive - no dimming, no
-              // `cursor-not-allowed`, no `disabled`.
-              isCheckingUpdate && "update-busy",
             )}
           >
             {t.help}
