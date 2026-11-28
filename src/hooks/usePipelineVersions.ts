@@ -270,12 +270,7 @@ export function usePipelineVersions(
         const content = await invoke<string>("load_pipeline_versions", {
           pipelineId: targetTabId,
         });
-        const versions: PipelineVersion[] = JSON.parse(content).map(
-          (v: any) => ({
-            ...v,
-            steps: v.steps.map(reconstructStep).filter(Boolean),
-          }),
-        );
+        const versions: PipelineVersion[] = JSON.parse(content);
 
         setTabs((prev) =>
           prev.map((tab) =>
