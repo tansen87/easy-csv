@@ -173,8 +173,8 @@ describe("VariablePanel", () => {
     const onChange = vi.fn();
     renderPanel({ onChange });
     fireEvent.click(screen.getByLabelText("{{dateRange}} 变量操作"));
-    // 类型用共享 Select:聚焦即展开,点选项提交
-    fireEvent.focus(screen.getByRole("combobox", { name: "{{dateRange}} 类型" }));
+    // 类型用共享 Select:点击展开,点选项提交
+    fireEvent.click(screen.getByRole("combobox", { name: "{{dateRange}} 类型" }));
     fireEvent.click(screen.getByRole("option", { name: "数值" }));
     expect(onChange).toHaveBeenCalledWith([
       {
@@ -220,7 +220,7 @@ describe("VariablePanel", () => {
     fireEvent.change(input, { target: { value: "amountLimit" } });
     expect(screen.getByText("变量名已存在")).toBeInTheDocument();
     fireEvent.change(input, { target: { value: "outDir" } });
-    fireEvent.focus(screen.getByRole("combobox", { name: "类型" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "类型" }));
     fireEvent.click(screen.getByRole("option", { name: "路径" }));
     fireEvent.click(screen.getByText("添加"));
     expect(onChange).toHaveBeenCalledWith([

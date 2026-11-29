@@ -86,6 +86,10 @@ export function Select({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const portalListRef = useRef<HTMLDivElement>(null);
+  // Focus fires between mousedown and click. Remember the state from before
+  // focus so the first click still opens and the second one closes, even when
+  // the field was not focused yet.
+  const openAtMouseDownRef = useRef<boolean | null>(null);
 
   const filteredOptions = searchValue
     ? options.filter((opt) =>
@@ -172,9 +176,18 @@ export function Select({
       onChange(optValue);
       setIsOpen(false);
       setSearchValue("");
+      openAtMouseDownRef.current = null;
     },
     [onChange],
   );
+
+  /** Click the input to open the list, click again to put it away. */
+  const handleInputClick = useCallback(() => {
+    const wasOpen = openAtMouseDownRef.current ?? isOpen;
+    openAtMouseDownRef.current = null;
+    setIsOpen(!wasOpen);
+    setSearchValue("");
+  }, [isOpen]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -234,7 +247,7 @@ export function Select({
     size === "md"
       ? "w-full h-8 px-3 pr-8 text-sm border rounded-md bg-background"
       : "w-full h-8 px-3 pr-8 text-xs border rounded-md bg-background",
-    "outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
+    "outline-none transition-colors hover:border-brand-border focus-visible:ring-2 focus-visible:ring-ring/40",
     height,
   );
 
@@ -297,8 +310,8 @@ export function Select({
                   onMouseEnter={() => setActiveIndex(index)}
                   className={`w-full px-2 py-1.5 text-xs text-left transition-colors truncate rounded-md ${
                     activeIndex === index
-                      ? "bg-accent text-accent-foreground"
-                      : "hover:bg-accent"
+                      ? "bg-brand-soft text-brand"
+                      : "hover:bg-brand-soft hover:text-brand"
                   }`}
                 >
                   {opt.label}
@@ -336,8 +349,14 @@ export function Select({
         onChange={(e) => {
           setSearchValue(e.target.value);
           setIsOpen(true);
+          openAtMouseDownRef.current = null;
         }}
-        onFocus={() => setIsOpen(true)}
+        // No onFocus opening: focusing the field (autofocus, Tab, restore)
+        // must not pop the list. Click toggles, Arrow keys / Enter open.
+        onMouseDown={() => {
+          openAtMouseDownRef.current = isOpen;
+        }}
+        onClick={handleInputClick}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         className={inputClassName}
@@ -348,12 +367,13 @@ export function Select({
         aria-hidden="true"
         onClick={() => {
           setIsOpen(!isOpen);
-          if (!isOpen) setSearchValue("");
+          setSearchValue("");
+          openAtMouseDownRef.current = null;
         }}
-        className="absolute right-1 top-1/2 -translate-y-1/2 p-1 hover:bg-accent rounded transition-colors"
+        className="group absolute right-1 top-1/2 -translate-y-1/2 p-1 hover:bg-brand-soft rounded transition-colors"
       >
         <ChevronDown
-          className={`${iconSize} text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
+          className={`${iconSize} text-muted-foreground group-hover:text-brand transition-[transform,color] ${isOpen ? "rotate-180" : ""}`}
         />
       </button>
       {isOpen &&

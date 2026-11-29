@@ -152,7 +152,7 @@ describe("QuickActionDialog", () => {
 
   it("portals the select list out of the scroll body so it is never clipped", () => {
     renderDialog({ kind: "filter" });
-    fireEvent.focus(screen.getAllByRole("combobox")[0]);
+    fireEvent.click(screen.getAllByRole("combobox")[0]);
 
     const dialog = screen.getByRole("dialog");
     const list = screen.getByRole("listbox");
@@ -162,7 +162,7 @@ describe("QuickActionDialog", () => {
 
   it("keeps the panel open when picking from a portaled select list", () => {
     const { onClose } = renderDialog({ kind: "filter" });
-    fireEvent.focus(screen.getAllByRole("combobox")[0]);
+    fireEvent.click(screen.getAllByRole("combobox")[0]);
 
     const option = screen.getByRole("option", { name: "age" });
     fireEvent.mouseDown(option);

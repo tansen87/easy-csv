@@ -52,7 +52,7 @@ function pickEncoding(
   label: string,
 ) {
   const combo = container.querySelectorAll("[role='combobox']")[comboIndex];
-  fireEvent.focus(combo);
+  fireEvent.click(combo);
   const option = Array.from(container.querySelectorAll("[role='option']")).find(
     (o) => o.textContent === label,
   );

@@ -137,7 +137,7 @@ describe("CsvToExcelDialog", () => {
     const modeSelect = await screen.findByRole("combobox", {
       name: "Output shape",
     });
-    fireEvent.focus(modeSelect);
+    fireEvent.click(modeSelect);
     fireEvent.click(
       screen.getByRole("option", { name: "Split across sheets" }),
     );

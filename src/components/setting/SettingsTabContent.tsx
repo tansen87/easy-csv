@@ -340,8 +340,14 @@ export function SettingsTabContent({
   );
 
   /** Whole-row delegation: it does what clicking the control would do. */
-  const focusSelect = (id: string) => () =>
-    selectRefs.current[id]?.querySelector<HTMLInputElement>("input")?.focus();
+  const activateSelect = (id: string) => () => {
+    const input = selectRefs.current[id]?.querySelector<HTMLInputElement>("input");
+    if (!input) return;
+    input.focus();
+    // `Select` no longer opens on focus, so a row click has to click the
+    // control explicitly to keep design 030 §4.2's whole-row activation.
+    input.click();
+  };
 
   const renderControl = (row: SettingsRowModel) => {
     switch (row.control) {
@@ -707,13 +713,13 @@ export function SettingsTabContent({
         return () => numberRefs.current[row.id]?.focus();
       case "apiKey":
         return () => passwordRefs.current[row.id]?.focus();
-      // Every dropdown focuses its combobox, which opens it (`Select` opens on
-      // focus) - the delimiter one has to be in this list too, or clicking its
-      // row did nothing while the AI dropdowns worked.
+      // Every dropdown delegates a click to its combobox - the delimiter one
+      // has to be in this list too, or clicking its row did nothing while the
+      // AI dropdowns worked.
       case "delimiter":
       case "provider":
       case "model":
-        return focusSelect(row.id);
+        return activateSelect(row.id);
       case "action":
         return row.id === "open-logs-dir" ? onOpenLogsDir : onResetOnboarding;
       case "disclosure":

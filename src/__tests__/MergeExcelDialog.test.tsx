@@ -121,8 +121,8 @@ function renderDialog() {
 }
 
 async function pickCombobox(name: string, optionLabel: string) {
-  // The Select opens its listbox on focus (not on click).
-  fireEvent.focus(screen.getByRole("combobox", { name }));
+  // The Select opens its listbox on an explicit click, never on focus.
+  fireEvent.click(screen.getByRole("combobox", { name }));
   fireEvent.click(await screen.findByRole("option", { name: optionLabel }));
 }
 

@@ -78,7 +78,7 @@ function delimiterCombo() {
 }
 
 function pick(label: string) {
-  fireEvent.focus(delimiterCombo());
+  fireEvent.click(delimiterCombo());
   const option = screen
     .getAllByRole("option")
     .find((o) => o.textContent === label);
@@ -108,7 +108,7 @@ describe("settings page delimiter control (design 018 §3.9)", () => {
 
   it("offers the five delimiters next to auto-detection", () => {
     renderSettings("auto");
-    fireEvent.focus(delimiterCombo());
+    fireEvent.click(delimiterCombo());
     // The list is portaled to `document.body` (the group card clips its rows,
     // design 084 feedback), so it is not under the render container.
     const labels = Array.from(

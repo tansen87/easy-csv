@@ -323,7 +323,7 @@ describe("SeparateCSVDialog file info", () => {
     });
 
     // Pick comma explicitly.
-    fireEvent.focus(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("combobox"));
     fireEvent.click(screen.getByRole("option", { name: "Comma (,)" }));
     expect(screen.getByRole("combobox")).toHaveValue("Comma (,)");
 
