@@ -267,6 +267,8 @@ export interface Translations {
   accentGraphite: string;
   accentPink: string;
   accentPurple: string;
+  accentOlive: string;
+  accentIndigo: string;
   /** When a settings change takes effect - the footer's left-hand note. */
   settingsLiveNote: string;
   /** Accessible names for the concurrency stepper's two buttons. */

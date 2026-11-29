@@ -61,6 +61,8 @@ export const zhSettings = {
   accentGraphite: "石墨",
   accentPink: "胭脂",
   accentPurple: "青莲",
+  accentOlive: "橄榄",
+  accentIndigo: "靛青",
   settingsLiveNote: "改动保存后生效并写入本地配置",
   settingsDecrease: "减少",
   settingsIncrease: "增加",

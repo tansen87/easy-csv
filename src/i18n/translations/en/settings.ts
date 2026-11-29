@@ -65,6 +65,8 @@ export const enSettings = {
   accentGraphite: "Graphite",
   accentPink: "Rose",
   accentPurple: "Violet",
+  accentOlive: "Olive",
+  accentIndigo: "Indigo",
   settingsLiveNote:
     "Changes take effect and are written to the local configuration after saving",
   settingsDecrease: "Decrease",

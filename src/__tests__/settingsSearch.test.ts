@@ -139,7 +139,7 @@ describe("settings catalogue — accent aliases (design 034)", () => {
   const model = buildSettingsModel(zh);
 
   it("finds the accent row by Chinese and English aliases", () => {
-    for (const query of ["墨蓝", "青碧", "ink", "graphite"]) {
+    for (const query of ["墨蓝", "青碧", "ink", "graphite", "橄榄", "靛青", "olive", "indigo"]) {
       expect(filterSettings(model, query).flatMap((g) => g.rows.map((r) => r.id))).toEqual([
         "accent",
       ]);

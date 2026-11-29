@@ -503,6 +503,8 @@ export function SettingsTabContent({
               graphite: t.accentGraphite,
               pink: t.accentPink,
               purple: t.accentPurple,
+              olive: t.accentOlive,
+              indigo: t.accentIndigo,
             }}
           />
         );

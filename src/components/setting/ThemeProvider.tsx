@@ -7,7 +7,9 @@ export type Accent =
   | "clay"
   | "graphite"
   | "pink"
-  | "purple";
+  | "purple"
+  | "olive"
+  | "indigo";
 export type ResolvedTheme = "dark" | "light";
 
 /** Presets understood by the token sheet in `index.css` (design 034). */
@@ -18,6 +20,8 @@ export const ACCENTS: readonly Accent[] = [
   "graphite",
   "pink",
   "purple",
+  "olive",
+  "indigo",
 ];
 
 interface ThemeProviderProps {

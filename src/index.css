@@ -257,6 +257,18 @@
 :root.dark[data-accent="purple"] {
   --brand: oklch(0.78 0.055 305);
 }
+:root[data-accent="olive"] {
+  --brand: oklch(0.45 0.07 120);
+}
+:root.dark[data-accent="olive"] {
+  --brand: oklch(0.79 0.055 120);
+}
+:root[data-accent="indigo"] {
+  --brand: oklch(0.44 0.075 280);
+}
+:root.dark[data-accent="indigo"] {
+  --brand: oklch(0.79 0.06 282);
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -851,6 +863,12 @@ input[type="radio"] {
 [data-swatch="purple"] {
   --swatch: oklch(0.46 0.085 305);
 }
+[data-swatch="olive"] {
+  --swatch: oklch(0.45 0.07 120);
+}
+[data-swatch="indigo"] {
+  --swatch: oklch(0.44 0.075 280);
+}
 .dark [data-swatch="ink"] {
   --swatch: oklch(0.78 0.045 245);
 }
@@ -868,6 +886,12 @@ input[type="radio"] {
 }
 .dark [data-swatch="purple"] {
   --swatch: oklch(0.78 0.055 305);
+}
+.dark [data-swatch="olive"] {
+  --swatch: oklch(0.79 0.055 120);
+}
+.dark [data-swatch="indigo"] {
+  --swatch: oklch(0.79 0.06 282);
 }
 [data-swatch] {
   background-color: var(--swatch);

@@ -127,10 +127,16 @@
 | 青碧 Teal | `oklch(0.43 0.06 200)` | `oklch(0.985 0 0)` | `oklch(0.78 0.05 200)` | `oklch(0.205 0 0)` | 与成功绿拉开色相 |
 | 赭石 Clay | `oklch(0.47 0.075 50)` | `oklch(0.985 0 0)` | `oklch(0.79 0.06 55)` | `oklch(0.205 0 0)` | 暖色,但不要和 warning 琥珀混用 |
 | 石墨 Graphite | `oklch(0.30 0.006 80)` | `oklch(0.985 0 0)` | `oklch(0.80 0.004 85)` | `oklch(0.205 0 0)` | 保留原「近黑 primary」的选项 |
+| 胭脂 Rose (`pink`) | `oklch(0.47 0.09 355)` | `oklch(0.985 0 0)` | `oklch(0.79 0.06 352)` | `oklch(0.205 0 0)` | 后续加入 |
+| 青莲 Violet (`purple`) | `oklch(0.46 0.085 305)` | `oklch(0.985 0 0)` | `oklch(0.78 0.055 305)` | `oklch(0.205 0 0)` | 后续加入 |
+| 橄榄 Olive (`olive`) | `oklch(0.45 0.07 120)` | `oklch(0.985 0 0)` | `oklch(0.79 0.055 120)` | `oklch(0.205 0 0)` | 2026-11-29 加入;色相 120 避开 success 150 / warning 72,材质命名沿用 clay / graphite |
+| 靛青 Indigo (`indigo`) | `oklch(0.44 0.075 280)` | `oklch(0.985 0 0)` | `oklch(0.79 0.06 282)` | `oklch(0.205 0 0)` | 2026-11-29 加入;色相 280 位于 ink 250 与 purple 305 之间 |
 
 - `--brand-soft` 由 brand 派生:亮色 9%、暗色 12%;`--brand-border`:亮色 40%、暗色 46%。
 - 暗色 brand 是浅色,所以 `--brand-foreground` 用深色;亮色 brand 是深色,前景用近白。对比度按 4.5:1 检查。
 - 新增主题只需要一段 `[data-accent="..."]` token + 一个设置项文案,不需要改组件。
+
+  **2026-11-29 实施订正**:除 token + 文案外,预设还要登记到 7 处 —— `ThemeProvider.tsx` 的 `Accent`/`ACCENTS`、`index.css` 的 `[data-swatch]`(亮/暗)、`SettingsTabContent.tsx` 的 `labels` 映射、`settingsSections.ts` 的搜索关键词、`index.html` 的启动预加载白名单(此前只列 teal/clay/graphite,连 pink/purple 都漏了)、`SettingsDialog.test.tsx` 的色块顺序、`ThemeProvider.test.tsx` 的全预设持久化断言。
 
 ### 2.3 CSS token 结构(建议直接按此落地)
 
@@ -216,7 +222,15 @@
 - `ThemeProvider` 状态:
   ```ts
   type Appearance = "light" | "dark" | "system";
-  type Accent = "ink" | "teal" | "clay" | "graphite";
+  type Accent =
+    | "ink"
+    | "teal"
+    | "clay"
+    | "graphite"
+    | "pink"
+    | "purple"
+    | "olive"
+    | "indigo";
   ```
 - 存储:`vite-ui-theme`(沿用)+ `easy-csv-accent`(新);读取失败一律回退 `system` / `ink`。
 - 应用:`root.classList` 设置 light/dark;`root.dataset.accent = accent`;`root.style.colorScheme = resolved`。

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 
 import {
+  ACCENTS,
   ThemeProvider,
   useTheme,
 } from "@/components/setting/ThemeProvider";
@@ -19,7 +20,11 @@ function Probe() {
       <span data-testid="accent">{accent}</span>
       <span data-testid="resolved">{resolvedTheme}</span>
       <button onClick={() => setTheme("dark")}>dark</button>
-      <button onClick={() => setAccent("teal")}>teal</button>
+      {ACCENTS.map((preset) => (
+        <button key={preset} onClick={() => setAccent(preset)}>
+          {preset}
+        </button>
+      ))}
     </div>
   );
 }
@@ -56,6 +61,22 @@ describe("ThemeProvider — appearance + accent (design 034)", () => {
 
     expect(window.localStorage.getItem("easy-csv-accent")).toBe("teal");
     expect(document.documentElement.dataset.accent).toBe("teal");
+  });
+
+  it("accepts every registered preset, including olive and indigo", () => {
+    render(
+      <ThemeProvider>
+        <Probe />
+      </ThemeProvider>,
+    );
+
+    for (const preset of ACCENTS) {
+      act(() => {
+        screen.getByRole("button", { name: preset }).click();
+      });
+      expect(window.localStorage.getItem("easy-csv-accent")).toBe(preset);
+      expect(document.documentElement.dataset.accent).toBe(preset);
+    }
   });
 
   it("falls back to ink when the stored accent is not a preset", () => {

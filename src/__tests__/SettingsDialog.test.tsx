@@ -309,6 +309,8 @@ describe("settings dialog — accent row (design 034)", () => {
       "Graphite",
       "Rose",
       "Violet",
+      "Olive",
+      "Indigo",
     ]);
     expect(radios.map((radio) => radio.getAttribute("data-swatch"))).toEqual([
       "ink",
@@ -317,6 +319,8 @@ describe("settings dialog — accent row (design 034)", () => {
       "graphite",
       "pink",
       "purple",
+      "olive",
+      "indigo",
     ]);
     expect(
       row
