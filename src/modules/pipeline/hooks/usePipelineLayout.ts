@@ -104,9 +104,21 @@ export function usePipelineLayout({
       layoutResetKey !== undefined &&
       layoutResetKey !== lastLayoutResetRef.current;
     if (forceReset) lastLayoutResetRef.current = layoutResetKey;
+    /**
+     * Cards already on screen must be visible to the packer, or every new step
+     * is offered the first free slot of an empty grid - which is exactly where
+     * the first card sits. Steps are stored without a position until the user
+     * drags one, so their live position only exists on the node; feeding it back
+     * here is what makes "add a step" land next to the pile instead of on it
+     * (design 087 §8).
+     */
     const layoutSteps = forceReset
       ? steps.map((step) => ({ ...step, position: undefined }))
-      : steps;
+      : steps.map((step) => {
+          if (step.position) return step;
+          const onCanvas = nodes.find((node) => node.id === step.id);
+          return onCanvas ? { ...step, position: onCanvas.position } : step;
+        });
 
     const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(
       hasTable,

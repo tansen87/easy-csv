@@ -264,6 +264,31 @@ export function transformBezierPath(
   return `M${s.x},${s.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${t.x},${t.y}`;
 }
 
+/** Card width: `w-[220px]` in `PipelineStepNode`, border included. */
+const CARD_WIDTH = 220;
+
+/**
+ * Height of a step card, from the numbers its CSS actually uses (design 087 §8).
+ *
+ * `PipelineStepNode` is `w-[220px]` with `p-3` (24), a 16px title row and 1px
+ * borders; every chip row adds ~20. A card with five parameters is therefore
+ * ~125 tall - which is why the old 75px row pitch stacked cards on top of each
+ * other. Used for spacing only, so it errs high: a wasted 8px costs nothing,
+ * two cards touching costs the reader.
+ */
+export function estimateStepHeight(step: PipelineStep): number {
+  const paramCount = Object.values(step.parameters ?? {}).filter(
+    (value) => value !== undefined && value !== "" && value !== false,
+  ).length;
+  // Two chips fit side by side on a 220px card at 11px; a long value pushes a
+  // row of its own, and the 18px gap absorbs the estimate being one row short.
+  const rows = Math.max(1, Math.ceil(paramCount / 2));
+  const errorLines = step.error
+    ? Math.max(1, Math.ceil(step.error.length / 42))
+    : 0;
+  return 46 + rows * 20 + errorLines * 16;
+}
+
 export function getLayoutedElements(
   hasTable: boolean,
   steps: PipelineStep[],
@@ -325,17 +350,15 @@ export function getLayoutedElements(
   }
 
   steps.forEach((step) => {
-    // Estimate the node height, expanding it when an execution error is shown
-    const errorLines = step.error
-      ? Math.max(1, Math.ceil(step.error.length / 42))
-      : 0;
-    const nodeHeight = 90 + errorLines * 16;
-    dagreGraph.setNode(step.id, { width: 240, height: nodeHeight });
+    // One estimator for the dagre box and the slot packer below, so both agree
+    // with the card's actual height.
+    const nodeHeight = estimateStepHeight(step);
+    dagreGraph.setNode(step.id, { width: CARD_WIDTH, height: nodeHeight });
     nodes.push({
       id: step.id,
       type: "pipelineStep",
       position: step.position || { x: 0, y: 0 },
-      width: 240,
+      width: CARD_WIDTH,
       height: nodeHeight,
       data: {
         step,
@@ -392,40 +415,75 @@ export function getLayoutedElements(
 
   dagre.layout(dagreGraph);
 
-  const MAX_STEPS_PER_COLUMN = 5;
-  const COLUMN_WIDTH = 220;
-  const ROW_HEIGHT = 75;
+  /* --- Where a step lands when it has no saved position (design 087 §8) ---
+     The old rule was a fixed 220 x 75 grid: columns stepped by exactly the card
+     width (w-[220px]), so two columns touched edge to edge, and rows stepped by
+     75 while a card is 85-125 tall once it carries a few parameter chips - so a
+     third step landed on top of the second. The packer below measures the card
+     it is placing, keeps a real gap on both axes, and skips any slot already
+     occupied by a saved card - including the input table, whose right edge
+     (x = 20 by default) used to sit *inside* the first step column. */
+  const CARD_GAP_X = 32;
+  const CARD_GAP_Y = 18;
+  const COLUMN_PITCH = CARD_WIDTH + CARD_GAP_X;
+  const STEPS_PER_COLUMN = 5;
+  /** Clear of the input table's right edge (-500 + 520 = 20) with room to spare. */
+  const STEP_ORIGIN_X = 64;
+  const inputPosition = savedInputPosition || { x: -500, y: 0 };
+  const originX = hasTable ? STEP_ORIGIN_X : 0;
 
-  const occupiedPositions = new Set<string>();
+  const intersects = (a: FlowRect, b: FlowRect) =>
+    a.x < b.x + b.width + CARD_GAP_X &&
+    b.x < a.x + a.width + CARD_GAP_X &&
+    a.y < b.y + b.height + CARD_GAP_Y &&
+    b.y < a.y + a.height + CARD_GAP_Y;
 
-  nodes.forEach((n) => {
-    if (n.id !== "table-node") {
-      const pos = `${Math.round(n.position.x / COLUMN_WIDTH)}-${Math.round(n.position.y / ROW_HEIGHT)}`;
-      occupiedPositions.add(pos);
-    }
+  /** Rects already spoken for: the input table and every card with a saved
+   *  position. New cards are packed around these. */
+  const taken: FlowRect[] = [];
+  if (hasTable) {
+    taken.push({ ...inputPosition, width: 520, height: 260 });
+  }
+  steps.forEach((step) => {
+    if (!step.position) return;
+    taken.push({
+      ...step.position,
+      width: CARD_WIDTH,
+      height: estimateStepHeight(step),
+    });
   });
 
-  const findFirstAvailablePosition = (): { x: number; y: number } => {
-    for (
-      let col = 0;
-      col < Math.ceil(steps.length / MAX_STEPS_PER_COLUMN) + 2;
-      col++
-    ) {
-      for (let row = 0; row < MAX_STEPS_PER_COLUMN; row++) {
-        const posKey = `${col}-${row}`;
-        if (!occupiedPositions.has(posKey)) {
-          occupiedPositions.add(posKey);
-          return { x: col * COLUMN_WIDTH, y: row * ROW_HEIGHT };
-        }
-      }
-    }
+  /* Packing cursor: fill a column top-down, then start the next one. Sliding
+     under a saved card always makes progress, because that card has a height. */
+  let cursorColumn = 0;
+  let cursorY = 0;
+  let columnCount = 0;
 
-    const totalNodes = nodes.filter((n) => n.id !== "table-node").length;
-    const column = Math.floor(totalNodes / MAX_STEPS_PER_COLUMN);
-    const rowInColumn = totalNodes % MAX_STEPS_PER_COLUMN;
-    const newPos = { x: column * COLUMN_WIDTH, y: rowInColumn * ROW_HEIGHT };
-    occupiedPositions.add(`${column}-${rowInColumn}`);
-    return newPos;
+  const findAvailablePosition = (height: number): { x: number; y: number } => {
+    for (let guard = 0; guard < 500; guard++) {
+      if (columnCount >= STEPS_PER_COLUMN) {
+        cursorColumn += 1;
+        cursorY = 0;
+        columnCount = 0;
+        continue;
+      }
+      const candidate: FlowRect = {
+        x: originX + cursorColumn * COLUMN_PITCH,
+        y: cursorY,
+        width: CARD_WIDTH,
+        height,
+      };
+      const blocker = taken.find((rect) => intersects(candidate, rect));
+      if (!blocker) {
+        taken.push(candidate);
+        columnCount += 1;
+        cursorY = candidate.y + height + CARD_GAP_Y;
+        return { x: candidate.x, y: candidate.y };
+      }
+      // Something already sits in this slot - continue below it and retry.
+      cursorY = Math.max(cursorY, blocker.y + blocker.height + CARD_GAP_Y);
+    }
+    return { x: originX + cursorColumn * COLUMN_PITCH, y: cursorY };
   };
 
   nodes.forEach((node) => {
@@ -433,22 +491,20 @@ export function getLayoutedElements(
     if (step?.position) {
       node.position = step.position;
     } else if (node.id === "table-node") {
-      node.position = savedInputPosition || { x: -500, y: 0 };
+      node.position = inputPosition;
+    } else if (step) {
+      node.position = findAvailablePosition(estimateStepHeight(step));
     } else {
-      const stepIndex = steps.findIndex((s) => s.id === node.id);
-      if (stepIndex === -1) {
-        const nodeWithPosition = dagreGraph.node(node.id);
-        if (nodeWithPosition) {
-          const width = nodeWithPosition.width || 200;
-          const height = nodeWithPosition.height || 100;
-          node.position = {
-            x: nodeWithPosition.x - width / 2,
-            y: nodeWithPosition.y - height / 2,
-          };
-        }
-      } else if (!step?.position) {
-        const availablePos = findFirstAvailablePosition();
-        node.position = availablePos;
+      // Defensive: anything that is neither the table nor a step still gets the
+      // position dagre computed for it.
+      const nodeWithPosition = dagreGraph.node(node.id);
+      if (nodeWithPosition) {
+        const width = nodeWithPosition.width || 200;
+        const height = nodeWithPosition.height || 100;
+        node.position = {
+          x: nodeWithPosition.x - width / 2,
+          y: nodeWithPosition.y - height / 2,
+        };
       }
     }
   });

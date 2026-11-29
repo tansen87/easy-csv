@@ -9,7 +9,10 @@ import {
   transformBezierPath,
   sideToPosition,
   oppositePosition,
+  estimateStepHeight,
+  getLayoutedElements,
 } from "@/modules/pipeline/lib/layout";
+import type { PipelineStep } from "@/types/xan";
 
 function node(_id: string, x: number, y: number, width = 220, height = 90) {
   return { position: { x, y }, width, height };
@@ -257,4 +260,107 @@ describe("transformBezierPath", () => {
     const d = "M0,0 L1,1";
     expect(transformBezierPath(d, (p) => p)).toBe(d);
   });
+});
+
+/* Design 087 §8: two steps must never land on top of each other. The old grid
+   stepped columns by exactly the card width and rows by 75 while cards are
+   85-125 tall, so the third step overlapped the second. */
+describe("step placement", () => {
+  const noop = () => {};
+  const GAP_X = 32;
+  const GAP_Y = 18;
+
+  const step = (id: string, parameters: Record<string, unknown> = {}) =>
+    ({
+      id,
+      command: { id: "dedup", name: "dedup" },
+      parameters,
+    }) as unknown as PipelineStep;
+
+  const layout = (steps: PipelineStep[]) =>
+    getLayoutedElements(
+      true,
+      steps,
+      [],
+      [],
+      {},
+      noop,
+      noop,
+      noop,
+      noop,
+      noop,
+      noop,
+      noop,
+      undefined,
+      [],
+      undefined,
+      null,
+      noop,
+      false,
+    ).nodes;
+
+  const box = (n: { position: { x: number; y: number } }, h: number) => ({
+    x: n.position.x,
+    y: n.position.y,
+    w: 220,
+    h,
+  });
+
+  it("estimates a taller card as parameters pile up", () => {
+    expect(estimateStepHeight(step("a"))).toBe(66);
+    // Two chips share a row; the third starts a new one.
+    expect(estimateStepHeight(step("a", { a: 1, b: 2 }))).toBe(66);
+    expect(estimateStepHeight(step("a", { a: 1, b: 2, c: 3 }))).toBe(86);
+    expect(estimateStepHeight(step("a", { a: 1, b: 2, c: 3, d: 4, e: 5 }))).toBe(106);
+    // Off flags draw no chip, so they must not inflate the box.
+    expect(estimateStepHeight(step("a", { flag: false }))).toBe(66);
+  });
+
+  it("leaves a vertical gap between stacked steps, whatever their height", () => {
+    const steps = [step("a", { x: 1 }), step("b", { a: 1, b: 2, c: 3, d: 4 })];
+    const nodes = layout(steps);
+    const a = box(nodes[1], computeH(steps[0]));
+    const b = box(nodes[2], computeH(steps[1]));
+    expect(a.x).toBe(b.x);
+    expect(b.y - (a.y + a.h)).toBeGreaterThanOrEqual(GAP_Y);
+  });
+
+  it("never overlaps two steps packed into neighbouring columns", () => {
+    // Six one-line cards: the sixth starts a second column.
+    const steps = Array.from({ length: 6 }, (_, i) => step(`s${i}`));
+    const nodes = layout(steps).slice(1);
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = box(nodes[i], computeH(steps[i]));
+        const b = box(nodes[j], computeH(steps[j]));
+        const apartX = b.x - (a.x + a.w) >= GAP_X || a.x - (b.x + b.w) >= GAP_X;
+        const apartY = b.y - (a.y + a.h) >= GAP_Y || a.y - (b.y + b.h) >= GAP_Y;
+        expect(apartX || apartY).toBe(true);
+      }
+    }
+  });
+
+  it("offers a new step a slot below cards that are already on screen", () => {
+    // The canvas feeds live positions back in (usePipelineLayout); a third step
+    // added afterwards must not be handed the first card's slot again.
+    const placed = [
+      { ...step("a", { x: 1 }), position: { x: 64, y: 0 } },
+      { ...step("b", { x: 1 }), position: { x: 64, y: 84 } },
+      step("c", { x: 1 }),
+    ];
+    const nodes = layout(placed);
+    const c = nodes[3].position;
+    expect(c.x).toBe(64);
+    expect(c.y).toBeGreaterThanOrEqual(162); // 84 + 66 + 18 - 6 (estimate slack)
+  });
+
+  it("starts clear of the input table's right edge", () => {
+    const nodes = layout([step("a")]);
+    // Table defaults to x -500 with width 520, so its right edge is at 20.
+    expect(nodes[1].position.x).toBeGreaterThanOrEqual(20 + 32);
+  });
+
+  function computeH(s: PipelineStep) {
+    return estimateStepHeight(s);
+  }
 });
