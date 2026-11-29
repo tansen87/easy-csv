@@ -1,4 +1,5 @@
 import type { ChartConfig, ChartDataPoint, ChartSeries } from "@/types/xan";
+import { colorForSeries } from "./palette";
 
 /**
  * Why a chart produced no/partial series.
@@ -33,17 +34,6 @@ export interface ChartProcessOptions {
    */
   sort?: ChartSort;
 }
-
-const DEFAULT_COLORS = [
-  "#4f46e5",
-  "#0d9488",
-  "#d97706",
-  "#dc2626",
-  "#2563eb",
-  "#7c3aed",
-  "#15803d",
-  "#be185d",
-];
 
 /** Default sort for a chart type when the caller does not specify one. */
 export function defaultSortFor(chartType: ChartConfig["chartType"]): ChartSort {
@@ -81,9 +71,11 @@ export function parseNumericCell(raw: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** Stable per-category colour so hiding a series never recolours the others. */
+/** Stable per-category colour so hiding a series never recolours the others.
+ *  Resolves through the shared token palette (design 087) - the series no
+ *  longer carry hex, so the accent and the dark steps actually apply. */
 export function colorForIndex(index: number): string {
-  return DEFAULT_COLORS[index % DEFAULT_COLORS.length];
+  return colorForSeries(index);
 }
 
 function sortPoints<T extends { value: number }>(

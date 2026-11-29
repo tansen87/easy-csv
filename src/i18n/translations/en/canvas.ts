@@ -25,6 +25,7 @@ export const enCanvas = {
   chartTypePie: "Pie",
   chartTypeWordcloud: "Word cloud",
   chartTypeHeatmap: "Heatmap",
+  chartColorAuto: "Follows theme",
   // Legend / sorting / number format
   chartLegendY: "Y axis",
   chartLegendX: "X axis",

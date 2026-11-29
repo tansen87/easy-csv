@@ -35,6 +35,8 @@ import {
   defaultSortFor,
   type ChartSort,
 } from "@/hooks/charts/processChartData";
+import { CHART_COLORS } from "@/hooks/charts/palette";
+import { resolveCssColor } from "@/utils/cssColor";
 import {
   ChartLegend,
   ChartTooltip,
@@ -60,18 +62,9 @@ import {
 } from "recharts";
 
 /** Category colours resolved by index so hiding a series keeps others stable.
- *  They are CSS tokens (design 034 D): `chart-1` follows the accent, the rest
- *  are a fixed, mutually distinguishable palette. */
-const CATEGORY_COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "var(--chart-6)",
-  "var(--chart-7)",
-  "var(--chart-8)",
-];
+ *  Shared with the data layer (`hooks/charts/palette`) so there is exactly one
+ *  palette - `chart-1` follows the accent, the rest are a fixed set. */
+const CATEGORY_COLORS = CHART_COLORS;
 
 /** Heatmap ramp (low → high) used by both the cells and the scale legend. */
 const HEAT_RAMP = [
@@ -82,16 +75,40 @@ const HEAT_RAMP = [
   "var(--heat-5)",
 ];
 
-const heatColor = (ratio: number): string => {
+/** oklch lightness of each ramp step, in the same order as `HEAT_RAMP`.
+ *  The ramp encodes temperature, not brightness - heat-4 (amber, 0.74) is
+ *  lighter than heat-3 (violet, 0.62) - so a cell's label ink cannot be picked
+ *  from the value ratio. These numbers let the label follow the *colour* the
+ *  cell will actually get. Keep in sync with `--heat-*` in `index.css`. */
+const HEAT_LIGHTNESS = [0.8, 0.68, 0.62, 0.74, 0.56];
+
+/** Where `ratio` lands on the ramp: a step index plus how far into it (0-1). */
+function heatStep(ratio: number) {
   const clamped = Math.max(0, Math.min(1, ratio));
   const scaled = clamped * (HEAT_RAMP.length - 1);
   const index = Math.min(Math.floor(scaled), HEAT_RAMP.length - 2);
-  const local = scaled - index;
+  return { index, local: scaled - index };
+}
+
+const heatColor = (ratio: number): string => {
+  const { index, local } = heatStep(ratio);
   // Interpolate in the browser, so theme changes recolour the cells without
   // re-running an oklch parser here.
   return `color-mix(in oklab, ${HEAT_RAMP[index]} ${Math.round(
     (1 - local) * 100,
   )}%, ${HEAT_RAMP[index + 1]})`;
+};
+
+/** Label ink for a cell: white only where the swatch is dark enough to carry
+ *  it. Measured, the two cross at lightness ~0.60 - below that white wins,
+ *  above it `--heat-ink` wins by a wide margin (heat-4 white is only 2.3:1).
+ *  The old rule keyed off `ratio > 0.55`, which sent white onto heat-2/3/4
+ *  and left those labels at 2.3-3.8:1 (design 087). */
+const heatLabelColor = (ratio: number): string => {
+  const { index, local } = heatStep(ratio);
+  const lightness =
+    HEAT_LIGHTNESS[index] * (1 - local) + HEAT_LIGHTNESS[index + 1] * local;
+  return lightness < 0.6 ? "#fff" : "var(--heat-ink)";
 };
 
 /** Shared empty array so `heatData` keeps a stable reference between renders. */
@@ -101,6 +118,35 @@ const EMPTY_HEAT_DATA: ChartDataPoint[] = [];
 const HEAT_TOOLTIP_GAP = 12;
 /** Rough single-row `ChartTooltip` height used for the bottom-edge flip. */
 const HEAT_TOOLTIP_EST_HEIGHT = 72;
+
+/**
+ * Expand theme variables inside a cloned SVG before it is serialised.
+ *
+ * `XMLSerializer` writes attributes verbatim: a series filled with
+ * `var(--chart-1)` would land in the file as `fill="var(--chart-1)"`, which
+ * resolves to nothing (black) in PowerPoint, Word and every other SVG consumer
+ * outside this document. So every mark that carries a var() is read back from
+ * the live node and normalised to a plain colour through a 2D context.
+ *
+ * Runs before the light "document palette" overrides below, which stay last so
+ * exported text keeps its guaranteed readable ink.
+ */
+function resolveThemeColors(source: SVGSVGElement, clone: SVGSVGElement) {
+  const liveNodes = Array.from(source.querySelectorAll<SVGElement>("*"));
+  const cloneNodes = Array.from(clone.querySelectorAll<SVGElement>("*"));
+  cloneNodes.forEach((node, index) => {
+    const live = liveNodes[index];
+    if (!live) return;
+    for (const attr of ["fill", "stroke"] as const) {
+      const raw = node.getAttribute(attr);
+      if (!raw || !raw.includes("var(")) continue;
+      const computed = getComputedStyle(live).getPropertyValue(attr);
+      if (computed && computed !== "none") {
+        node.setAttribute(attr, resolveCssColor(computed, "#000000"));
+      }
+    }
+  });
+}
 
 interface HeatmapCellsProps {
   xValues: string[];
@@ -214,7 +260,7 @@ const HeatmapCells = React.memo(function HeatmapCells({
                   alignItems: "center",
                   justifyContent: "center",
                   fontSize: 9.5,
-                  color: ratio > 0.55 ? "#fff" : "#1f2937",
+                  color: heatLabelColor(ratio),
                   cursor: "pointer",
                   opacity: isHidden ? 0.25 : 1,
                 }}
@@ -520,6 +566,8 @@ export const ChartPanel = React.memo(function ChartPanel({
       const { writeFile } = await import("@tauri-apps/plugin-fs");
 
       const clonedSvg = svg.cloneNode(true) as SVGSVGElement;
+      // Series colours are CSS variables; flatten them before serialising.
+      resolveThemeColors(svg as SVGSVGElement, clonedSvg);
       // Exports land in documents and slides, so they always use the light
       // "document" palette. Copying on-screen colours produced near-white text
       // on a white background when the app ran in dark mode.

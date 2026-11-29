@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="zh-CN" data-fix="off">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 087-01 · 配色审计 · 现状与建议对照</title>
+<style>
+  :root{
+    --font:"Inter","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+
+    /* 浅色：现状 token，与 src/index.css 的 :root 逐字一致 */
+    --stage:#f4f2ee;
+    --bg:#fff;
+    --fg:oklch(0.145 0 0);
+    --card:#fff;
+    --muted:oklch(0.97 0 0);
+    --muted-fg:oklch(0.556 0 0);
+    --border:oklch(0.922 0 0);
+    --border-soft:oklch(0.2 0.01 80 / 8%);
+    --brand:oklch(0.42 0.055 250);
+    --brand-ink:oklch(0.42 0.055 250);
+    --brand-soft:color-mix(in oklab, var(--brand) 9%, transparent);
+    --chrome:color-mix(in oklab, var(--brand) 12%, var(--bg));
+    --chrome-border:color-mix(in oklab, var(--brand) 30%, transparent);
+    --canvas-bg:oklch(0.965 0.006 85);
+    --canvas-dot:oklch(0.2 0.01 80 / 16%);
+    --flow:oklch(76.049% 0.00454 16.209);
+    --success:oklch(0.52 0.09 150);
+    --warning:oklch(0.55 0.1 72);
+    --heat-ink:#1f2937;
+
+    --heat-1:oklch(0.8 0.06 230);
+    --heat-2:oklch(0.68 0.1 240);
+    --heat-3:oklch(0.62 0.11 300);
+    --heat-4:oklch(0.74 0.12 75);
+    --heat-5:oklch(0.56 0.16 27);
+
+    --c2:oklch(0.58 0.1 145);
+    --c3:oklch(0.6 0.12 30);
+    --c4:oklch(0.55 0.12 300);
+    --c5:oklch(0.57 0.11 350);
+    --c6:oklch(0.55 0.09 170);
+    --c7:oklch(0.52 0.1 275);
+    --c8:oklch(0.6 0.09 120);
+
+    --shadow-card:0 1px 2px oklch(0.2 0.02 80 / 6%);
+    --shadow-win:0 18px 46px -30px oklch(0.2 0.02 80 / 30%);
+  }
+
+  .dark{
+    --stage:oklch(0.115 0.004 85);
+    --bg:oklch(0.145 0 0);
+    --fg:oklch(0.985 0 0);
+    --card:oklch(0.205 0 0);
+    --muted:oklch(0.269 0 0);
+    --muted-fg:oklch(0.708 0 0);
+    --border:oklch(1 0 0 / 10%);
+    --border-soft:oklch(0.96 0.005 85 / 9%);
+    --brand:oklch(0.78 0.045 245);
+    --brand-ink:oklch(0.78 0.045 245);
+    --brand-soft:color-mix(in oklab, var(--brand) 12%, transparent);
+    --chrome:color-mix(in oklab, var(--brand) 16%, var(--bg));
+    --chrome-border:color-mix(in oklab, var(--brand) 34%, transparent);
+    --canvas-bg:oklch(0.185 0.006 85);
+    --canvas-dot:oklch(0.96 0.005 85 / 12%);
+    --flow:oklch(68.79% 0.00231 15.354);
+    --success:oklch(0.74 0.1 150);
+    --warning:oklch(0.78 0.11 75);
+
+    --c2:oklch(0.72 0.1 145);
+    --c3:oklch(0.76 0.12 35);
+    --c4:oklch(0.72 0.12 300);
+    --c5:oklch(0.74 0.11 350);
+    --c6:oklch(0.72 0.09 170);
+    --c7:oklch(0.7 0.1 275);
+    --c8:oklch(0.76 0.1 120);
+
+    --shadow-card:none;
+    --shadow-win:0 20px 50px -22px oklch(0 0 0 / 62%);
+  }
+
+  /* 建议值：只覆盖变量，不动任何结构 */
+  [data-fix="on"]{
+    --flow:oklch(0.62 0.006 85);
+    --muted-fg:oklch(0.54 0 0);
+    --chrome:color-mix(in oklab, var(--brand) 6%, var(--bg));
+    --chrome-border:color-mix(in oklab, var(--brand) 22%, transparent);
+  }
+  .dark[data-fix="on"]{
+    --flow:oklch(0.66 0.006 85);
+    /* 次要文字在暗色本来就 7.19:1，本次不动 —— 只改浅色那一档 */
+    --chrome:color-mix(in oklab, var(--brand) 9%, var(--bg));
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--stage)}
+  body{font-family:var(--font);color:var(--fg);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .page{max-width:1180px;margin:0 auto;padding:56px 32px 112px}
+
+  .doc-head{display:grid;grid-template-columns:76px minmax(0,1fr);gap:24px;padding-bottom:26px;
+            border-bottom:1px solid color-mix(in oklab,var(--fg) 16%,transparent)}
+  .doc-no{font-family:var(--mono);font-size:12px;color:var(--muted-fg);padding-top:6px}
+  h1{margin:0 0 8px;font-size:27px;font-weight:500;line-height:1.28;letter-spacing:-.01em}
+  .lede{margin:0;max-width:790px;font-size:13.5px;color:var(--muted-fg)}
+  .lede code{font-family:var(--mono);font-size:11.5px}
+  .decision{display:block;margin:16px 0 0;padding:8px 12px;border-left:2px solid var(--brand);
+            background:var(--brand-soft);font-size:12.5px;max-width:820px}
+  .decision b{font-weight:500}
+
+  .bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;margin-top:24px;
+       padding:10px 0;border-bottom:1px solid var(--border);background:var(--stage)}
+  .bar-lab{font-family:var(--mono);font-size:10.5px;color:var(--muted-fg)}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:7px;background:var(--bg);overflow:hidden}
+  .seg button{height:26px;padding:0 11px;border:0;background:transparent;color:var(--muted-fg);
+       font-family:var(--font);font-size:11.5px;cursor:pointer}
+  .seg button + button{border-left:1px solid var(--border)}
+  .seg button[aria-pressed="true"]{background:var(--brand-soft);color:var(--brand-ink);font-weight:500}
+  .seg button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+  .bar-hint{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+
+  section{margin-top:60px}
+  .sec-hd{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+  .sec-no{font-family:var(--mono);font-size:11px;color:var(--brand)}
+  h2{margin:0;font-size:18px;font-weight:500;letter-spacing:-.005em}
+  .sec-note{margin:0 0 20px;max-width:840px;font-size:13px;color:var(--muted-fg)}
+  .sec-note code,p code{font-family:var(--mono);font-size:11px;color:var(--muted-fg)}
+  p{margin:0 0 12px;font-size:13px;color:var(--muted-fg);max-width:840px}
+  .foot{margin-top:12px;font-size:12px;color:var(--muted-fg);max-width:840px}
+
+  /* 应用外壳 */
+  .app{width:100%;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg);
+       box-shadow:var(--shadow-win)}
+  .titlebar{display:flex;align-items:center;height:36px;padding-left:12px;background:var(--chrome);
+       box-shadow:inset 0 -1px 0 var(--chrome-border);transition:background-color .18s ease}
+  .brandmark{font-size:12px;font-weight:500;letter-spacing:-.005em;margin-right:18px}
+  .menu{display:flex;gap:14px;font-size:12px;color:color-mix(in oklab,var(--fg) 62%,transparent)}
+  .winbtns{display:flex;margin-left:auto;height:100%}
+  .winbtn{display:grid;place-items:center;width:42px;height:100%;color:color-mix(in oklab,var(--fg) 45%,transparent)}
+  .winbtn svg{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:1}
+
+  .desk{position:relative;height:252px;background-color:var(--canvas-bg);
+        background-image:radial-gradient(var(--canvas-dot) 1px, transparent 1px);background-size:16px 16px}
+  .edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+  .node{position:absolute;width:214px;border:1px solid var(--border);border-radius:8px;background:var(--card);
+        box-shadow:var(--shadow-card)}
+  .node-hd{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-bottom:1px solid var(--border-soft)}
+  .node-dot{width:6px;height:6px;border-radius:50%;background:var(--brand);flex:none}
+  .node-t{font-size:11.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .node-tag{font-family:var(--mono);font-size:9px;color:var(--muted-fg);background:color-mix(in oklab,var(--muted) 70%,transparent);
+            border:1px solid color-mix(in oklab,var(--border) 40%,transparent);border-radius:3px;padding:0 3px;margin-left:auto}
+  .node-bd{display:flex;flex-wrap:wrap;gap:2px;padding:5px 6px 6px}
+  .chip{font-size:9px;line-height:1.5;color:var(--muted-fg);background:color-mix(in oklab,var(--muted) 70%,transparent);
+        border:1px solid color-mix(in oklab,var(--border) 40%,transparent);border-radius:3px;padding:0 3px;white-space:nowrap}
+  .chip b{font-weight:500;color:var(--fg)}
+  .chip .k{color:color-mix(in oklab,var(--muted-fg) 80%,transparent)}
+
+  .dock{position:absolute;right:12px;bottom:0;width:396px;height:130px;border:1px solid var(--border);border-bottom:0;
+        border-radius:8px 8px 0 0;background:var(--card);overflow:hidden}
+  .dock-hd{display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border-bottom:1px solid var(--border-soft);
+        font-size:11px;color:var(--muted-fg)}
+  .tab-on{color:var(--fg);font-weight:500}
+  .ledger{width:100%;border-collapse:collapse;font-size:10.5px}
+  .ledger th{height:20px;padding:0 8px;text-align:left;font-weight:400;color:var(--muted-fg);
+        border-bottom:1px solid color-mix(in oklab,var(--fg) 22%,transparent)}
+  .ledger td{height:20px;padding:0 8px;border-bottom:1px solid var(--border-soft);font-variant-numeric:tabular-nums}
+  .ledger tr:last-child td{border-bottom:0}
+  .num{text-align:right;font-family:var(--mono);font-size:10px}
+
+  /* 标注 */
+  .leader{position:absolute;width:1px;background:color-mix(in oklab,var(--fg) 22%,transparent)}
+  .ann{position:absolute;display:inline-flex;align-items:center;gap:5px;height:18px;padding:0 6px;
+       border:1px solid color-mix(in oklab,var(--fg) 18%,transparent);border-radius:4px;
+       background:color-mix(in oklab,var(--card) 90%,transparent);font-family:var(--mono);font-size:9.5px;
+       color:var(--muted-fg);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .ann .bad{color:oklch(0.55 0.19 27)}
+  .dark .ann .bad{color:oklch(0.75 0.14 25)}
+  .ann .good{color:var(--success)}
+
+  /* 色板 */
+  .pairs{display:grid;gap:16px}
+  .pair{border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:16px 18px 14px}
+  .pair-hd{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}
+  .pair-t{font-size:12.5px;font-weight:500}
+  .pair-note{font-family:var(--mono);font-size:10px;color:var(--muted-fg);margin-left:auto}
+  .swatches{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-bottom:16px}
+  .sw{border-radius:6px;overflow:hidden;border:1px solid var(--border-soft)}
+  .sw-c{height:32px}
+  .sw-l{padding:4px 5px 5px;font-family:var(--mono);font-size:8.5px;line-height:1.4;color:var(--muted-fg);text-align:center}
+  .bars{display:block;width:100%;height:auto}
+  .axis{font-family:var(--mono);font-size:9px;fill:var(--muted-fg)}
+  .val{font-family:var(--mono);font-size:9px;fill:var(--fg)}
+
+  /* 热力图 */
+  .heat-wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .heat-panel{border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:14px 16px 14px}
+  .heat-hd{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+  .heat-hd span:first-child{font-size:12px;font-weight:500}
+  .heat-hd span:last-child{font-family:var(--mono);font-size:9.5px;color:var(--muted-fg);margin-left:auto}
+  .heat{display:grid;grid-template-columns:32px repeat(5,minmax(0,1fr));gap:2px}
+  .hx{display:grid;place-items:center;font-family:var(--mono);font-size:9px;color:var(--muted-fg)}
+  .cell{height:34px;display:grid;place-items:center;border-radius:2px;border:1px solid var(--border-soft);
+        font-family:var(--mono);font-size:9.5px;font-variant-numeric:tabular-nums}
+  .heat-foot{display:flex;justify-content:space-between;margin-top:12px;font-family:var(--mono);font-size:9.5px;color:var(--muted-fg)}
+
+  /* 色带 */
+  .bands{display:grid;gap:10px;max-width:840px}
+  .band-row{display:grid;grid-template-columns:96px minmax(0,1fr) 76px;align-items:center;gap:14px}
+  .band-lab{font-family:var(--mono);font-size:10.5px;color:var(--muted-fg)}
+  .band{height:36px;border-radius:7px;border:1px solid var(--border);box-shadow:inset 0 -1px 0 var(--chrome-border)}
+  .band-val{font-family:var(--mono);font-size:10px;color:var(--muted-fg);text-align:right}
+
+  /* 清单 */
+  table.list{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px}
+  table.list th{text-align:left;font-weight:400;font-size:10.5px;font-family:var(--mono);color:var(--muted-fg);
+        padding:0 10px 6px 0;border-bottom:1px solid color-mix(in oklab,var(--fg) 22%,transparent)}
+  table.list td{padding:9px 10px 9px 0;border-bottom:1px solid var(--border-soft);vertical-align:top;color:var(--fg)}
+  table.list td:first-child{font-weight:500;white-space:nowrap}
+  table.list code{font-family:var(--mono);font-size:10.5px;color:var(--muted-fg)}
+  .pill{display:inline-flex;align-items:center;height:16px;padding:0 5px;border-radius:3px;font-family:var(--mono);
+        font-size:9px;border:1px solid var(--border);white-space:nowrap}
+  .pill.must{color:oklch(0.55 0.19 27);border-color:color-mix(in oklab,oklch(0.55 0.19 27) 35%,transparent)}
+  .dark .pill.must{color:oklch(0.75 0.14 25);border-color:color-mix(in oklab,oklch(0.75 0.14 25) 35%,transparent)}
+  .pill.ask{color:var(--warning);border-color:color-mix(in oklab,var(--warning) 35%,transparent)}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="doc-head">
+    <div class="doc-no">087-01</div>
+    <div>
+      <h1>配色审计：现状与建议对照</h1>
+      <p class="lede">不是重做配色。这页只回答一件事——墨蓝 + 暖纸这套体系（design 034）里，哪几个色值现在算错了，改完长什么样。数字都是把 <code>src/index.css</code> 的 oklch 值算成 sRGB 后按 WCAG 2.1 求的对比度。</p>
+      <div class="decision"><b>先用下面的两个开关看：</b>「现状 / 建议」切色值，「浅色 / 深色」切外观。同一套 DOM，只换 CSS 变量——改的是一个 token，不是一个组件。</div>
+    </div>
+  </header>
+
+  <div class="bar">
+    <span class="bar-lab">色值</span>
+    <div class="seg" role="group" aria-label="色值方案">
+      <button id="b-off" aria-pressed="true">现状</button>
+      <button id="b-on" aria-pressed="false">建议</button>
+    </div>
+    <span class="bar-lab">外观</span>
+    <div class="seg" role="group" aria-label="明暗外观">
+      <button id="b-light" aria-pressed="true">浅色</button>
+      <button id="b-dark" aria-pressed="false">深色</button>
+    </div>
+    <span class="bar-hint" id="state"></span>
+  </div>
+
+  <!-- 01 -->
+  <section>
+    <div class="sec-hd"><span class="sec-no">01</span><h2>画布：连线与次要文字</h2></div>
+    <p class="sec-note">画布是这套配色唯一带色相的表面（暖 h=85），也是文字最密的地方。两处掉到线下：连线 1.94:1（图形底线 3:1），次要文字 4.28:1（正文底线 4.5:1）；参数 chip 还叠了 70% 透明度、9px，实际约 2.4:1。</p>
+
+    <div class="app">
+      <div class="titlebar">
+        <span class="brandmark">Easy CSV</span>
+        <nav class="menu"><span>文件</span><span>编辑</span><span>查看</span><span>工具</span><span>帮助</span><span>运行</span></nav>
+        <div class="winbtns">
+          <span class="winbtn"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></span>
+          <span class="winbtn"><svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx=".5"/></svg></span>
+          <span class="winbtn"><svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg></span>
+        </div>
+      </div>
+
+      <div class="desk">
+        <svg class="edges" aria-hidden="true">
+          <defs>
+            <marker id="ah" viewBox="0 0 6 4" refX="5" refY="2" markerWidth="6" markerHeight="4" orient="auto">
+              <path d="M0,0 L0,4 L6,2 z" fill="var(--flow)"/>
+            </marker>
+          </defs>
+          <path d="M236 70 H326" fill="none" stroke="var(--flow)" stroke-width="1.5" marker-end="url(#ah)"/>
+          <path d="M544 70 H634" fill="none" stroke="var(--flow)" stroke-width="1.5" marker-end="url(#ah)"/>
+        </svg>
+
+        <div class="node" style="left:22px;top:44px">
+          <div class="node-hd"><span class="node-dot"></span><span class="node-t">Input Data</span></div>
+          <div class="node-bd"><span class="chip"><b>easy-csv-sample-sales.csv</b></span></div>
+        </div>
+
+        <div class="node" style="left:330px;top:44px">
+          <div class="node-hd"><span class="node-dot"></span><span class="node-t">排序</span><span class="node-tag">sort</span></div>
+          <div class="node-bd">
+            <span class="chip"><span class="k">orderby=</span><b>金额</b></span>
+            <span class="chip"><span class="k">reverse</span></span>
+            <span class="chip"><span class="k">select=</span><b>日期,数量</b></span>
+          </div>
+        </div>
+
+        <div class="node" style="left:638px;top:44px">
+          <div class="node-hd"><span class="node-dot"></span><span class="node-t">output</span><span class="node-tag">to</span></div>
+          <div class="node-bd">
+            <span class="chip"><span class="k">format=</span><b>xlsx</b></span>
+            <span class="chip"><span class="k">sample-size=</span><b>512</b></span>
+          </div>
+        </div>
+
+        <div class="dock">
+          <div class="dock-hd"><span class="tab-on">结果</span><span>全部分支</span>
+            <span style="margin-left:auto;font-family:var(--mono);font-size:9.5px">5 行 × 5 列</span></div>
+          <table class="ledger">
+            <thead><tr><th>日期</th><th>地区</th><th>品类</th><th class="num">金额</th><th class="num">数量</th></tr></thead>
+            <tbody>
+              <tr><td>2026-07-01</td><td>西南</td><td>服饰</td><td class="num">14,447.65</td><td class="num">5</td></tr>
+              <tr><td>2026-07-01</td><td>华东</td><td>数码</td><td class="num">12,950.81</td><td class="num">9</td></tr>
+              <tr><td>2026-07-01</td><td>西南</td><td>数码</td><td class="num">13,200.21</td><td class="num">3</td></tr>
+              <tr><td>2026-07-02</td><td>华南</td><td>食品</td><td class="num">13,774.78</td><td class="num">4</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <span class="leader" style="left:280px;top:26px;height:40px"></span>
+        <span class="ann" style="left:236px;top:8px">连线 <span class="bad">1.94</span> → <span class="good">3.29</span></span>
+        <span class="leader" style="left:34px;top:26px;height:14px"></span>
+        <span class="ann" style="left:22px;top:8px">次要文字 <span class="bad">4.28</span> → <span class="good">4.57</span></span>
+        <span class="ann" style="left:330px;top:100px">chip 9px + /70 <span class="bad">≈2.4</span></span>
+      </div>
+    </div>
+    <p class="foot">连线现在取 <code>--flow-line-color: oklch(76.049% 0.00454 16.209)</code>——比画布只深 4 个百分点，色相 h=16 也和画布的 h=85 不同源。建议 <code>oklch(0.62 0.006 85)</code>，暗色档同步为 <code>oklch(0.66 0.006 85)</code>（现在 6.66:1 过亮，和浅色不对称）。chip 那一档除了提色，还要把 9px 抬到 11px、去掉 /70。</p>
+  </section>
+
+  <!-- 02 -->
+  <section>
+    <div class="sec-hd"><span class="sec-no">02</span><h2>图表：两套色板并存</h2></div>
+    <p class="sec-note">这是唯一一处「token 白写了」的地方。<code>ChartPanel</code> 已按 design 034 用 <code>var(--chart-N)</code>，但 <code>processChartData.ts</code> 的 <code>DEFAULT_COLORS</code> 在渲染前就把颜色写进了 series，渲染时读的是 <code>s.color || CATEGORY_COLORS[i]</code>——hex 永远赢。所以那组专门为暗色调亮的 token，一次都没用上。</p>
+
+    <div class="pairs">
+      <div class="pair">
+        <div class="pair-hd"><span class="pair-t">A · 现状：硬编码 hex</span>
+          <span class="pair-note">暗色最低 2.96:1（#4f46e5）</span></div>
+        <div class="swatches" id="sw-a"></div>
+        <svg class="bars" viewBox="0 0 1040 190" role="img" aria-label="按地区统计的销售金额，现状配色">
+          <line x1="24" y1="158" x2="1016" y2="158" stroke="var(--border)"/>
+          <g id="bars-a"></g>
+        </svg>
+      </div>
+
+      <div class="pair">
+        <div class="pair-hd"><span class="pair-t">B · 建议：走 --chart-* token</span>
+          <span class="pair-note">暗色 6.9–8.9:1，chart-1 跟随 accent</span></div>
+        <div class="swatches" id="sw-b"></div>
+        <svg class="bars" viewBox="0 0 1040 190" role="img" aria-label="按地区统计的销售金额，建议配色">
+          <line x1="24" y1="158" x2="1016" y2="158" stroke="var(--border)"/>
+          <g id="bars-b"></g>
+        </svg>
+      </div>
+    </div>
+    <p class="foot">还有更显眼的一条：<code>explore.ts</code> / <code>executeBranch.ts</code> / <code>chart.tsx</code> 的默认色是 <code>#8884d8</code>（recharts 出厂紫）。用户什么都不设，第一张图就是紫色，且紫色完全不受主题约束。建议默认留空，由色板按序号给色。</p>
+  </section>
+
+  <!-- 03 -->
+  <section>
+    <div class="sec-hd"><span class="sec-no">03</span><h2>热力图：白字的判断条件错了</h2></div>
+    <p class="sec-note">代码按 <code>ratio &gt; 0.55</code> 换白字，但 ratio 是「相对最大值」，不是单元格亮度。heat-2/3/4 三种色相上的白字只有 2.84 / 3.79 / 2.34:1，而这些格子用墨字反而全部达标。左边是现在的规则，右边按亮度判断。</p>
+
+    <div class="heat-wrap">
+      <div class="heat-panel">
+        <div class="heat-hd"><span>现状：按 ratio</span><span>ratio &gt; 0.55 用白字</span></div>
+        <div class="heat" id="heat-a"></div>
+        <div class="heat-foot"><span>最低 2.34:1 · heat-4</span><span>9 格白字 · 8 格不合格</span></div>
+      </div>
+      <div class="heat-panel">
+        <div class="heat-hd"><span>建议：按亮度</span><span>仅最后一档用白字</span></div>
+        <div class="heat" id="heat-b"></div>
+        <div class="heat-foot"><span>最低 3.87:1 · heat-3</span><span>全部达标</span></div>
+      </div>
+    </div>
+    <p class="foot">阈值不是猜的：heat-1..4 墨字在 3.87–7.96:1，heat-5 墨字只有 2.91:1、白字 5.04:1——交界正好落在最后一格。顺带把 <code>#1f2937</code> 抽成 <code>--heat-ink</code>，它现在既不是 token，也不跟主题。</p>
+  </section>
+
+  <!-- 04 -->
+  <section>
+    <div class="sec-hd"><span class="sec-no">04</span><h2>标题栏：12% 还是 6%</h2></div>
+    <p class="sec-note">一屏里现在有三套中性色：标题栏（brand 亮 12% / 暗 16%，冷）、面板（纯中性 h=0）、画布（暖 h=85）。标题栏是唯一把 accent 大面积涂在「外壳」上的地方，换 teal 整条变青、换 pink 整条变粉。降到 6% 后它仍读作「比纸面高一层」，但不再和暖画布抢。</p>
+
+    <div class="bands">
+      <div class="band-row">
+        <span class="band-lab" id="lab-now">现状 · 12%</span>
+        <div class="band" id="el-now"></div>
+        <span class="band-val" id="band-now"></span>
+      </div>
+      <div class="band-row">
+        <span class="band-lab" id="lab-fix">建议 · 6%</span>
+        <div class="band" id="el-fix"></div>
+        <span class="band-val" id="band-fix"></span>
+      </div>
+      <div class="band-row">
+        <span class="band-lab">画布</span>
+        <div class="band" style="background:var(--canvas-bg);background-image:radial-gradient(var(--canvas-dot) 1px,transparent 1px);background-size:16px 16px"></div>
+        <span class="band-val" id="band-canvas"></span>
+      </div>
+    </div>
+    <p class="foot">这一条需要拍板。也可以反过来走「彻底暖」：把 <code>--border</code> / <code>--muted</code> / <code>--secondary</code> 一起挪到 h=85，一屏就只剩一支灰——但暗色要整体重验，改动面大得多。</p>
+  </section>
+
+  <!-- 05 -->
+  <section>
+    <div class="sec-hd"><span class="sec-no">05</span><h2>改动清单</h2></div>
+    <table class="list">
+      <thead>
+        <tr><th style="width:22%">位置</th><th style="width:30%">现值 → 建议</th><th>依据</th><th style="width:72px;text-align:right">级别</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>processChartData.ts</td><td><code>DEFAULT_COLORS</code> hex → <code>var(--chart-N)</code></td>
+          <td>暗色 #4f46e5 只有 2.96:1；token 暗色档 7.2–8.9:1 未被使用</td><td><span class="pill must">必修</span></td></tr>
+        <tr><td>chart 默认色</td><td><code>#8884d8</code> → 留空</td>
+          <td>4 处默认值，出厂紫不受主题约束</td><td><span class="pill must">必修</span></td></tr>
+        <tr><td>--flow-line-color</td><td><code>0.76049 … h16</code> → <code>oklch(0.62 0.006 85)</code></td>
+          <td>1.94:1 → 3.29:1，且与画布同源</td><td><span class="pill must">必修</span></td></tr>
+        <tr><td>--muted-foreground</td><td><code>0.556</code> → <code>0.54</code></td>
+          <td>画布上 4.28 → 4.57:1；白底 4.73 → 5.06:1</td><td><span class="pill must">必修</span></td></tr>
+        <tr><td>热力图字色</td><td>ratio 阈值 → 亮度阈值；<code>#1f2937</code> → <code>--heat-ink</code></td>
+          <td>白字最低 2.34:1 → 墨字最低 3.87:1</td><td><span class="pill must">必修</span></td></tr>
+        <tr><td>.animate-pulse-once</td><td>删除（保留 ring）</td>
+          <td><code>rgba(var(--primary),.4)</code> 对 oklch 无效，光圈从未出现过</td><td><span class="pill must">必修</span></td></tr>
+        <tr><td>--chrome</td><td><code>12%</code> → <code>6%</code>（暗 16% → 9%）</td>
+          <td>外壳是唯一大面积 accent，与暖画布抢色</td><td><span class="pill ask">待定</span></td></tr>
+        <tr><td>--input（暗色）</td><td><code>neutral-500</code> → <code>oklch(1 0 0 / 18%)</code></td>
+          <td>L 55.6% vs 其余边线 10% 白，输入框描边重一档</td><td><span class="pill ask">待定</span></td></tr>
+        <tr><td>--canvas-line / -strong</td><td>删除</td>
+          <td>定义了 0 处引用</td><td><span class="pill ask">待定</span></td></tr>
+        <tr><td>check:theme-colors</td><td>加「禁止裸 hex」，修失效 allowlist</td>
+          <td>脚本只查 Tailwind 类，前两条它看不见；当前因 FlagSwitch 报红</td><td><span class="pill ask">待定</span></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+</div>
+
+<script>
+  const html = document.documentElement;
+  const bOn = document.getElementById("b-on"), bOff = document.getElementById("b-off");
+  const bDark = document.getElementById("b-dark"), bLight = document.getElementById("b-light");
+  const state = document.getElementById("state");
+
+  /* ---------- 预先算好的数值 ----------
+     对比度由 oklch → sRGB → WCAG 2.1 求得，写死在这里而不是运行时读
+     getComputedStyle：color-mix / oklch 的计算值序列化格式随引擎而变
+     （rgb() / color(srgb …) / oklab(…) 三种都见过），读像素又会撞上
+     canvas 不解析 var()。写死反而不会算错。 */
+  const NUM = {
+    light: { canvas:"#f5f3ef", flowOld:"1.94", flowNew:"3.29", mutedOld:"4.28", mutedNew:"4.57",
+             chromeNow:"12", chromeFix:"6", hexNow:"#e5e8ec", hexFix:"#f2f4f6" },
+    dark:  { canvas:"#141310", flowOld:"6.66", flowNew:"5.99", mutedOld:"7.19", mutedNew:"7.19",
+             chromeNow:"16", chromeFix:"9", hexNow:"#1e2124", hexFix:"#151718" }
+  };
+
+  /* ---------- 色板 ---------- */
+  const HEX = ["#4f46e5","#0d9488","#d97706","#dc2626","#2563eb","#7c3aed","#15803d","#be185d"];
+  const TOK = ["var(--brand)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c6)","var(--c7)","var(--c8)"];
+  const TOK_NAME = ["chart-1","chart-2","chart-3","chart-4","chart-5","chart-6","chart-7","chart-8"];
+
+  function swatches(host, colors, labels) {
+    host.innerHTML = colors.map((c, i) =>
+      `<div class="sw"><div class="sw-c" style="background:${c}"></div><div class="sw-l">${labels[i]}</div></div>`
+    ).join("");
+  }
+  swatches(document.getElementById("sw-a"), HEX, HEX);
+  swatches(document.getElementById("sw-b"), TOK, TOK_NAME);
+
+  const DATA = [["西南",14447],["华东",12950],["华南",13200],["华北",13774],["东北",12199]];
+  const MAXV = 14447, BASE = 158, MAXH = 128, BW = 96;
+  function bars(host, colors) {
+    host.innerHTML = DATA.map(([name, v], i) => {
+      const h = Math.round((v / MAXV) * MAXH), x = 64 + i * 196;
+      return `<rect x="${x}" y="${BASE - h}" width="${BW}" height="${h}" rx="2" fill="${colors[i]}"/>` +
+             `<text class="val" x="${x + BW / 2}" y="${BASE - h - 8}" text-anchor="middle">${v.toLocaleString("en-US")}</text>` +
+             `<text class="axis" x="${x + BW / 2}" y="${BASE + 18}" text-anchor="middle">${name}</text>`;
+    }).join("");
+  }
+  bars(document.getElementById("bars-a"), HEX);
+  bars(document.getElementById("bars-b"), TOK);
+
+  /* ---------- 热力图 ---------- */
+  const HRAMP = ["var(--heat-1)","var(--heat-2)","var(--heat-3)","var(--heat-4)","var(--heat-5)"];
+  function heatColor(r) {
+    const s = Math.max(0, Math.min(1, r)) * (HRAMP.length - 1);
+    const i = Math.min(Math.floor(s), HRAMP.length - 2), local = s - i;
+    return `color-mix(in oklab, ${HRAMP[i]} ${Math.round((1 - local) * 100)}%, ${HRAMP[i + 1]})`;
+  }
+  const COLS = ["服饰", "数码", "食品", "家电", "美妆"];
+  const RATIOS = [
+    [0.96, 0.74, 0.62, 0.55, 0.34],
+    [0.82, 0.68, 0.58, 0.47, 0.28],
+    [0.76, 0.61, 0.52, 0.41, 0.22],
+    [0.64, 0.48, 0.39, 0.31, 0.18],
+    [0.35, 0.29, 0.24, 0.19, 0.11]
+  ];
+
+  function buildHeat(host, rule) {
+    let out = `<div class="hx"></div>` + COLS.map(c => `<div class="hx">${c}</div>`).join("");
+    RATIOS.forEach((row, r) => {
+      out += `<div class="hx">${COLS[r]}</div>`;
+      row.forEach(ratio => {
+        const v = Math.round(ratio * 1400);
+        out += `<div class="cell" data-r="${ratio}" style="background:${heatColor(ratio)}">${v}</div>`;
+      });
+    });
+    host.innerHTML = out;
+    paint(host, rule);
+  }
+  function paint(host, rule) {
+    host.querySelectorAll(".cell").forEach(cell => {
+      const r = parseFloat(cell.dataset.r);
+      const white = rule === "ratio" ? r > 0.55 : r >= 0.88;
+      cell.style.color = white ? "#fff" : "var(--heat-ink)";
+    });
+  }
+  const heatA = document.getElementById("heat-a"), heatB = document.getElementById("heat-b");
+  buildHeat(heatA, "ratio");
+  buildHeat(heatB, "luma");
+
+  /* ---------- 状态条 / 色带 ---------- */
+  function refresh() {
+    const dark = html.classList.contains("dark");
+    const on = html.dataset.fix === "on";
+    const n = NUM[dark ? "dark" : "light"];
+
+    state.textContent =
+      `连线 ${on ? n.flowNew : n.flowOld}:1 · 次要文字 ${on ? n.mutedNew : n.mutedOld}:1 · ` +
+      `标题栏 ${on ? n.chromeFix : n.chromeNow}%`;
+
+    const pctNow = n.chromeNow, pctFix = n.chromeFix;
+    document.getElementById("lab-now").textContent = `现状 · ${pctNow}%`;
+    document.getElementById("lab-fix").textContent = `建议 · ${pctFix}%`;
+    document.getElementById("el-now").style.background =
+      `color-mix(in oklab, var(--brand) ${pctNow}%, var(--bg))`;
+    document.getElementById("el-fix").style.background =
+      `color-mix(in oklab, var(--brand) ${pctFix}%, var(--bg))`;
+    document.getElementById("band-now").textContent = n.hexNow;
+    document.getElementById("band-fix").textContent = n.hexFix;
+    document.getElementById("band-canvas").textContent = n.canvas;
+  }
+
+  function setFix(on) {
+    html.dataset.fix = on ? "on" : "off";
+    bOn.setAttribute("aria-pressed", String(on));
+    bOff.setAttribute("aria-pressed", String(!on));
+    refresh();
+  }
+  function setDark(dark) {
+    html.classList.toggle("dark", dark);
+    bDark.setAttribute("aria-pressed", String(dark));
+    bLight.setAttribute("aria-pressed", String(!dark));
+    refresh();
+  }
+
+  bOn.addEventListener("click", () => setFix(true));
+  bOff.addEventListener("click", () => setFix(false));
+  bDark.addEventListener("click", () => setDark(!html.classList.contains("dark")));
+  bLight.addEventListener("click", () => setDark(false));
+
+  setFix(false);
+  setDark(false);
+</script>
+</body>
+</html>

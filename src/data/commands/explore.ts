@@ -165,7 +165,7 @@ export const exploreCommands: XanCommand[] = [
         type: "flag",
         description:
           "Don't wrap cell values on new lines but truncate them with ellipsis instead",
-        descriptionCn: "不换行显示单元格值,而是用省略号截断",
+        descriptionCn: "不换行显示单元格值, 而是用省略号截断",
         required: false,
         default: false,
       },
@@ -182,7 +182,7 @@ export const exploreCommands: XanCommand[] = [
         type: "flag",
         description:
           "Even flatter representation alternating column name and content on different lines in the output",
-        descriptionCn: "更扁平的表示,交替显示列名和内容在不同行",
+        descriptionCn: "更扁平的表示, 交替显示列名和内容在不同行",
         required: false,
         default: false,
       },
@@ -191,7 +191,7 @@ export const exploreCommands: XanCommand[] = [
         type: "string",
         description:
           "Separate rows in the output with the given string, instead of displaying a header with row index. If an empty string is given, will not separate rows at all",
-        descriptionCn: "用给定字符串分隔输出中的行,而不是显示带有行索引的表头",
+        descriptionCn: "用给定字符串分隔输出中的行, 而不是显示带有行索引的表头",
         required: false,
       },
       {
@@ -215,7 +215,7 @@ export const exploreCommands: XanCommand[] = [
         type: "flag",
         description:
           "Alternating colors for cells, rather than color by value type",
-        descriptionCn: "单元格交替颜色,而不是按值类型着色",
+        descriptionCn: "单元格交替颜色, 而不是按值类型着色",
         required: false,
         default: false,
       },
@@ -224,7 +224,7 @@ export const exploreCommands: XanCommand[] = [
         type: "string",
         description:
           "Split columns containing multiple values separated by --sep to be displayed as a list",
-        descriptionCn: "拆分包含多个值的列,使用--sep分隔符显示为列表",
+        descriptionCn: "拆分包含多个值的列, 使用--sep分隔符显示为列表",
         required: false,
       },
       {
@@ -232,7 +232,7 @@ export const exploreCommands: XanCommand[] = [
         type: "string",
         description:
           "Delimiter separating multiple values in cells split by -S/--split",
-        descriptionCn: "分隔多个值的分隔符,用于-S/--split",
+        descriptionCn: "分隔多个值的分隔符, 用于-S/--split",
         required: false,
         default: "|",
       },
@@ -249,7 +249,7 @@ export const exploreCommands: XanCommand[] = [
         type: "flag",
         description:
           "If given, pattern given to -H/--highlight will be case-insensitive",
-        descriptionCn: "如果提供,-H/--highlight的模式将不区分大小写",
+        descriptionCn: "如果提供, -H/--highlight的模式将不区分大小写",
         required: false,
         default: false,
       },
@@ -257,7 +257,7 @@ export const exploreCommands: XanCommand[] = [
         name: "non-empty",
         type: "flag",
         description: "For each row, only show non-empty values",
-        descriptionCn: "对于每一行,只显示非空值",
+        descriptionCn: "对于每一行, 只显示非空值",
         required: false,
         default: false,
       },
@@ -303,7 +303,7 @@ export const exploreCommands: XanCommand[] = [
         type: "string",
         description:
           'Size of the bar characters between "small", "medium" and "large"',
-        descriptionCn: '条形字符大小,可选"small"、"medium"和"large"',
+        descriptionCn: '条形字符大小, 可选"small"、"medium"和"large"',
         required: false,
         default: "medium",
       },
@@ -328,7 +328,7 @@ export const exploreCommands: XanCommand[] = [
         description:
           'If "max" max bar length will be scaled to the max bar value. If "sum", max bar length will be scaled to the sum of bar values',
         descriptionCn:
-          '如果为"max",最大条形长度将缩放到最大条形值;如果为"sum",将缩放到条形值的总和',
+          '如果为"max", 最大条形长度将缩放到最大条形值; 如果为"sum", 将缩放到条形值的总和',
         required: false,
         default: "max",
       },
@@ -337,7 +337,7 @@ export const exploreCommands: XanCommand[] = [
         type: "string",
         description:
           "Name of the categorical column that will be used to assign distinct colors per category",
-        descriptionCn: "分类列的名称,用于为每个类别分配不同的颜色",
+        descriptionCn: "分类列的名称, 用于为每个类别分配不同的颜色",
         required: false,
       },
       {
@@ -368,7 +368,7 @@ export const exploreCommands: XanCommand[] = [
         type: "number",
         description:
           "If given, will compress gaps of minimum <n> consecutive entries set to 0 and replace it with an ellipsis",
-        descriptionCn: "如果提供,将压缩至少<n>个连续为0的条目,并用省略号替换",
+        descriptionCn: "如果提供, 将压缩至少<n>个连续为0的条目,并用省略号替换",
         required: false,
       },
       {
@@ -424,7 +424,7 @@ export const exploreCommands: XanCommand[] = [
         name: "count",
         type: "flag",
         description: "Omit the y column and count rows instead",
-        descriptionCn: "省略Y轴列,改为计算行数",
+        descriptionCn: "省略Y轴列, 改为计算行数",
         required: false,
         default: false,
       },
@@ -434,7 +434,7 @@ export const exploreCommands: XanCommand[] = [
         options: ["sum", "mean"],
         description:
           'How to aggregate values when discretizing the x axis. Can be "sum" or "mean"',
-        descriptionCn: '离散化X轴时如何聚合值,可以是"sum"或"mean"',
+        descriptionCn: '离散化X轴时如何聚合值, 可以是"sum"或"mean"',
         required: false,
       },
       {
@@ -442,7 +442,7 @@ export const exploreCommands: XanCommand[] = [
         type: "string",
         description:
           "Name of the categorical column to draw distinct series per category",
-        descriptionCn: "分类列的名称,用于为每个类别绘制不同的系列",
+        descriptionCn: "分类列的名称, 用于为每个类别绘制不同的系列",
         required: false,
       },
       {
@@ -460,7 +460,7 @@ export const exploreCommands: XanCommand[] = [
         description:
           'Force temporal granularity for x axis. Can be "years", "months", "days", "hours", "minutes" or "seconds"',
         descriptionCn:
-          '强制X轴的时间粒度,可以是"years"、"months"、"days"、"hours"、"minutes"或"seconds"',
+          '强制X轴的时间粒度, 可以是"years"、"months"、"days"、"hours"、"minutes"或"seconds"',
         required: false,
       },
       {
@@ -476,7 +476,7 @@ export const exploreCommands: XanCommand[] = [
         type: "string",
         description:
           'Share x scale for all plots when drawing small multiples. Can be "yes" or "no"',
-        descriptionCn: '绘制小多图时共享X轴刻度,可以是"yes"或"no"',
+        descriptionCn: '绘制小多图时共享X轴刻度, 可以是"yes"或"no"',
         required: false,
         default: "yes",
       },
@@ -485,7 +485,7 @@ export const exploreCommands: XanCommand[] = [
         type: "string",
         description:
           'Share y scale for all plots when drawing small multiples. Can be "yes" or "no"',
-        descriptionCn: '绘制小多图时共享Y轴刻度,可以是"yes"或"no"',
+        descriptionCn: '绘制小多图时共享Y轴刻度, 可以是"yes"或"no"',
         required: false,
       },
       {
@@ -495,7 +495,7 @@ export const exploreCommands: XanCommand[] = [
         description:
           'Marker to use. Can be "braille", "dot", "halfblock", "bar" or "block"',
         descriptionCn:
-          '使用的标记,可以是"braille"、"dot"、"halfblock"、"bar"或"block"',
+          '使用的标记, 可以是"braille"、"dot"、"halfblock"、"bar"或"block"',
         required: false,
         default: "braille",
       },
@@ -556,7 +556,7 @@ export const exploreCommands: XanCommand[] = [
         description:
           'Apply a scale to the x axis. Can be "lin", "pow", "sqrt", "log", "log2", "log10"',
         descriptionCn:
-          '对X轴应用缩放,可以是"lin"、"pow"、"sqrt"、"log"、"log2"、"log10"',
+          '对X轴应用缩放, 可以是"lin"、"pow"、"sqrt"、"log"、"log2"、"log10"',
         required: false,
         default: "lin",
       },
@@ -567,7 +567,7 @@ export const exploreCommands: XanCommand[] = [
         description:
           'Apply a scale to the y axis. Can be "lin", "pow", "sqrt", "log", "log2", "log10"',
         descriptionCn:
-          '对Y轴应用缩放,可以是"lin"、"pow"、"sqrt"、"log"、"log2"、"log10"',
+          '对Y轴应用缩放, 可以是"lin"、"pow"、"sqrt"、"log"、"log2"、"log10"',
         required: false,
         default: "lin",
       },
@@ -585,7 +585,7 @@ export const exploreCommands: XanCommand[] = [
         description:
           'Apply a scale to the density gradient. Can be "lin", "pow", "sqrt", "log", "log2", "log10"',
         descriptionCn:
-          '对密度渐变应用缩放,可以是"lin"、"pow"、"sqrt"、"log"、"log2"、"log10"',
+          '对密度渐变应用缩放, 可以是"lin"、"pow"、"sqrt"、"log"、"log2"、"log10"',
         required: false,
         default: "log",
       },
@@ -662,7 +662,7 @@ export const exploreCommands: XanCommand[] = [
         description:
           'Type of chart to create. Can be "line", "scatter", "bar", "histogram", "pie", "wordcloud", "heatmap"',
         descriptionCn:
-          '要创建的图表类型,可以是 "line"、"scatter"、"bar", "histogram", "pie", "wordcloud", "heatmap"',
+          '要创建的图表类型, 可以是 "line"、"scatter"、"bar", "histogram", "pie", "wordcloud", "heatmap"',
         required: true,
         default: "line",
       },
@@ -715,23 +715,23 @@ export const exploreCommands: XanCommand[] = [
         name: "bins",
         type: "number",
         description: "Number of bins for histogram (default: 10)",
-        descriptionCn: "直方图的分箱数量(默认：10)",
+        descriptionCn: "直方图的分箱数量(默认: 10)",
         required: false,
         default: 10,
       },
       {
         name: "color",
         type: "string",
-        description: "Primary color for the chart",
-        descriptionCn: "图表的主色调",
+        description:
+          "Primary color for the chart (empty: follows the theme accent)",
+        descriptionCn: "图表的主色调(留空则跟随主题配色)",
         required: false,
-        default: "#8884d8",
       },
       {
         name: "width",
         type: "number",
         description: "Chart width in pixels (default: 600)",
-        descriptionCn: "图表宽度(像素,默认：600)",
+        descriptionCn: "图表宽度(像素,默认: 600)",
         required: false,
         default: 600,
       },
@@ -739,7 +739,7 @@ export const exploreCommands: XanCommand[] = [
         name: "height",
         type: "number",
         description: "Chart height in pixels (default: 400)",
-        descriptionCn: "图表高度(像素,默认：400)",
+        descriptionCn: "图表高度(像素,默认: 400)",
         required: false,
         default: 400,
       },

@@ -29,7 +29,7 @@ export function FlagSwitch({ on, onChange, label }: FlagSwitchProps) {
       <span
         aria-hidden="true"
         style={{ transform: on ? "translateX(15px)" : "translateX(2px)" }}
-        className="absolute top-[2px] left-0 h-[11px] w-[11px] rounded-full bg-white shadow-[0_1px_1px_rgba(0,0,0,0.25)] transition-transform dark:bg-neutral-900"
+        className="absolute top-[2px] left-0 h-[11px] w-[11px] rounded-full bg-card shadow-[0_1px_1px_rgba(0,0,0,0.25)] transition-transform"
       />
     </button>
   );

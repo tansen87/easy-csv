@@ -551,6 +551,8 @@ export interface Translations {
   chartTypePie: string;
   chartTypeWordcloud: string;
   chartTypeHeatmap: string;
+  /** Placeholder for an empty chart colour: the palette follows the accent. */
+  chartColorAuto: string;
   /** Legend roles and sorting controls. */
   chartLegendY: string;
   chartLegendX: string;

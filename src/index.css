@@ -20,17 +20,25 @@
   /* Window chrome: the menu/title row is the accent tinted one step above the
      page. In light mode `--card` and `--background` are both plain white, so
      without this the bar blends into the canvas; the tint keeps its identity
-     tied to the selected theme colour instead of introducing a second grey. */
-  --chrome: color-mix(in oklab, var(--brand) 12%, var(--background));
-  --chrome-hover: color-mix(in oklab, var(--brand) 18%, var(--background));
-  --chrome-border: color-mix(in oklab, var(--brand) 30%, transparent);
+     tied to the selected theme colour instead of introducing a second grey.
+     Kept at 6%: at 12% the whole 36px row read as a coloured band that fought
+     the warm canvas (h=85) it sits on top of (design 087). */
+  --chrome: color-mix(in oklab, var(--brand) 6%, var(--background));
+  --chrome-hover: color-mix(in oklab, var(--brand) 10%, var(--background));
+  --chrome-border: color-mix(in oklab, var(--brand) 22%, transparent);
   --primary: var(--brand);
-  --flow-line-color: oklch(76.049% 0.00454 16.209);
+  /* Connectors. Warm (h=85) so they belong to the desk, and dark enough to
+     clear 3:1 against `--canvas-bg` - the previous 76% was 1.94:1 and read as
+     a ghost line (design 087). */
+  --flow-line-color: oklch(0.62 0.006 85);
   --primary-foreground: var(--brand-foreground);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* 0.54 rather than shadcn's 0.556: the canvas is warm and slightly darker
+     than white, where 0.556 dropped to 4.28:1. One step darker clears 4.5 on
+     both (4.57 canvas / 5.06 white) instead of needing a canvas-only token. */
+  --muted-foreground: oklch(0.54 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -60,6 +68,11 @@
   --heat-3: oklch(0.62 0.11 300);
   --heat-4: oklch(0.74 0.12 75);
   --heat-5: oklch(0.56 0.16 27);
+  /* Cell label ink. The ramp is shared by both appearances, so this label is
+     too: it is near-black because the cell under it is a mid-tone swatch, not
+     the page. 0.22 keeps 4.5:1 on the weakest step (heat-3 violet, 4.56);
+     only the darkest step (`--heat-5`) takes white. */
+  --heat-ink: oklch(0.22 0.012 250);
   /* Expression syntax palette: stable across accents, light/dark
      variants only. Code must not change meaning when the theme does. */
   --syntax-keyword: oklch(0.48 0.14 310);
@@ -79,8 +92,6 @@
      Scoped here on purpose - the rest of the app keeps the neutral ramp. */
   --canvas-bg: oklch(0.965 0.006 85);
   --canvas-dot: oklch(0.2 0.01 80 / 16%);
-  --canvas-line: oklch(0.2 0.01 80 / 26%);
-  --canvas-line-strong: oklch(0.2 0.01 80 / 52%);
   --canvas-ink: var(--brand);
   --canvas-ink-soft: var(--brand-soft);
   --canvas-ok: var(--success);
@@ -140,13 +151,14 @@
   --brand-foreground: oklch(0.205 0 0);
   --brand-soft: color-mix(in oklab, var(--brand) 12%, transparent);
   --brand-border: color-mix(in oklab, var(--brand) 46%, transparent);
-  /* Dark needs a deeper mix: the brand is a light hue here, so 10% over the
-     near-black page would be invisible. */
-  --chrome: color-mix(in oklab, var(--brand) 16%, var(--background));
-  --chrome-hover: color-mix(in oklab, var(--brand) 24%, var(--background));
-  --chrome-border: color-mix(in oklab, var(--brand) 34%, transparent);
+  /* One step deeper than light's 6%: the same tint over a near-black page
+     would vanish. Was 16%, which made the title bar the only large area of
+     accent in the window, so the whole chrome changed hue with the preset. */
+  --chrome: color-mix(in oklab, var(--brand) 9%, var(--background));
+  --chrome-hover: color-mix(in oklab, var(--brand) 14%, var(--background));
+  --chrome-border: color-mix(in oklab, var(--brand) 24%, transparent);
   --primary: var(--brand);
-  --flow-line-color: oklch(68.79% 0.00231 15.354);
+  --flow-line-color: oklch(0.66 0.006 85);
   --primary-foreground: var(--brand-foreground);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
@@ -158,7 +170,10 @@
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(1 0 0 / 10%);
   --border-soft: oklch(0.96 0.005 85 / 9%);
-  --input: var(--color-neutral-500);
+  /* Follows the same scale as `--border` (10% white). Was `neutral-500`
+     (L 55.6%), which drew input outlines several steps heavier than every
+     other hairline in dark (design 087). */
+  --input: oklch(1 0 0 / 18%);
   --ring: var(--brand);
   /* Chart series (light steps replaced by lighter ones for dark); chart-1
      stays the accent. Heat ramp is shared. */
@@ -185,8 +200,6 @@
   /* Canvas only - dark: warm graphite desk, steps + hairlines, no shadows. */
   --canvas-bg: oklch(0.185 0.006 85);
   --canvas-dot: oklch(0.96 0.005 85 / 12%);
-  --canvas-line: oklch(0.96 0.005 85 / 26%);
-  --canvas-line-strong: oklch(0.96 0.005 85 / 46%);
   --canvas-ink: var(--brand);
   --canvas-ink-soft: var(--brand-soft);
   --canvas-ok: var(--success);
@@ -326,8 +339,6 @@
   --color-empty-ink: var(--empty-ink);
   --color-canvas-bg: var(--canvas-bg);
   --color-canvas-dot: var(--canvas-dot);
-  --color-canvas-line: var(--canvas-line);
-  --color-canvas-line-strong: var(--canvas-line-strong);
   --color-canvas-ink: var(--canvas-ink);
   --color-canvas-ink-soft: var(--canvas-ink-soft);
   --color-canvas-ok: var(--canvas-ok);
@@ -565,19 +576,11 @@
   }
 }
 
-@keyframes pulse-once {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(var(--primary), 0.4);
-  }
-  50% {
-    box-shadow: 0 0 0 8px rgba(var(--primary), 0);
-  }
-}
-
-.animate-pulse-once {
-  animation: pulse-once 0.8s ease-in-out 2;
-}
+/* `.animate-pulse-once` used to sit here: a 2-second spread-ring on the node
+   that owned the highlight. It never fired - the keyframes wrapped the oklch
+   `--primary` in `rgba()`, which is invalid, so both declarations were dropped.
+   Removed rather than repaired (design 087): a pulsing glow is the decoration
+   the highlight ring already does better with `ring-2 ring-primary`. */
 
 /**
  * Entrance for a step node that has just joined the pipeline:

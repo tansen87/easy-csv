@@ -34,7 +34,7 @@ Optional parameters:
     --x-label <text>      Label for X axis
     --y-label <text>      Label for Y axis
     --bins <n>            Number of bins for histogram [default: 10]
-    --color <hex>         Primary color for the chart [default: #8884d8]
+    --color <hex>         Primary color for the chart [default: theme palette]
     --width <n>           Chart width in pixels [default: 600]
     --height <n>          Chart height in pixels [default: 400]
 

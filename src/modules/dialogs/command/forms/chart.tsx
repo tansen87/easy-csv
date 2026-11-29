@@ -4,11 +4,18 @@ import { CommandFormShell } from "@/modules/dialogs/command/CommandFormShell";
 import { Select } from "@/components/ui/Select";
 import { getParameterDescription } from "@/modules/dialogs/command/lib/parameterDescriptions";
 import { useLanguage } from "@/i18n";
+import { useMemo } from "react";
+import { resolveThemeColor } from "@/utils/cssColor";
 
 export function ChartForm(props: CommandFormProps) {
   const { commandDialog, setCommandDialog } = props;
   const { effectiveLanguage, t } = useLanguage();
   const chartType = (commandDialog.params["chart-type"] as string) || "line";
+
+  // Empty `color` means "follow the palette", and the palette starts at the
+  // accent. The picker still needs a hex to show, so it previews the accent
+  // instead of pretending the chart will be recharts purple (design 087).
+  const accentSwatch = useMemo(() => resolveThemeColor("--brand"), []);
 
   // Localised names: the picker used to show raw ids such as `histogram`,
   // which told a Chinese user nothing.
@@ -186,7 +193,7 @@ export function ChartForm(props: CommandFormProps) {
           <div className="flex gap-2">
             <input
               type="color"
-              value={commandDialog.params.color ?? "#8884d8"}
+              value={(commandDialog.params.color as string) || accentSwatch}
               onChange={(e) =>
                 updateParam(
                   commandDialog,
@@ -195,11 +202,12 @@ export function ChartForm(props: CommandFormProps) {
                   e.target.value,
                 )
               }
+              aria-label={t.color}
               className="h-8 w-10 p-0 border rounded cursor-pointer"
             />
             <input
               type="text"
-              value={commandDialog.params.color ?? "#8884d8"}
+              value={(commandDialog.params.color as string) ?? ""}
               onChange={(e) =>
                 updateParam(
                   commandDialog,
@@ -208,7 +216,7 @@ export function ChartForm(props: CommandFormProps) {
                   e.target.value,
                 )
               }
-              placeholder="#8884d8"
+              placeholder={t.chartColorAuto}
               className="flex-1 h-8 px-3 text-sm border rounded-md bg-background w-full"
             />
           </div>

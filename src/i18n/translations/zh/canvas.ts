@@ -25,6 +25,7 @@ export const zhCanvas = {
   chartTypePie: "饼图",
   chartTypeWordcloud: "词云",
   chartTypeHeatmap: "热力图",
+  chartColorAuto: "跟随主题配色",
   // ── 图例 / 排序 / 数值格式 ──
   chartLegendY: "Y 轴",
   chartLegendX: "X 轴",

@@ -396,7 +396,10 @@ async function runChartBranch({
     xLabel: chartParams["x-label"],
     yLabel: chartParams["y-label"],
     bins: chartParams.bins || 10,
-    color: chartParams.color || "#8884d8",
+    // No colour fallback: an empty value lets the chart palette decide, which
+    // makes the first series follow the accent (design 087). The old recharts
+    // purple default painted every untouched chart one fixed hue.
+    color: chartParams.color,
     width: chartParams.width || 600,
     height: chartParams.height || 400,
   };

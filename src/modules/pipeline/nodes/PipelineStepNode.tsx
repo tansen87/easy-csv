@@ -237,7 +237,7 @@ export function PipelineStepNode({
                 {data.step.alias || data.step.command.name}
               </div>
               {data.step.alias && (
-                <span className="text-[9px] text-muted-foreground/70 bg-muted/60 px-1 py-0.5 rounded border border-border/40 ml-auto">
+                <span className="text-[11px] text-muted-foreground bg-muted/60 px-1 py-0.5 rounded border border-border/40 ml-auto">
                   {data.step.command.name}
                 </span>
               )}
@@ -247,21 +247,21 @@ export function PipelineStepNode({
         {(nonFlagParams.length > 0 || flagParams.length > 0) && (
           <div className="mt-1 space-y-0.5">
             {nonFlagParams.length > 0 && (
-              <div className="text-[9px] text-muted-foreground flex flex-wrap gap-0.5">
+              <div className="text-[11px] text-muted-foreground flex flex-wrap gap-0.5">
                 {nonFlagParams.map(([key, value]) => (
                   <span
                     key={key}
                     className="bg-muted/70 px-1 py-0.5 rounded border border-border/40 max-w-full overflow-hidden"
                     style={{ wordBreak: "break-word" }}
                   >
-                    <span className="text-muted-foreground/80">{key}=</span>
+                    <span>{key}=</span>
                     <span className="font-medium">{String(value)}</span>
                   </span>
                 ))}
               </div>
             )}
             {flagParams.length > 0 && (
-              <div className="text-[9px] text-muted-foreground flex flex-wrap gap-0.5">
+              <div className="text-[11px] text-muted-foreground flex flex-wrap gap-0.5">
                 {flagParams.map(([key]) => (
                   <span
                     key={key}
@@ -387,7 +387,7 @@ export function PipelineStepNode({
       : "bg-card/95 hover:bg-accent/30 border-border/60 hover:border-primary/30"
   } ${data.step.error ? "border-danger/70 shadow-md ring-2 ring-danger/30" : ""} ${
     data.executionState === "running" ? "border-primary/45" : ""
-  } ${data.executionState === "skipped" ? "opacity-55" : ""} ${data.isHighlighted ? "ring-2 ring-primary ring-offset-2 animate-pulse-once" : ""}`;
+  } ${data.executionState === "skipped" ? "opacity-55" : ""} ${data.isHighlighted ? "ring-2 ring-primary ring-offset-2" : ""}`;
 
   // If there is a cutting section, render two cutting fragments
   if (data.cutParts && data.cutParts.length > 0) {
