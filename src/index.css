@@ -75,9 +75,10 @@
   --paper-rule: oklch(0.2 0.01 80 / 8%);
   --empty-warn: oklch(0.55 0.1 72);
   --empty-ink: var(--brand);
-  /* Canvas only: dot grid, hairlines, one ink accent.
+  /* Canvas only: warm paper-grey desk, dot grid, hairlines, one ink accent.
      Scoped here on purpose - the rest of the app keeps the neutral ramp. */
-  --canvas-dot: oklch(0.2 0.01 80 / 10%);
+  --canvas-bg: oklch(0.965 0.006 85);
+  --canvas-dot: oklch(0.2 0.01 80 / 16%);
   --canvas-line: oklch(0.2 0.01 80 / 26%);
   --canvas-line-strong: oklch(0.2 0.01 80 / 52%);
   --canvas-ink: var(--brand);
@@ -177,12 +178,13 @@
   --syntax-comment: oklch(0.62 0.01 250);
   /* Empty state only - dark: paper sits one warm step above the
      page background; depth comes from that step plus a hairline. */
-  --paper: oklch(0.215 0.008 75);
+  --paper: oklch(0.235 0.008 80);
   --paper-rule: oklch(0.96 0.005 85 / 9%);
   --empty-warn: oklch(0.78 0.11 75);
   --empty-ink: var(--brand);
-  /* Canvas only - dark: surface steps + hairlines, no shadows. */
-  --canvas-dot: oklch(0.96 0.005 85 / 8%);
+  /* Canvas only - dark: warm graphite desk, steps + hairlines, no shadows. */
+  --canvas-bg: oklch(0.185 0.006 85);
+  --canvas-dot: oklch(0.96 0.005 85 / 12%);
   --canvas-line: oklch(0.96 0.005 85 / 26%);
   --canvas-line-strong: oklch(0.96 0.005 85 / 46%);
   --canvas-ink: var(--brand);
@@ -322,6 +324,7 @@
   --color-paper-rule: var(--paper-rule);
   --color-empty-warn: var(--empty-warn);
   --color-empty-ink: var(--empty-ink);
+  --color-canvas-bg: var(--canvas-bg);
   --color-canvas-dot: var(--canvas-dot);
   --color-canvas-line: var(--canvas-line);
   --color-canvas-line-strong: var(--canvas-line-strong);
@@ -441,14 +444,11 @@
   display: none !important;
 }
 
-.coordinate-grid {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  overflow: visible;
+/* React Flow paints dots via a `fill` attribute, where `var()` is unreliable
+   in WebView2. CSS wins over the presentation attribute and follows the
+   theme's light/dark dot token. `size={2}` means a 1px radius. */
+.react-flow__background.canvas-dot-grid circle {
+  fill: var(--canvas-dot);
 }
 
 /**

@@ -284,7 +284,7 @@ export function VariablePanel({
 
   return (
     <div
-      className="relative flex h-full flex-col bg-card"
+      className="relative flex h-full flex-col bg-canvas-bg"
       onContextMenu={(e) => e.preventDefault()}
     >
       <DockHeader

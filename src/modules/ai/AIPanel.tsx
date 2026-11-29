@@ -880,7 +880,7 @@ export const AIPanel = React.memo(function AIPanel({
 
         <aside
           aria-label={t.ai}
-          className="relative flex h-full min-w-0 flex-1 flex-col border-l border-border bg-card"
+          className="relative flex h-full min-w-0 flex-1 flex-col border-l border-border bg-canvas-bg"
         >
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/50 px-3">
             <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md bg-primary/10 text-primary">

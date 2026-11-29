@@ -133,6 +133,9 @@ describe("LogPanel run groups (design 071)", () => {
 
   it("renders one header per run with the tab name; lines carry no badge", () => {
     const { container } = renderPanel(logs);
+    expect(
+      container.firstElementChild!.classList.contains("bg-canvas-bg"),
+    ).toBe(true);
     expect(container.textContent).toContain("Tab A");
     expect(container.textContent).toContain("Tab B");
     expect(container.textContent).toContain("line from A");

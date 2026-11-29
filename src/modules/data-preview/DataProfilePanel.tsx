@@ -149,7 +149,7 @@ export const DataProfilePanel = React.memo(function DataProfilePanel({
 
   return (
     <div
-      className="flex h-full flex-col bg-card"
+      className="flex h-full flex-col bg-canvas-bg"
       onContextMenu={(event) => event.preventDefault()}
     >
       <DockHeader

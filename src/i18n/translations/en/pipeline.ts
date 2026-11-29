@@ -245,6 +245,7 @@ export const enPipeline = {
   zoomReset: "Zoom 100%",
   lockCanvas: "Lock canvas",
   showGestureHints: "Gesture hints",
+  canvasDots: "Dot grid",
   gestureSelect: "Select",
   gesturePan: "Pan",
   gestureCut: "Cut",

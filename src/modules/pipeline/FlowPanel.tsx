@@ -11,6 +11,8 @@ import ReactFlow, {
   ConnectionMode,
   Connection,
   SelectionMode,
+  Background,
+  BackgroundVariant,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import { nodeTypes } from "@/modules/pipeline/nodes";
@@ -20,7 +22,6 @@ export interface StepMoveApi {
   move: (stepId: string, position: { x: number; y: number }) => void;
   commit: () => void;
 }
-import { CoordinateGrid } from "@/modules/pipeline/CoordinateGrid";
 import { useCanvasKeyboardPan } from "@/modules/pipeline/hooks/useCanvasKeyboardPan";
 import { useCanvasSpaceKey } from "@/modules/pipeline/hooks/useCanvasSpaceKey";
 import { useStepFocus } from "@/modules/pipeline/hooks/useStepFocus";
@@ -57,6 +58,7 @@ import {
   ZoomIn,
   Lock,
   Mouse,
+  Grid2X2,
 } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { modKeySymbol } from "@/utils/platform";
@@ -70,12 +72,15 @@ const SWAP_MOUSE_STORAGE_KEY = "easy-csv-canvas-swap-buttons";
 /** Canvas options persisted with the tool choices. */
 const LOCK_CANVAS_STORAGE_KEY = "easy-csv-canvas-locked";
 const GESTURE_LEGEND_STORAGE_KEY = "easy-csv-canvas-gesture-legend";
+/** Dot grid is on by default; only an explicit "0" turns it off. */
+const CANVAS_DOTS_STORAGE_KEY = "easy-csv-canvas-dots";
 
-function readStoredFlag(key: string): boolean {
+function readStoredFlag(key: string, fallback = false): boolean {
   try {
-    return localStorage.getItem(key) === "1";
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : value === "1";
   } catch {
-    return false;
+    return fallback;
   }
 }
 
@@ -309,6 +314,9 @@ export function FlowPanel({
   const [showGestureLegend, setShowGestureLegend] = useState(() =>
     readStoredFlag(GESTURE_LEGEND_STORAGE_KEY),
   );
+  const [showCanvasDots, setShowCanvasDots] = useState(() =>
+    readStoredFlag(CANVAS_DOTS_STORAGE_KEY, true),
+  );
   const [layoutResetKey, setLayoutResetKey] = useState(0);
   const [zoomPct, setZoomPct] = useState(100);
   const [canvasToolsOpen, setCanvasToolsOpen] = useState(false);
@@ -323,6 +331,12 @@ export function FlowPanel({
   const toggleGestureLegend = useCallback(() => {
     setShowGestureLegend((prev) => {
       storeFlag(GESTURE_LEGEND_STORAGE_KEY, !prev);
+      return !prev;
+    });
+  }, []);
+  const toggleCanvasDots = useCallback(() => {
+    setShowCanvasDots((prev) => {
+      storeFlag(CANVAS_DOTS_STORAGE_KEY, !prev);
       return !prev;
     });
   }, []);
@@ -1214,7 +1228,7 @@ export function FlowPanel({
   return (
     <div
       ref={reactFlowWrapper}
-      className={`relative h-full w-full ${leftTool === "pan" ? "canvas-pan-tool" : ""} ${isCutting ? "canvas-cutting" : ""}`}
+      className={`relative h-full w-full bg-canvas-bg ${leftTool === "pan" ? "canvas-pan-tool" : ""} ${isCutting ? "canvas-cutting" : ""}`}
       onMouseDownCapture={handlePrimaryCapture}
       onMouseDown={handlePrimaryStart}
       onMouseMove={handlePrimaryMove}
@@ -1268,7 +1282,14 @@ export function FlowPanel({
           if (reactFlowInstanceRef) reactFlowInstanceRef.current = instance;
         }}
       >
-        <CoordinateGrid />
+        {showCanvasDots && (
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={22}
+            size={2}
+            className="canvas-dot-grid"
+          />
+        )}
       </ReactFlow>
 
       {/* Swapped buttons: right-drag box selection */}
@@ -1493,6 +1514,27 @@ export function FlowPanel({
                   <span
                     className={`absolute top-[2px] h-[10px] w-[10px] rounded-full bg-background transition-[left] ${
                       showGestureLegend ? "left-[12px]" : "left-[2px]"
+                    }`}
+                  />
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showCanvasDots}
+                onClick={toggleCanvasDots}
+                className="flex h-8 w-full items-center gap-2 rounded-[7px] px-2 text-left text-xs text-foreground transition-colors hover:bg-foreground/8"
+              >
+                <Grid2X2 className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>{t.canvasDots}</span>
+                <span
+                  className={`relative ml-auto h-[14px] w-[24px] shrink-0 rounded-full transition-colors ${
+                    showCanvasDots ? "bg-primary" : "bg-muted"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-[2px] h-[10px] w-[10px] rounded-full bg-background transition-[left] ${
+                      showCanvasDots ? "left-[12px]" : "left-[2px]"
                     }`}
                   />
                 </span>

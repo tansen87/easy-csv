@@ -90,6 +90,9 @@ afterEach(() => {
 describe("VersionControlPanel log rows", () => {
   it("lists newest first, one row per version, and marks the current one", () => {
     const { container } = renderPanel();
+    expect(
+      container.firstElementChild!.classList.contains("bg-canvas-bg"),
+    ).toBe(true);
     const rows = container.querySelectorAll("[data-version-id]");
     expect(rows).toHaveLength(2);
     expect(rows[0].getAttribute("data-version-id")).toBe("v2");

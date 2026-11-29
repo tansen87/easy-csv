@@ -379,7 +379,7 @@ export function VersionControlPanel({
 
   return (
     <div
-      className="flex h-full flex-col bg-card"
+      className="flex h-full flex-col bg-canvas-bg"
       onContextMenu={(e) => e.preventDefault()}
     >
       <DockHeader

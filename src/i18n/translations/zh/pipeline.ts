@@ -236,6 +236,7 @@ export const zhPipeline = {
   zoomReset: "缩放 100%",
   lockCanvas: "锁定画布",
   showGestureHints: "画布手势",
+  canvasDots: "画布点阵",
   gestureSelect: "框选",
   gesturePan: "平移",
   gestureCut: "划线",

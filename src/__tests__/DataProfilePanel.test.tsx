@@ -58,7 +58,10 @@ afterEach(() => {
 
 describe("DataProfilePanel", () => {
   it("counts rows as count + count_empty and lists every column", async () => {
-    renderPanel();
+    const { container } = renderPanel();
+    expect(
+      container.firstElementChild!.classList.contains("bg-canvas-bg"),
+    ).toBe(true);
 
     // 12,384 + 96 — not the 12,384 `count` alone.
     expect(await screen.findByText(/12,480 行/)).toBeInTheDocument();

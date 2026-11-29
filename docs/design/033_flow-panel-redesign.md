@@ -1,6 +1,6 @@
 # 033 · 管道画布(FlowPanel)重新设计 — 设计文档
 
-> 状态: **部分实现(2026-11-07)** —— 画布搜索 / 多选浮条 / 右键模式(左侧) / 按键 HUD / 输入表页脚 / 结果表 / 选中色 / 框选 / 标签页已落地;步骤节点结构、连线、画布点阵与布局常量待做(见 §13)
+> 状态: **部分实现(2026-11-07;画布背景 2026-11-29 收尾)** —— 画布搜索 / 多选浮条 / 右键模式(左侧) / 按键 HUD / 输入表页脚 / 结果表 / 选中色 / 框选 / 标签页 / 22px 点阵 + 画布菜单开关已落地;步骤节点结构、连线、布局常量待做(见 §13)
 > 日期: 2026-11-07
 > 关联: `src/modules/pipeline/FlowPanel.tsx` · `pipeline/nodes/*` · `pipeline/overlays/*` · `pipeline/CoordinateGrid.tsx` · `pipeline/lib/layout.ts` · `pipeline/hooks/usePipelineLayout.ts` · `src/index.css` · `src/modules/data-preview/HomeView.tsx` · `src/i18n/translations/{types,zh,en}`
 > 原型: `docs/design/prototypes/033/01-flow-panel.html`(独立 HTML,浏览器直接打开,不随文档分发;含「改造前 / 改造后 · 亮色 / 改造后 · 暗色 / 状态与细节」)
@@ -162,11 +162,12 @@
 
 ### 2.3 颜色(第 2 个 pass)
 
-只新增 **6 个画布专用变量**,进入 `src/index.css` 的 `:root` / `.dark`,不改全局栅格:
+只新增 **7 个画布专用变量**,进入 `src/index.css` 的 `:root` / `.dark`,不改全局栅格:
 
 | 变量 | 亮色 | 暗色 | 用途 |
 |------|------|------|------|
-| `--canvas-dot` | `oklch(0.20 0.01 80 / 10%)` | `oklch(0.96 0.005 85 / 8%)` | 22px 点阵 |
+| `--canvas-bg` | `oklch(0.965 0.006 85)` ≈ #f5f3ef | `oklch(0.185 0.006 85)` ≈ #141310 | 画布桌面底色;2026-11-29 加入,只给画布容器,不动全局 `--background` |
+| `--canvas-dot` | `oklch(0.20 0.01 80 / 16%)` | `oklch(0.96 0.005 85 / 12%)` | 22px 点阵;2026-11-29 从 10%/8% 提亮,原值在 WebView2 下几乎不可见 |
 | `--canvas-line` | `oklch(0.20 0.01 80 / 26%)` | `oklch(0.96 0.005 85 / 26%)` | 连线、分隔线 |
 | `--canvas-line-strong` | `oklch(0.20 0.01 80 / 52%)` | `oklch(0.96 0.005 85 / 46%)` | 选中边框、箭头 |
 | `--canvas-ink` | `var(--empty-ink)`(0.42 0.055 250) | `var(--empty-ink)`(0.78 0.045 245) | 选中索引线、结果数字、连线端点 |
@@ -174,7 +175,7 @@
 | `--canvas-ok` | `oklch(0.52 0.09 150)` | `oklch(0.74 0.10 150)` | 已保存 / 分隔符已检测的小点 |
 
 - `--flow-line-color` 改为等于 `--canvas-line-strong`,React Flow 的边与箭头直接用这个值。现有亮色 `oklch(76.049% 0.00454 16.209)` 过浅,在纸面背景上几乎看不见。
-- 复用:`--empty-warn`(待确认 / 截断)、`--destructive`(错误)、`--paper`(输入表 / 选中步骤)、`--paper-rule`(账本横线)。
+- 复用:`--empty-warn`(待确认 / 截断)、`--destructive`(错误)、`--paper`(输入表 / 选中步骤;暗色 2026-11-29 从 0.215 提到 0.235 ≈ #201e1a,与新画布拉开一档)、`--paper-rule`(账本横线)。
 - 禁止:任何渐变、渐变文字、彩色阴影、发光、彩色边框、色斑。唯一的「色」是墨蓝与三种语义点。
 - 暗色层深只靠 `--card` / `--paper` 与背景的一档表面差 + 细线,不用阴影。
 - 对比度:墨蓝索引线作为图形元素不承担文字;墨蓝结果数字用 `--canvas-ink` 在 `--paper` 上达到 4.5:1(亮色)/ 暗色同值。
@@ -394,7 +395,7 @@ lucide,一个尺寸 **14px / stroke 1.5**,取文字色(通常是 `--muted-foregr
 | 文件 | 改动 |
 |------|------|
 | `src/index.css` | 6 个画布变量 + `@theme inline` 映射;`--flow-line-color` 改为 `--canvas-line-strong`;框选改墨蓝;删除 `pulse-once`;`node-enter` 改 2px 位移;删除切割 glow 关键帧中的渐变光晕(保留下落) |
-| `pipeline/CoordinateGrid.tsx` | **删除**;改用 React Flow `Background`(`variant="dots", gap={22}, size={1}, color="var(--canvas-dot)"`) |
+| `pipeline/CoordinateGrid.tsx` | **删除**;改用 React Flow `Background`(`variant="dots", gap={22}, size={2}`, `className="canvas-dot-grid"`),点色由 `index.css` 的 `.react-flow__background.canvas-dot-grid circle` 规则上色 |
 | `pipeline/FlowPanel.tsx` | 移除 `modeBarHovered` 与靠近右缘展开逻辑,改为常驻模式条;状态栏 i18n;循环提示改细线;多选浮条样式;`SearchOverlay` 宽度/层级;HUD 位置 |
 | `pipeline/nodes/PipelineStepNode.tsx` | 新结构(索引栏 + 标题行 + 参数行);删除浮动按钮 / 齿轮;别名内联编辑;状态样式;去 `transition-all` |
 | `pipeline/nodes/TableNode.tsx` | **去掉左上图标与右上「行×列」**;标题栏 `Select` 保留;新增页脚(左=文件名,右=`{rows} 行 × {cols} 列`);改名待保存时隐藏二者、右侧显示 `列名已修改` + `保存为 rename 步骤`;行号列;横线表;数字列对齐;重复列 i18n;去渐变/`h-41`/全网格 |
@@ -554,7 +555,7 @@ export function numericColumnFlags(headers: string[], rows: string[][]): boolean
 
 | 文件 | 落地内容 |
 |------|----------|
-| `src/index.css` | `:root` / `.dark` 各 6 个画布变量(`--canvas-dot` / `--canvas-line` / `--canvas-line-strong` / `--canvas-ink` / `--canvas-ink-soft` / `--canvas-ok`)+ `@theme inline` 映射;不改动全局 token |
+| `src/index.css` | `:root` / `.dark` 各 7 个画布变量(`--canvas-bg` / `--canvas-dot` / `--canvas-line` / `--canvas-line-strong` / `--canvas-ink` / `--canvas-ink-soft` / `--canvas-ok`)+ `@theme inline` 映射;不改动全局 token |
 | `pipeline/overlays/SearchOverlay.tsx` | 360px 宽、36px 标题栏、结果行 32px、视口最多 5 行(160px)后滚动;ESC 改为 keycap;命中色墨蓝 22%;去掉 `h-[16vh]` 与 `shadow-lg`;键盘活动项自动滚入视野 |
 | `pipeline/FlowPanel.tsx` | 右键模式由「隐藏圆点 + 靠近展开」改为**常驻 26px 竖条(左侧居中)**;多选浮条改为 34px 细线卡片(计数 + 复制 + 删除,使用共享 `Button`);搜索打开时隐藏多选浮条;删除 `modeBarHovered` 状态与鼠标靠近逻辑 |
 | `pipeline/overlays/KeyIndicatorOverlay.tsx` | keycap 20px / 10.5 等宽 / 细线;位置 `bottom-11 left-4`(状态栏上方);Shift `x2` 改用墨蓝 soft;去掉 `shadow-sm` |
@@ -597,8 +598,15 @@ export function numericColumnFlags(headers: string[], rows: string[][]): boolean
 
 ### 13.6 尚未落地(下一批)
 
-- 画布点阵与 `CoordinateGrid` 移除;
 - 输入表剩余项(行号列、横线表、数字列对齐、重复列 i18n、标题 `Input Data` 的 i18n);
 - 步骤节点(索引栏 / 参数行 / 状态);
 - 连线、框选、循环提示、状态栏 i18n;
 - 布局常量订正(§6)。
+
+### 13.7 画布背景收尾(2026-11-29)
+
+- 删除 `CoordinateGrid.tsx` 与 `.coordinate-grid` CSS;画布改用 React Flow `Background`(`variant="dots"`, `gap=22`, `size=2` = 1px 半径, `className="canvas-dot-grid"`),无坐标轴、无数字刻度。点色走 `index.css` 的 CSS 规则而非 SVG `fill` 属性里的 `var()`,后者在 WebView2 不可靠。
+- 画布底色改走新增的 `--canvas-bg`(亮 #f5f3ef / 暗 #141310),`FlowPanel` 根节点加 `bg-canvas-bg`;暗色 `--paper` 0.215 → 0.235,与画布拉开一档;全局 `--background` 不变。
+- 画布菜单「画布开关」新增「点阵」开关,默认开,写 `localStorage: easy-csv-canvas-dots`;与锁定画布 / 手势提示同一套开关形态,不进设置页、不改 Rust 配置。
+- 血缘全屏点阵 20px → 22px,与画布同一节奏;其根容器、画布区与头部,以及 320px 血缘停靠面板同步改用 `bg-canvas-bg`(2026-11-29 用户要求连头部与面板一起改,避免与暖灰画布突兀)。其余三个停靠面板(数据概览 / 版本控制 / 管道变量)随后也统一改为 `bg-canvas-bg`,切页签不再跳色;各面板内部的输入框与浮层仍用 `bg-card`,作为抬起的控制面。
+- 2026-11-29 全量扫尾:底部抽屉 `BottomDock` 与 `LogPanel`(embedded + 旧独立路径)、`AIPanel` 根节点、`ResultTable` 的 sticky 表头/行号一并改用 `bg-canvas-bg`;`ViewDock` 40px 页签轨保留 `bg-muted/40`(导航轨道,不是内容面),弹层/输入框继续用 `bg-card`/`bg-popover`/`bg-background`。原型: `docs/design/prototypes/033/02-canvas-background.html`。

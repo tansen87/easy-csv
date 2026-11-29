@@ -131,8 +131,11 @@ afterEach(() => {
 
 describe("DataLineagePanel · list", () => {
   it("splits columns into result and removed groups with counts", () => {
-    renderPanel();
+    const { container } = renderPanel();
 
+    expect(
+      container.firstElementChild!.classList.contains("bg-canvas-bg"),
+    ).toBe(true);
     expect(screen.getByText("结果中的列")).toBeInTheDocument();
     expect(screen.getByText("中途被移除")).toBeInTheDocument();
     expect(rowOf("品类")).toBeInTheDocument();

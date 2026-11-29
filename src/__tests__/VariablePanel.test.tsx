@@ -84,7 +84,10 @@ afterEach(() => {
 
 describe("VariablePanel", () => {
   it("groups pending, ready and referenced-only variables", () => {
-    renderPanel();
+    const { container } = renderPanel();
+    expect(
+      container.firstElementChild!.classList.contains("bg-canvas-bg"),
+    ).toBe(true);
     expect(screen.getByText("待填写")).toBeInTheDocument();
     expect(screen.getByText("已就绪")).toBeInTheDocument();
     expect(screen.getByText("仅管道引用")).toBeInTheDocument();

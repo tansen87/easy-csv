@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 033-B · 画布背景收尾</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#efeeec;color:#2a2a2a;
+    font-family:"Inter","Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+  .stage{max-width:1200px;margin:0 auto;padding:28px 24px 64px}
+  .plabel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+  .tag{background:#141414;color:#fff;font-size:11px;font-weight:600;letter-spacing:.04em;padding:3px 8px;border-radius:5px}
+  .plabel h1{font-size:15px;margin:0;font-weight:600}
+  .plabel p{margin:0;font-size:12px;color:#6b6b6b}
+  .chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid transparent}
+  .chip.before{color:#b42318;background:#fef2f2;border-color:#fecaca}
+  .chip.after{color:#15803d;background:#f0fdf7;border-color:#bbf7d0}
+  .chip.opt{color:#5b554c;background:#f7f6f3;border-color:#e4e1db}
+
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .panel{border:1px solid #d5d3ce;border-radius:12px;overflow:hidden;background:#fff}
+  .phead{height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #e6e3dd;background:#faf9f7}
+  .phead strong{font-size:12px;font-weight:600}
+  .phead span{font-size:11px;color:#8a8378}
+  .canvas{position:relative;height:300px;overflow:hidden;background-color:var(--bg)}
+  .light{--bg:#ffffff;--paper:#fffdf8;--card:#ffffff;--fg:#1b1a17;--fg2:#5b554c;--fg3:#8a8378;
+    --border:rgba(27,26,23,.10);--line:rgba(27,26,23,.26);--line-strong:rgba(27,26,23,.52);
+    --dot:rgba(27,26,23,.16);--ink:#2f4a63;--ink-soft:rgba(47,74,99,.09)}
+  .dark{--bg:#171613;--paper:#1b1a16;--card:#1c1b17;--fg:#ece9e1;--fg2:#b3ada2;--fg3:#8a8478;
+    --border:rgba(236,233,225,.10);--line:rgba(236,233,225,.26);--line-strong:rgba(236,233,225,.46);
+    --dot:rgba(236,233,225,.12);--ink:#9db9d2;--ink-soft:rgba(157,185,210,.12)}
+  .dots{background-image:radial-gradient(circle,var(--dot) 1px,transparent 1.5px);background-size:22px 22px;background-position:0 0}
+  .plain{background-image:none}
+  .axis{background-image:
+    repeating-linear-gradient(0deg,transparent 0 49px,rgba(27,26,23,.06) 49px 50px),
+    repeating-linear-gradient(90deg,transparent 0 49px,rgba(27,26,23,.06) 49px 50px),
+    repeating-linear-gradient(0deg,transparent 0 199px,rgba(27,26,23,.12) 199px 200px),
+    repeating-linear-gradient(90deg,transparent 0 199px,rgba(27,26,23,.12) 199px 200px)}
+  .axis-h,.axis-v{position:absolute;background:rgba(27,26,23,.50)}
+  .axis-h{left:0;right:0;top:190px;height:1.5px}
+  .axis-v{top:0;bottom:0;left:260px;width:1.5px}
+  .ticknum{position:absolute;font-size:10px;color:rgba(27,26,23,.32)}
+  .tickv{position:absolute;width:1px;height:8px;background:rgba(27,26,23,.30)}
+  .tickh{position:absolute;width:8px;height:1px;background:rgba(27,26,23,.30)}
+  .edge{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+
+  .node{position:absolute;z-index:2;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--fg)}
+  .input{left:24px;top:58px;width:206px;overflow:hidden;background:var(--paper)}
+  .nhead{height:28px;display:flex;align-items:center;padding:0 9px;border-bottom:1px solid var(--border);font-size:11px;color:var(--fg2)}
+  .nfoot{height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 9px;border-top:1px solid var(--border);font-size:10px;color:var(--fg3)}
+  table{border-collapse:collapse;width:100%;font-size:10.5px;color:var(--fg2)}
+  th,td{text-align:left;padding:4px 9px;border-bottom:1px solid var(--border);font-weight:400}
+  th{color:var(--fg3)}
+  td.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .step{left:266px;top:104px;width:150px;height:62px;padding:0 10px;box-shadow:inset 2px 0 0 var(--ink)}
+  .step .idx{height:24px;display:flex;align-items:center;font:500 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+  .step .expr{font:400 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg2)}
+  .result{left:452px;top:58px;width:188px;overflow:hidden;background:var(--paper)}
+  .result .nhead{color:var(--ink)}
+
+  .caption{padding:9px 12px;border-top:1px solid #e6e3dd;background:#faf9f7;font-size:11px;color:#6b6b6b;line-height:1.5}
+  .section-title{font-size:13px;font-weight:600;margin:24px 0 10px}
+  .shade-canvas{height:190px;position:relative;display:grid;place-items:center;background:var(--shade-bg)}
+  .shade-paper{width:228px;background:var(--shade-paper);border:1px solid var(--shade-border);border-radius:8px;color:var(--shade-fg);overflow:hidden}
+  .shade-paper .hd{height:26px;display:flex;align-items:center;padding:0 9px;border-bottom:1px solid var(--shade-border);font-size:11px;color:var(--shade-fg2)}
+  .shade-paper table{font-size:10.5px;color:var(--shade-fg2)}
+  .shade-paper th,.shade-paper td{padding:4px 9px;border-bottom:1px solid var(--shade-border)}
+  .shade-paper td.rt{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .swatch-line{position:absolute;left:10px;bottom:8px;font:400 10px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--shade-fg2)}
+  .specs{margin-top:20px;border:1px solid #d5d3ce;border-radius:12px;background:#fff;padding:16px 18px}
+  .specs h2{font-size:13px;font-weight:600;margin:0 0 12px}
+  .row{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;padding:7px 0;border-top:1px solid #efede8;font-size:12px;line-height:1.55}
+  .row:first-of-type{border-top:0}
+  .row b{font-weight:500;color:#5b554c}
+  .row code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:#f6f5f2;padding:1px 5px;border-radius:4px}
+  .note{margin-top:14px;font-size:11.5px;color:#8a8378;line-height:1.6}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="plabel">
+    <span class="tag">原型 033-B</span>
+    <h1>画布背景收尾 · 坐标网格 → 22px 点阵</h1>
+    <span class="chip before">现状</span>
+    <span class="chip after">建议</span>
+    <span class="chip opt">可选</span>
+    <p>同一份管道内容放在四种背景下对照；不新增纹理、渐变或发光。</p>
+  </div>
+
+  <div class="grid">
+    <section class="panel">
+      <div class="phead"><span class="chip before">现状</span><strong>50 / 200 坐标网格</strong><span>世界原点 X-Y 轴 + 数字刻度</span></div>
+      <div class="canvas light axis">
+        <div class="axis-h"></div><div class="axis-v"></div>
+        <span class="ticknum mono" style="left:8px;top:194px">-260</span>
+        <span class="ticknum mono" style="left:184px;top:194px">-40</span>
+        <span class="ticknum mono" style="left:206px;top:194px">0</span>
+        <span class="ticknum mono" style="left:344px;top:194px">200</span>
+        <span class="ticknum mono" style="left:504px;top:194px">400</span>
+        <span class="ticknum mono" style="left:264px;top:12px">-180</span>
+        <span class="ticknum mono" style="left:264px;top:212px">20</span>
+        <span class="tickv" style="left:260px;top:182px"></span>
+        <span class="tickv" style="left:460px;top:182px"></span>
+        <span class="tickh" style="left:252px;top:190px"></span>
+        <span class="tickh" style="left:252px;top:390px"></span>
+        <svg class="edge"><path d="M230 100 C248 100 252 135 266 135" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/><path d="M416 135 C434 135 438 100 452 100" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/><circle cx="266" cy="135" r="3" fill="var(--ink)"/><circle cx="452" cy="100" r="3" fill="var(--ink)"/></svg>
+        <div class="node input">
+          <div class="nhead">订单.csv</div>
+          <table><thead><tr><th>日期</th><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody>
+            <tr><td>2024-01-03</td><td>华东</td><td class="num">1,280</td></tr>
+            <tr><td>2024-01-04</td><td>华南</td><td class="num">960</td></tr>
+            <tr><td>2024-01-05</td><td>华北</td><td class="num">2,140</td></tr>
+          </tbody></table>
+          <div class="nfoot"><span>订单.csv</span><span>3 行 × 5 列</span></div>
+        </div>
+        <div class="node step"><div class="idx">01 filter</div><div class="expr">col("金额") &gt; 1000</div></div>
+        <div class="node result">
+          <div class="nhead">结果 · 2 行</div>
+          <table><thead><tr><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody>
+            <tr><td>华东</td><td class="num">1,280</td></tr>
+            <tr><td>华北</td><td class="num">2,140</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <div class="caption">CAD / 地图编辑器观感：线与数字比管道内容更抢眼，design 033 §3 已判定要移除。</div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><span class="chip after">建议</span><strong>22px 点阵</strong><span>无轴、无数字</span></div>
+      <div class="canvas light dots">
+        <svg class="edge"><path d="M230 100 C248 100 252 135 266 135" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/><path d="M416 135 C434 135 438 100 452 100" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/><circle cx="266" cy="135" r="3" fill="var(--ink)"/><circle cx="452" cy="100" r="3" fill="var(--ink)"/></svg>
+        <div class="node input">
+          <div class="nhead">订单.csv</div>
+          <table><thead><tr><th>日期</th><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody>
+            <tr><td>2024-01-03</td><td>华东</td><td class="num">1,280</td></tr>
+            <tr><td>2024-01-04</td><td>华南</td><td class="num">960</td></tr>
+            <tr><td>2024-01-05</td><td>华北</td><td class="num">2,140</td></tr>
+          </tbody></table>
+          <div class="nfoot"><span>订单.csv</span><span>3 行 × 5 列</span></div>
+        </div>
+        <div class="node step"><div class="idx">01 filter</div><div class="expr">col("金额") &gt; 1000</div></div>
+        <div class="node result">
+          <div class="nhead">结果 · 2 行</div>
+          <table><thead><tr><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody>
+            <tr><td>华东</td><td class="num">1,280</td></tr>
+            <tr><td>华北</td><td class="num">2,140</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <div class="caption">点只负责定位与比例，内容成为画面唯一的重点；与血缘全屏的 20px 点阵统一为 22px。</div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><span class="chip opt">可选</span><strong>点阵关闭</strong><span>画布工具区开关</span></div>
+      <div class="canvas light plain">
+        <svg class="edge"><path d="M230 100 C248 100 252 135 266 135" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/><path d="M416 135 C434 135 438 100 452 100" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/><circle cx="266" cy="135" r="3" fill="var(--ink)"/><circle cx="452" cy="100" r="3" fill="var(--ink)"/></svg>
+        <div class="node input">
+          <div class="nhead">订单.csv</div>
+          <table><thead><tr><th>日期</th><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody>
+            <tr><td>2024-01-03</td><td>华东</td><td class="num">1,280</td></tr>
+            <tr><td>2024-01-04</td><td>华南</td><td class="num">960</td></tr>
+            <tr><td>2024-01-05</td><td>华北</td><td class="num">2,140</td></tr>
+          </tbody></table>
+          <div class="nfoot"><span>订单.csv</span><span>3 行 × 5 列</span></div>
+        </div>
+        <div class="node step"><div class="idx">01 filter</div><div class="expr">col("金额") &gt; 1000</div></div>
+        <div class="node result">
+          <div class="nhead">结果 · 2 行</div>
+          <table><thead><tr><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody>
+            <tr><td>华东</td><td class="num">1,280</td></tr>
+            <tr><td>华北</td><td class="num">2,140</td></tr>
+          </tbody></table>
+        </div>
+        <div class="node" style="left:24px;top:242px;width:150px;padding:8px 10px">
+          <div style="font-size:10.5px;color:var(--fg2)">点阵显示</div>
+          <div style="margin-top:6px;display:flex;gap:6px">
+            <span style="font-size:10px;padding:2px 8px;border-radius:5px;background:var(--ink-soft);color:var(--ink)">开</span>
+            <span style="font-size:10px;padding:2px 8px;border-radius:5px;color:var(--fg3)">关</span>
+          </div>
+        </div>
+      </div>
+      <div class="caption">仅在需要干净截图时关闭；默认开，存 localStorage，与左侧工具 / 锁定画布同一套，不进设置页。</div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><span class="chip after">建议</span><strong>暗色 · 22px 点阵</strong><span>表面差 + 细线，不用阴影</span></div>
+      <div class="canvas dark dots">
+        <svg class="edge"><path d="M230 100 C248 100 252 135 266 135" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/><path d="M416 135 C434 135 438 100 452 100" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/><circle cx="266" cy="135" r="3" fill="var(--ink)"/><circle cx="452" cy="100" r="3" fill="var(--ink)"/></svg>
+        <div class="node input">
+          <div class="nhead">订单.csv</div>
+          <table><thead><tr><th>日期</th><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody>
+            <tr><td>2024-01-03</td><td>华东</td><td class="num">1,280</td></tr>
+            <tr><td>2024-01-04</td><td>华南</td><td class="num">960</td></tr>
+            <tr><td>2024-01-05</td><td>华北</td><td class="num">2,140</td></tr>
+          </tbody></table>
+          <div class="nfoot"><span>订单.csv</span><span>3 行 × 5 列</span></div>
+        </div>
+        <div class="node step"><div class="idx">01 filter</div><div class="expr">col("金额") &gt; 1000</div></div>
+        <div class="node result">
+          <div class="nhead">结果 · 2 行</div>
+          <table><thead><tr><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody>
+            <tr><td>华东</td><td class="num">1,280</td></tr>
+            <tr><td>华北</td><td class="num">2,140</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <div class="caption">亮色点 16% 前景、暗色点 12% 前景；主题色只走 --canvas-ink（索引线 / 连线端点）。</div>
+    </section>
+  </div>
+
+  <h2 class="section-title">底色对照 · 画布与纸面要拉开一档</h2>
+  <div class="grid">
+    <section class="panel">
+      <div class="phead"><span class="chip before">现状</span><strong>浅色 · 纯白画布</strong><span>#ffffff / 纸面 #fffdfa</span></div>
+      <div class="shade-canvas" style="--shade-bg:#ffffff;--shade-paper:#fffdfa;--shade-fg:#1b1a17;--shade-fg2:#5b554c;--shade-border:rgba(27,26,23,.10)">
+        <div class="shade-paper"><div class="hd">订单.csv</div><table><thead><tr><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody><tr><td>华东</td><td class="rt">1,280</td></tr><tr><td>华北</td><td class="rt">2,140</td></tr></tbody></table></div>
+        <span class="swatch-line">画布 L 1.000 · 纸面 L 0.995 · 差 0.005</span>
+      </div>
+      <div class="caption">画布取了全局背景色阶的极值；纸面只比它暗 0.005，整屏发白，节点浮不起来。</div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><span class="chip after">建议</span><strong>浅色 · 暖灰画布</strong><span>#f5f3ef / 纸面 #fffdfa</span></div>
+      <div class="shade-canvas" style="--shade-bg:#f5f3ef;--shade-paper:#fffdfa;--shade-fg:#1b1a17;--shade-fg2:#5b554c;--shade-border:rgba(27,26,23,.10)">
+        <div class="shade-paper"><div class="hd">订单.csv</div><table><thead><tr><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody><tr><td>华东</td><td class="rt">1,280</td></tr><tr><td>华北</td><td class="rt">2,140</td></tr></tbody></table></div>
+        <span class="swatch-line">画布 L 0.965 · 纸面 L 0.995 · 差 0.030</span>
+      </div>
+      <div class="caption">画布退到暖灰一档，账本纸成为该区域最亮的面；纸面 token 不变。</div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><span class="chip before">现状</span><strong>暗色 · 近黑画布</strong><span>#0a0a0a / 纸面 #1c1915</span></div>
+      <div class="shade-canvas" style="--shade-bg:#0a0a0a;--shade-paper:#1c1915;--shade-fg:#ece9e1;--shade-fg2:#b3ada2;--shade-border:rgba(236,233,225,.10)">
+        <div class="shade-paper"><div class="hd">订单.csv</div><table><thead><tr><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody><tr><td>华东</td><td class="rt">1,280</td></tr><tr><td>华北</td><td class="rt">2,140</td></tr></tbody></table></div>
+        <span class="swatch-line">画布 L 0.145 · 纸面 L 0.215 · 差 0.070</span>
+      </div>
+      <div class="caption">虽然差值更大，但两端都过暗，整块读起来是一团黑，节点边界要靠细线找。</div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><span class="chip after">建议</span><strong>暗色 · 暖石墨画布</strong><span>#141310 / 纸面 #201e1a</span></div>
+      <div class="shade-canvas" style="--shade-bg:#141310;--shade-paper:#201e1a;--shade-fg:#ece9e1;--shade-fg2:#b3ada2;--shade-border:rgba(236,233,225,.10)">
+        <div class="shade-paper"><div class="hd">订单.csv</div><table><thead><tr><th>地区</th><th style="text-align:right">金额</th></tr></thead><tbody><tr><td>华东</td><td class="rt">1,280</td></tr><tr><td>华北</td><td class="rt">2,140</td></tr></tbody></table></div>
+        <span class="swatch-line">画布 L 0.185 · 纸面 L 0.235 · 差 0.050</span>
+      </div>
+      <div class="caption">画布比侧栏 L 0.205 略低，纸面高出一档；保留表面差 + 细线，不加阴影。</div>
+    </section>
+  </div>
+
+  <div class="specs">
+    <h2>规格与落地清单</h2>
+    <div class="row"><b>点阵</b><span><code>&lt;Background variant="dots" gap={22} size={2} className="canvas-dot-grid" /&gt;</code>（1px 半径；点色由 CSS 规则上色）</span></div>
+    <div class="row"><b>点色</b><span>亮 <code>oklch(0.2 0.01 80 / 16%)</code> · 暗 <code>oklch(0.96 0.005 85 / 12%)</code>（原 10%/8% 在 WebView2 下不可见）</span></div>
+    <div class="row"><b>底色建议</b><span>新增 <code>--canvas-bg</code>：亮 <code>oklch(0.965 0.006 85)</code> ≈ #f5f3ef · 暗 <code>oklch(0.185 0.006 85)</code> ≈ #141310；只给画布容器，不动全局 <code>--background</code></span></div>
+    <div class="row"><b>纸面建议</b><span>暗色 <code>--paper</code> 0.215 → 0.235 ≈ #201e1a，拉开一档；亮色纸面 0.995 不动</span></div>
+    <div class="row"><b>删除</b><span><code>CoordinateGrid.tsx</code>、<code>.coordinate-grid</code> CSS、50/200 线、X-Y 轴、刻度数字</span></div>
+    <div class="row"><b>对齐</b><span>血缘全屏点阵 20px → 22px，画布与血缘两套表面共用同一节奏</span></div>
+    <div class="row"><b>可选开关</b><span>画布工具区「点阵」，默认开，localStorage；不新增设置页行、不改 Rust 配置</span></div>
+    <div class="row"><b>不做</b><span>纸张纹理 / 噪点 / 渐变 / 发光 / 自动连线 / 未连接警示 / 首启引导屏</span></div>
+    <div class="note">点阵、画布菜单开关与「底色对照」的 <code>--canvas-bg</code> / 暗色 <code>--paper</code> 调整均已于 2026-11-29 落地。节点与数据是 033 定稿的账本纸面与示例数据。</div>
+  </div>
+</div>
+</body>
+</html>

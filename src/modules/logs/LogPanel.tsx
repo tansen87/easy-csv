@@ -665,8 +665,8 @@ export const LogPanel = React.memo(function LogPanel({
       // use while reading logs; the header sits at `z-chrome` for that reason.
       className={
         embedded
-          ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-card"
-          : `fixed z-floating flex flex-col overflow-hidden bg-card shadow-lg ${
+          ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas-bg"
+          : `fixed z-floating flex flex-col overflow-hidden bg-canvas-bg shadow-lg ${
               isMaximized
                 ? "w-full"
                 : "rounded-t-lg border-x border-t border-border"

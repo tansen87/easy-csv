@@ -27,10 +27,10 @@ export function LineageFullscreen({
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 top-9 z-50 flex flex-col bg-background"
+      className="fixed inset-x-0 bottom-0 top-9 z-50 flex flex-col bg-canvas-bg"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className="flex h-12 flex-none items-center gap-2.5 border-b border-border/60 bg-card px-4">
+      <div className="flex h-12 flex-none items-center gap-2.5 border-b border-border/60 bg-canvas-bg px-4">
         <span className="text-[13px] font-medium">{t.dataLineage}</span>
         <span className="flex h-3.5 items-center border-l border-border pl-2.5 font-mono text-[10px] tabular-nums text-muted-foreground">
           {lineageData.length} {t.lineageStepsUnit} ·{" "}
@@ -68,11 +68,11 @@ export function LineageFullscreen({
         </div>
       </div>
       <div
-        className="min-h-0 flex-1 bg-background"
+        className="min-h-0 flex-1 bg-canvas-bg"
         style={{
           backgroundImage:
             "radial-gradient(var(--canvas-dot) 1px, transparent 1px)",
-          backgroundSize: "20px 20px",
+          backgroundSize: "22px 22px",
         }}
       >
         <LineageGraph

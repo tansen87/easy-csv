@@ -424,6 +424,7 @@ export interface Translations {
   zoomReset: string;
   lockCanvas: string;
   showGestureHints: string;
+  canvasDots: string;
   gestureSelect: string;
   gesturePan: string;
   gestureCut: string;

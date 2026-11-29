@@ -156,6 +156,9 @@ describe("result meta row (design 084)", () => {
 describe("results table (design 084)", () => {
   it("renders one row per record and right-aligns numeric cells", () => {
     const { container, getByText } = renderPanel(makeResult());
+    expect(container.querySelector("thead tr th")!.className).toContain(
+      "bg-canvas-bg",
+    );
     expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
     expect(getByText("508827.25").className).toContain("text-right");
   });
@@ -201,6 +204,11 @@ describe("bottom dock (design 084)", () => {
       </LanguageProvider>,
     );
 
+    expect(
+      container
+        .querySelector('[data-testid="bottom-dock"]')!
+        .classList.contains("bg-canvas-bg"),
+    ).toBe(true);
     const buttons = container.querySelectorAll("[data-dock-tab]");
     expect(buttons[0].getAttribute("data-dock-tab")).toBe("logs");
     expect(buttons[1].getAttribute("data-dock-tab")).toBe("result:0");

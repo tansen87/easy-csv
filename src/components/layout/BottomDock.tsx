@@ -200,7 +200,7 @@ export function BottomDock({
           : { left: 0, right: rightInset, bottom: 0, height }
       }
       className={cn(
-        "fixed z-floating flex flex-col overflow-hidden bg-card shadow-lg",
+        "fixed z-floating flex flex-col overflow-hidden bg-canvas-bg shadow-lg",
         isMaximized ? "w-full" : "rounded-t-lg border-x border-t border-border",
       )}
       onContextMenu={(event) => event.preventDefault()}

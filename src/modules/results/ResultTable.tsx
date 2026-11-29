@@ -32,7 +32,7 @@ export const ResultTable = React.memo(function ResultTable({
         <tr>
           <th
             scope="col"
-            className="sticky left-0 top-0 z-20 h-8 w-11 bg-background px-2 text-right font-mono text-[10.5px] font-normal tabular-nums text-muted-foreground/60"
+            className="sticky left-0 top-0 z-20 h-8 w-11 bg-canvas-bg px-2 text-right font-mono text-[10.5px] font-normal tabular-nums text-muted-foreground/60"
           >
             #
           </th>
@@ -41,7 +41,7 @@ export const ResultTable = React.memo(function ResultTable({
               key={`${header}-${index}`}
               scope="col"
               className={cn(
-                "sticky top-0 z-10 h-8 whitespace-nowrap bg-background px-3 text-[11px] font-medium text-muted-foreground",
+                "sticky top-0 z-10 h-8 whitespace-nowrap bg-canvas-bg px-3 text-[11px] font-medium text-muted-foreground",
                 numeric[index] ? "text-right" : "text-left",
               )}
               title={header}
@@ -54,7 +54,7 @@ export const ResultTable = React.memo(function ResultTable({
       <tbody>
         {rows.map((row, rowIndex) => (
           <tr key={rowIndex}>
-            <td className="sticky left-0 z-10 h-[30px] w-11 bg-background px-2 text-right font-mono text-[10.5px] tabular-nums text-muted-foreground/50">
+            <td className="sticky left-0 z-10 h-[30px] w-11 bg-canvas-bg px-2 text-right font-mono text-[10.5px] tabular-nums text-muted-foreground/50">
               {rowIndex + 1}
             </td>
             {headers.map((_, cellIndex) => {
