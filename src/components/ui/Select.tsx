@@ -287,7 +287,7 @@ export function Select({
       }
       onMouseDown={portal ? (e) => e.stopPropagation() : undefined}
       className={cn(
-        "border rounded-md bg-background shadow-lg",
+        "border rounded-md bg-popover shadow-lg",
         portal ? "z-[60]" : "absolute z-50 w-full",
         !portal && (openUp ? "bottom-full mb-0.5" : "mt-0.5"),
         listClassName,

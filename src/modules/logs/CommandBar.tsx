@@ -111,7 +111,7 @@ export function CommandBar({
               ? "border-primary/40 shadow-[0_0_0_2px_var(--brand-soft)]"
               : highlight
                 ? "border-primary/50 shadow-[0_0_0_3px_var(--brand-12)]"
-                : "border-border hover:border-foreground/20",
+                : "border-foreground/12 hover:border-foreground/20",
           )}
         >
           <span
@@ -137,9 +137,9 @@ export function CommandBar({
             aria-autocomplete="list"
             autoComplete="off"
             spellCheck={false}
-            className="h-full min-w-0 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground/70"
+            className="h-full min-w-0 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
           />
-          <kbd className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded border border-border px-1 font-mono text-[9.5px] leading-none text-muted-foreground/70">
+          <kbd className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded border border-border px-1 font-mono text-[9.5px] leading-none text-muted-foreground">
             {modKeySymbol()} F
           </kbd>
         </div>

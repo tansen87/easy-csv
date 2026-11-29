@@ -380,7 +380,7 @@ function CommandDialogSurface({
       role="dialog"
       aria-modal={false}
       aria-label={title}
-      className="pointer-events-auto flex w-full flex-col overflow-hidden rounded-lg border border-border bg-card shadow-lg"
+      className="pointer-events-auto flex w-full flex-col overflow-hidden rounded-lg border border-border bg-popover shadow-lg"
       style={{ maxHeight: `var(${MAX_HEIGHT_VAR})` }}
       onContextMenu={(event) => event.preventDefault()}
     >

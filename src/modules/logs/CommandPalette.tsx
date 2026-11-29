@@ -397,7 +397,7 @@ export const CommandPalette = React.memo(function CommandPalette({
         left: position.left,
         width: position.width,
       }}
-      className="z-50 overflow-hidden rounded-xl border border-border bg-card shadow-[0_18px_48px_-20px_rgba(0,0,0,0.24),0_2px_6px_rgba(0,0,0,0.06)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]"
+      className="z-50 overflow-hidden rounded-xl border border-border bg-popover shadow-[0_18px_48px_-20px_rgba(0,0,0,0.24),0_2px_6px_rgba(0,0,0,0.06)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]"
     >
       {withInput && (
         <div className="grid h-11 grid-cols-[12px_minmax(0,1fr)] items-center gap-x-2.5 border-b border-[var(--border-soft)] pl-4 pr-3">
@@ -454,7 +454,7 @@ export const CommandPalette = React.memo(function CommandPalette({
           ) : (
             directory.map((group) => (
               <div key={group.key}>
-                <div className="sticky top-0 z-[1] flex items-baseline gap-1.5 bg-card px-2.5 pb-1 pt-2.5">
+                <div className="sticky top-0 z-[1] flex items-baseline gap-1.5 bg-popover px-2.5 pb-1 pt-2.5">
                   {group.index ? (
                     <span className="w-5 shrink-0 font-mono text-[9.5px] tabular-nums text-muted-foreground/50">
                       {group.index}

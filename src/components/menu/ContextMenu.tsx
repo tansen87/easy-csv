@@ -169,7 +169,7 @@ function Submenu({
           <div
             ref={panelRef}
             role="menu"
-            className="min-w-[184px] rounded-lg border bg-card p-1 shadow-lg"
+            className="min-w-[184px] rounded-lg border bg-popover p-1 shadow-lg"
           >
             {children}
           </div>
@@ -316,7 +316,7 @@ export function ContextMenu({
     <div
       ref={menuRef}
       role="menu"
-      className="fixed z-50 w-[208px] rounded-lg border bg-card py-1 shadow-lg"
+      className="fixed z-50 w-[208px] rounded-lg border bg-popover py-1 shadow-lg"
       style={{ left: position.x, top: position.y }}
       onClick={(e) => e.stopPropagation()}
     >

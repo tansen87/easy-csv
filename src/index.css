@@ -145,7 +145,11 @@
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  /* One step above `--card`. On a dark canvas (#141310) a card-toned popover
+     was 1.04:1 against the desk - the menu, the parameter popover and every
+     dropdown sat on the surface with only a hairline to separate them.
+     Floating surfaces rise, so this token rises (design 087). */
+  --popover: oklch(0.235 0 0);
   --popover-foreground: oklch(0.985 0 0);
   --brand: oklch(0.78 0.045 245);
   --brand-foreground: oklch(0.205 0 0);

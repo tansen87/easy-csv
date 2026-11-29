@@ -65,7 +65,7 @@ export function CanvasContextMenu({
       <div
         ref={menuRef}
         role="menu"
-        className="fixed z-50 min-w-40 bg-card border border-border rounded-lg shadow-lg p-1"
+        className="fixed z-50 min-w-40 bg-popover border border-border rounded-lg shadow-lg p-1"
         style={{ left: x, top: y }}
       >
         {items.map((item) => {

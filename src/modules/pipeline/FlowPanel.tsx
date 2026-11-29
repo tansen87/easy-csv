@@ -176,6 +176,34 @@ interface FlowPanelProps {
   onDelimiterChange?: (mode: DelimiterMode) => void;
 }
 
+/**
+ * The switch inside the canvas menu (design 087).
+ *
+ * Off used to be `bg-muted` with a `bg-background` knob: on a white card that
+ * is 1.07:1 for both the track and the knob, so the control read as an empty
+ * capsule with nothing in it. The track now comes from the text colour at 14%
+ * and the knob carries the same 1px shadow the dialog's `FlagSwitch` uses -
+ * on a light surface that shadow is what makes a white knob visible at all.
+ *
+ * The knob moves with `translate`, not `left`: it is compositor work instead of
+ * a layout pass, and it matches the other switch in the app.
+ */
+function CanvasMenuSwitch({ on }: { on: boolean }) {
+  return (
+    <span
+      className={`relative ml-auto h-[14px] w-[24px] shrink-0 rounded-full transition-colors ${
+        on ? "bg-primary" : "bg-foreground/14"
+      }`}
+    >
+      <span
+        className={`absolute top-[2px] left-[2px] h-[10px] w-[10px] rounded-full bg-background shadow-[0_1px_1px_rgba(0,0,0,0.25)] transition-transform dark:shadow-none ${
+          on ? "translate-x-[10px]" : "translate-x-0"
+        }`}
+      />
+    </span>
+  );
+}
+
 export function FlowPanel({
   steps,
   headers,
@@ -1376,7 +1404,7 @@ export function FlowPanel({
             <Hand className="h-3.5 w-3.5" />
           </button>
         </Tooltip>
-        <span className="mx-auto my-0.5 h-px w-[18px] bg-border/60" />
+        <span className="mx-auto my-0.5 h-px w-[18px] bg-border" />
         <Tooltip
           content={
             swapMouseButtons ? t.restoreMouseButtons : t.swapMouseButtons
@@ -1396,7 +1424,7 @@ export function FlowPanel({
             <ArrowLeftRight className="h-3.5 w-3.5" />
           </button>
         </Tooltip>
-        <span className="mx-auto my-0.5 h-px w-[18px] bg-border/60" />
+        <span className="mx-auto my-0.5 h-px w-[18px] bg-border" />
         <div className="relative" ref={canvasToolsRef}>
           <Tooltip content={t.canvasTools} side="right">
             <button
@@ -1431,7 +1459,7 @@ export function FlowPanel({
               role="menu"
               className="absolute bottom-0 left-[34px] z-40 w-[236px] rounded-[10px] border border-border bg-card p-1.5 shadow-[0_12px_28px_-14px_rgba(0,0,0,0.22)] dark:shadow-none"
             >
-              <div className="px-2 pb-0.5 pt-1 font-mono text-[9px] text-muted-foreground/60">
+              <div className="px-2 pb-0.5 pt-1 text-[10px] text-muted-foreground">
                 {t.canvasActions}
               </div>
               <button
@@ -1461,13 +1489,13 @@ export function FlowPanel({
               >
                 <ZoomIn className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>{t.zoomReset}</span>
-                <span className="ml-auto font-mono text-[10px] text-muted-foreground/60">
+                <span className="ml-auto font-mono text-[10px] tabular-nums text-muted-foreground">
                   {zoomPct}%
                 </span>
               </button>
 
-              <div className="my-1 border-t border-border/50" />
-              <div className="px-2 pb-0.5 pt-1 font-mono text-[9px] text-muted-foreground/60">
+              <div className="my-1 border-t border-border-soft" />
+              <div className="px-2 pb-0.5 pt-1 text-[10px] text-muted-foreground">
                 {t.canvasSwitches}
               </div>
               <button
@@ -1485,17 +1513,7 @@ export function FlowPanel({
               >
                 <Lock className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>{t.lockCanvas}</span>
-                <span
-                  className={`relative ml-auto h-[14px] w-[24px] shrink-0 rounded-full transition-colors ${
-                    locked ? "bg-primary" : "bg-muted"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-[2px] h-[10px] w-[10px] rounded-full bg-background transition-[left] ${
-                      locked ? "left-[12px]" : "left-[2px]"
-                    }`}
-                  />
-                </span>
+                <CanvasMenuSwitch on={locked} />
               </button>
               <button
                 type="button"
@@ -1506,17 +1524,7 @@ export function FlowPanel({
               >
                 <Mouse className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>{t.showGestureHints}</span>
-                <span
-                  className={`relative ml-auto h-[14px] w-[24px] shrink-0 rounded-full transition-colors ${
-                    showGestureLegend ? "bg-primary" : "bg-muted"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-[2px] h-[10px] w-[10px] rounded-full bg-background transition-[left] ${
-                      showGestureLegend ? "left-[12px]" : "left-[2px]"
-                    }`}
-                  />
-                </span>
+                <CanvasMenuSwitch on={showGestureLegend} />
               </button>
               <button
                 type="button"
@@ -1527,17 +1535,7 @@ export function FlowPanel({
               >
                 <Grid2X2 className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>{t.canvasDots}</span>
-                <span
-                  className={`relative ml-auto h-[14px] w-[24px] shrink-0 rounded-full transition-colors ${
-                    showCanvasDots ? "bg-primary" : "bg-muted"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-[2px] h-[10px] w-[10px] rounded-full bg-background transition-[left] ${
-                      showCanvasDots ? "left-[12px]" : "left-[2px]"
-                    }`}
-                  />
-                </span>
+                <CanvasMenuSwitch on={showCanvasDots} />
               </button>
             </div>
           )}
@@ -1608,7 +1606,7 @@ export function FlowPanel({
       {/* Canvas status indicator - bottom-left; rides above the log drawer
           through the height the drawer publishes on `:root`. */}
       <div
-        className="absolute left-3 z-50 flex items-center gap-3 text-[11px] text-muted-foreground/60 select-none pointer-events-none"
+        className="absolute left-3 z-50 flex items-center gap-3 text-[11px] text-muted-foreground select-none pointer-events-none"
         style={{ bottom: "calc(var(--bottom-dock-height, 0px) + 8px)" }}
         data-tick={tick}
       >

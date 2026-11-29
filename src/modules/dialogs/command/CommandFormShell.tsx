@@ -102,7 +102,7 @@ export function CommandFormShell({
           {children}
           {hint && (
             <div
-              className="absolute z-50 rounded-md border border-border/60 bg-card px-2 py-1 text-[11px] leading-snug text-muted-foreground/80 shadow-sm pointer-events-none"
+              className="absolute z-50 rounded-md border border-border/60 bg-popover px-2 py-1 text-[11px] leading-snug text-muted-foreground shadow-sm pointer-events-none"
               style={{ top: hint.top, left: hint.left, maxWidth: hint.width }}
             >
               {t.variablePlaceholderHint}
