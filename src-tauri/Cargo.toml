@@ -1,6 +1,6 @@
 [package]
 name = "easy-csv"
-version = "0.8.4"
+version = "0.8.5"
 description = "Handle CSV data in a modular way"
 authors = ["tansen"]
 edition = "2024"
