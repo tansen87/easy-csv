@@ -152,35 +152,46 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  /* One step above `--card`. On a dark canvas (#141310) a card-toned popover
-     was 1.04:1 against the desk - the menu, the parameter popover and every
-     dropdown sat on the surface with only a hairline to separate them.
-     Floating surfaces rise, so this token rises (design 087). */
-  --popover: oklch(0.235 0 0);
-  --popover-foreground: oklch(0.985 0 0);
+  /* The whole dark ramp was lifted one step and moved onto the same warm
+     neutral as the light side (h=85). It used to start at L 0.145 — a pure
+     achromatic near-black — with `--card` (0.205) and `--popover` (0.235) only
+     0.03 apart above it: every surface read as "black", the frame/desk/paper
+     hierarchy that light mode has did not exist, and pure white text on it sat
+     at 17:1, which is glare for a tool people stare at for hours.
+     Page 0.185 / desk 0.205 / paper 0.235 / float 0.270, all warm; text drops
+     to 0.96 (still 14.8:1 on paper). The steps stay near-black-appropriate:
+     bg→desk 1.04, desk→paper 1.07, paper→float 1.11. */
+  --background: oklch(0.185 0.004 85);
+  --foreground: oklch(0.96 0.002 85);
+  --card: oklch(0.235 0.004 85);
+  --card-foreground: oklch(0.96 0.002 85);
+  /* One step above `--card`. On a dark canvas a card-toned popover was 1.04:1
+     against the desk - the menu, the parameter popover and every dropdown sat
+     on the surface with only a hairline to separate them. Floating surfaces
+     rise, so this token rises (design 087). */
+  --popover: oklch(0.27 0.004 85);
+  --popover-foreground: oklch(0.96 0.002 85);
   --brand: oklch(0.78 0.045 245);
   --brand-foreground: oklch(0.205 0 0);
   --brand-soft: color-mix(in oklab, var(--brand) 12%, transparent);
   --brand-border: color-mix(in oklab, var(--brand) 46%, transparent);
-  /* One step deeper than light's 6%: the same tint over a near-black page
-     would vanish. Was 16%, which made the title bar the only large area of
-     accent in the window, so the whole chrome changed hue with the preset. */
-  --chrome: color-mix(in oklab, var(--brand) 9%, var(--background));
-  --chrome-hover: color-mix(in oklab, var(--brand) 14%, var(--background));
-  --chrome-border: color-mix(in oklab, var(--brand) 24%, transparent);
+  /* Same declaration as light (design 087 §7.6), and it means the same thing:
+     the bar is one step away from the desk *toward the ink*. In light the ink
+     is dark, so the bar goes down; here the ink is light, so it goes up. No
+     accent in the surface - the tint used to change the whole chrome's hue
+     with the preset. */
+  --chrome: color-mix(in oklab, var(--foreground) 3.5%, var(--canvas-bg));
+  --chrome-hover: color-mix(in oklab, var(--foreground) 5.5%, var(--canvas-bg));
+  --chrome-border: color-mix(in oklab, var(--foreground) 12%, transparent);
   --primary: var(--brand);
   --flow-line-color: oklch(0.66 0.006 85);
   --primary-foreground: var(--brand-foreground);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.30 0.004 85);
+  --secondary-foreground: oklch(0.96 0.002 85);
+  --muted: oklch(0.30 0.004 85);
+  --muted-foreground: oklch(0.735 0.004 85);
+  --accent: oklch(0.30 0.004 85);
+  --accent-foreground: oklch(0.96 0.002 85);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(1 0 0 / 10%);
@@ -213,19 +224,19 @@
   --empty-warn: oklch(0.78 0.11 75);
   --empty-ink: var(--brand);
   /* Canvas only - dark: warm graphite desk, steps + hairlines, no shadows. */
-  --canvas-bg: oklch(0.185 0.006 85);
+  --canvas-bg: oklch(0.205 0.006 85);
   --canvas-dot: oklch(0.96 0.005 85 / 12%);
   --canvas-ink: var(--brand);
   --canvas-ink-soft: var(--brand-soft);
   --canvas-ok: var(--success);
   --success: oklch(0.74 0.1 150);
   --warning: oklch(0.78 0.11 75);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar: oklch(0.235 0.004 85);
+  --sidebar-foreground: oklch(0.96 0.002 85);
   --sidebar-primary: oklch(0.488 0.243 264.376);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.30 0.004 85);
+  --sidebar-accent-foreground: oklch(0.96 0.002 85);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
   --font-sans: "Inter", sans-serif;
