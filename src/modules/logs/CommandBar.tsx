@@ -103,6 +103,9 @@ export function CommandBar({
         data-command-anchor
         className="command-field-wide absolute left-1/2 top-[5px] z-10 -translate-x-1/2"
         style={{ width: "clamp(180px, calc(100vw - 760px), 440px)" }}
+        // The field is excluded from the title bar's drag region, so a press on
+        // its padding (not just on the input) has to land the caret itself.
+        onMouseDown={() => inputRef.current?.focus()}
       >
         <div
           className={cn(

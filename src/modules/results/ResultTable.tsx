@@ -16,6 +16,12 @@ interface ResultTableProps {
  * are right aligned in tabular figures so decimals line up; blank cells get a
  * short hairline instead of nothing, because an empty square cannot tell
  * "empty value" from "not loaded".
+ *
+ * The table is sized to its content (`w-max`), not to the dock: columns sit
+ * next to each other at their natural width instead of being spread across the
+ * window, and anything wider than the dock scrolls sideways in the
+ * {@link ScrollArea} `ResultsPanel` puts around it. Cells cap at 320px so a
+ * single long sentence cannot push every other column out of sight.
  */
 export const ResultTable = React.memo(function ResultTable({
   headers,
@@ -27,7 +33,7 @@ export const ResultTable = React.memo(function ResultTable({
   );
 
   return (
-    <table className="result-ledger w-full border-separate border-spacing-0 text-[13px]">
+    <table className="result-ledger w-max border-separate border-spacing-0 text-[13px]">
       <thead>
         <tr>
           <th

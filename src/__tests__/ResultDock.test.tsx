@@ -180,6 +180,20 @@ describe("results table (design 084)", () => {
       container.querySelector("[data-radix-scroll-area-viewport]"),
     ).toBeTruthy();
   });
+
+  it("sizes to its content and scrolls sideways instead of stretching", () => {
+    const { container } = renderPanel(makeResult());
+    const table = container.querySelector("table")!;
+    // `w-max`: columns hug their content rather than spreading across the dock.
+    expect(table.className).toContain("w-max");
+    expect(table.className).not.toContain("w-full");
+    // Mounting a horizontal bar is what makes Radix switch the viewport to
+    // `overflow-x: scroll`, i.e. the table can be panned sideways.
+    const viewport = container.querySelector<HTMLElement>(
+      "[data-radix-scroll-area-viewport]",
+    )!;
+    expect(viewport.style.overflowX).toBe("scroll");
+  });
 });
 
 describe("bottom dock (design 084)", () => {

@@ -65,7 +65,7 @@ import { CommandBar } from "@/modules/logs/CommandBar";
 import { FOCUS_STEP_EVENT } from "@/modules/pipeline/hooks/useStepFocus";
 import {
   TitleBarBrand,
-  useTitleBarDoubleClick,
+  useWindowDrag,
   WindowControls,
 } from "@/components/titlebar/TitleBar";
 import { WindowResizeHandles } from "@/components/titlebar/WindowResizeHandles";
@@ -315,7 +315,7 @@ function AppContent() {
   }, [session.panelStates.chartPanel?.collapsed]);
 
   const headerRef = useRef<HTMLDivElement>(null);
-  useTitleBarDoubleClick(headerRef);
+  useWindowDrag(headerRef);
   const reactFlowInstanceRef = useRef<any>(null);
 
   // Unified dialog switch stack for App-local dialogs. The ui.*
@@ -1883,9 +1883,11 @@ function AppContent() {
                   : "app-header absolute top-0 left-0 right-0 h-9 flex items-center px-4 gap-4 z-chrome"
               }
               onContextMenu={(e) => e.preventDefault()}
-              // The whole bar drags and double-clicks to maximise; buttons and
-              // menu items opt out automatically because Tauri stops the walk
-              // at clickable elements (see its drag.js).
+              // The whole bar moves the window and double-clicks to maximise —
+              // `useWindowDrag` owns both gestures (buttons and menu items opt
+              // out by selector). The attribute is declarative only: Tauri's
+              // own drag script is pre-empted on purpose, because two drag
+              // implementations in a row leave the window chasing the cursor.
               data-tauri-drag-region={usesCustomTitleBar ? "deep" : undefined}
             >
               {usesCustomTitleBar && <TitleBarBrand />}

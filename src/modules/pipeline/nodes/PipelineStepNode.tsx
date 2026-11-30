@@ -184,12 +184,6 @@ export function PipelineStepNode({
         className="!w-3 !h-3 !bg-primary/50 !border-2 !border-background opacity-0"
         style={{ opacity: 0, pointerEvents: "none" }}
       />
-      {data.executionState === "running" && (
-        <span
-          aria-hidden="true"
-          className="absolute left-0 top-0 bottom-0 w-0.5 rounded-l bg-primary"
-        />
-      )}
       <div className="p-3">
         <div className="flex items-center gap-2 w-full">
           {data.executionState &&

@@ -70,6 +70,8 @@ html[data-custom-chrome="true"][data-window-maximized="false"] .app-window {
 | 四角有白色小弧，改背景色无效 | 见 2.6 —— 多半是 2.5 的误判 | 先按 2.5 处理 |
 | 拖四边/四角改不了窗口大小 | tao 把外圈判成非客户区 + 无 `WS_THICKFRAME` 时系统不 resize | 前端手柄自己设几何,见 2.7 |
 | 双击标题栏不最大化 | 只有品牌区是拖拽区;且第一次按下已被 `start_dragging` 吃掉 | 整条 header 标 `deep` + 时间戳双击,见 2.8 |
+| 点一下再拖变成最大化;或偶尔整个拖不动 | 时间戳双击判定不看位移;Tauri 脚本只认 `detail` 1/2(`detail===3` 直接忽略,且两次 `start_dragging` 会让窗口松手后继续跟手) | 拖动 + 双击全交给 `useWindowDrag`,见 2.8「第二轮」 |
+| 启动时能拖,双击几次后/在最大化状态拖过之后**彻底拖不动** | tao 的 `dragging` 闩只在 `WM_EXITSIZEMOVE` 清,最大化窗口进不了 move loop → 闩死(重启才恢复) | 最大化时不调 `startDragging()`,见 2.12 |
 | 启动仍闪一条原生标题栏(做了 2.3 之后) | setup 里 `set_shadow`/`set_resizable` 是 flag 变更,tao 重算 style 时把 `WS_CAPTION` 加回来,而剥 frame 的 `hide_system_frame` 在 `show()` 之后才跑 | 顺序修正:flag 变更 → 剥 frame → `show()`,见 2.9 |
 | 首帧/刷新后顶部一度不是圆角 | CSS 圆角只认 `[data-window-maximized="false"]`,而该属性由 `WindowControls` 异步 `isMaximized()` 写入,写入前整窗直角 | 渲染前同步写默认值 `"false"`,见 2.9 |
 | 双击标题栏后窗口变成「全宽 × 残高」的怪形状(首运/上次最大化时必现) | 对最大化窗口 `SetWindowPos` 钳制工作区时,Windows 记住的**还原矩形**被改写;双击走的是「取消最大化」,落到畸形矩形 | 钳制时快照并回写 `WINDOWPLACEMENT`,见 2.10 |
@@ -200,7 +202,7 @@ SetWindowPos(hwnd, 0, work.left, work.top, work.right - work.left,
 1. 只有 `TitleBarBrand` 上写了 `data-tauri-drag-region="deep"`，标题栏其余部分根本不是拖拽区，双击自然没人接。
 2. 补上 `deep` 之后拖动正常了，双击**仍然**无效：Tauri 的双击判定看 `mousedown.detail === 2`，可第一次按下就已经触发 `start_dragging`（窗口进入系统拖动循环），第二次按下回来时 `detail` 还是 1 —— 永远等不到 2。
 
-**处理**：
+**处理（第一轮）**：
 
 - 整条 `<header>` 加 `data-tauri-drag-region="deep"`。Tauri 的脚本从事件目标向上走，遇到 button / `role="menuitem"` 这类可交互元素且它没有显式标注就停下，所以菜单和窗口按钮不会被误当成拖拽区。
 - 新增 `useTitleBarDoubleClick(headerRef)`：在 **capture 阶段**监听 `mousedown`，用时间戳（<450ms）判断是不是第二次按下；命中就 `stopPropagation()` 掐掉 Tauri 的 `start_dragging`，自己调 `toggleMaximize()`。跳过可交互元素，且只在 `usesCustomTitleBar`（Windows）生效。
@@ -208,6 +210,27 @@ SetWindowPos(hwnd, 0, work.left, work.top, work.right - work.left,
 **实测**：双击 → `(0,0)-(1920,1040)`；再双击 → 还原 1100×768。
 
 **已知小瑕疵**：双击的第一次按下仍会进一次系统拖动循环，鼠标若有 1~2px 抖动窗口会轻微偏移。真实双击手是稳的，基本看不到。
+
+**处理（第二轮，2026-11-30，现在代码里的样子）**：上面这套有三个遗留问题 —— ①「点一下再拖」会变成最大化（时间戳判定不看位移，两次按下挨得近就算双击）；② Tauri 的脚本要求 `mousedown.detail` 是 1 或 2，`detail === 3` 时**连拖动都不认**；③ 一旦有效，中间那个搜索框也会被当成拖拽区（点它的留白会把窗口拖走）。所以拖动整个改由我们自己驱动，`data-tauri-drag-region` 退成声明：
+
+- `useWindowDrag(headerRef)`（`TitleBar.tsx`，Windows 生效）在 header 的 **capture 阶段**接管：按下就 `preventDefault()` + `stopPropagation()`（前者的效果等同原生标题栏：不起选区、不把焦点抢进页面；后者掐掉 Tauri 的 `start_dragging`，避免两次 `start_dragging` 叠在一起把窗口留在跟手状态）。
+- **位移超过 3px 才调 `startDragging()`**，所以「点一下」始终是点击。
+- 双击判定（450ms / ±6px）**在按下时只登记、在松开时才生效**：`pendingToggle` 一旦等到 mousemove 超过阈值就作废，改为拖动。这一条是关键 —— 「单击后立刻按住拖」和「双击」在第二次**按下**那一刻长得一模一样，只有松开时才知道是哪一个。
+- 按钮 / 菜单项 / 输入框 / `[data-command-anchor]`（中间的命令输入框）按 `INTERACTIVE_SELECTOR` 让位；输入框整块不是拖拽区，点它的留白由 `CommandBar` 自己的 `onMouseDown` 把光标放进 input（顺带打开命令面板）。
+- **绝不在最大化状态下调 `startDragging()`**（`await isMaximized()` 先判一次，另用 `pressedInBar` 兜住「查询返回时手指已松开」）。原因见 2.12：tao 的 `drag_window()` 里有个 `dragging` 闩，只有 `WM_EXITSIZEMOVE` 会清；最大化窗口进不了 move loop，于是**拖一次就把这个闩永久打死**，之后所有拖动静默失效（只能重启进程恢复）。所以最大化时按住拖 = 什么都没发生，还原交给双击。
+
+**实测（2026-11-30，用 ctypes 合成鼠标事件打在运行中的窗口上，比较 `GetWindowRect` 前后差值）**：
+
+| 操作 | 结果 |
+|---|---|
+| 在参数栏空白处按住拖 120×40 | 窗口位移 (108, 36) ✅ |
+| 单击一次后立刻按住拖 80×20 | 位移 (72, 18)，**没有最大化** ✅ |
+| 空白处快速双击 | 最大化 (0,0)-(1920,1040) ✅ |
+| 最大化后再双击 | 还原到记录的矩形 ✅ |
+| 点「文件/编辑…」菜单 | 只开菜单，不拖动、不最大化 ✅ |
+| 点/拖中间的命令输入框 | 聚焦并打开命令面板，窗口不动 ✅ |
+
+排查手法可复用：`tasklist` 取 pid → `EnumWindows` 找 hwnd → `SetForegroundWindow`（配 `AttachThreadInput`）→ `SetCursorPos` + `mouse_event(LEFTDOWN/…/LEFTUP)` → 前后 `GetWindowRect` 比对。回归测试见 `src/__tests__/TitleBar.test.tsx` 的「window drag gestures」四例。
 
 ### 2.9 两个「修好了还犯」的回潮：启动闪标题栏 / 首帧直角
 
@@ -269,6 +292,32 @@ hide_system_frame()    ← 这时才剥掉
 3. **新增 `force_webview_recomposition()`**：每次设置背景色后，`SetWindowPos` 把窗口高度 +1px 再复原——两个真实的 `WM_SIZE` 迫使 wry 重新下发 webview bounds 并重合成。setup 里的那次发生在窗口仍隐藏时，零闪烁。
 
 **实测要点**：冷启动，四角立即透出桌面（放大 10 倍看缺口，无白色实心块）；不需要任何最大化/还原操作。
+
+### 2.12 拖几次（尤其双击几次）之后，窗口彻底拖不动了
+
+**现象**：启动时能拖；双击最大化/还原几次、或**在最大化状态下试过拖动**之后，此后怎么拖都没反应——双击、按钮、菜单全都正常，只有拖动死了，重启应用才恢复。
+
+**根因（tao 的一个闩 + 最大化窗口进不了 move loop）**：`tao-0.37.3/src/platform_impl/windows/window.rs` 的 `handle_os_dragging()`：
+
+```rust
+let mut guard = window_state.lock();
+if !guard.dragging { guard.dragging = true; } else { return; }   // ← 闩上
+```
+
+`dragging` 只在 `WM_EXITSIZEMOVE`（`event_loop.rs`）里被清。而最大化窗口上 `PostMessage(WM_NCLBUTTONDOWN, HTCAPTION)` 不会进入系统 move loop（没有 `WM_ENTERSIZEMOVE`，也就没有 `WM_EXITSIZEMOVE`）—— **闩上之后再也不会有消息把它清掉**，之后每次 `start_dragging` 都在第一行 return。所以「拖动失效」不是前端算错位置，是 IPC 到了 Rust 侧被直接忽略。
+
+**为什么是「双击几次之后」**：真实鼠标双击时指针会有几像素漂移，我们的 3px 阈值可能把第二次按下判成拖动，于是正好在**最大化状态**下调了一次 `startDragging()` → 闩死。
+
+**处理**：`useWindowDrag` 在调 `startDragging()` 前先 `await isMaximized()`，最大化就直接不拖（还原留给双击）；再用 `pressedInBar` 兜住「等 isMaximized 返回时手指已经松开」。注意**已经被闩死的进程无法用 JS 救回**（闩在 Rust 侧、只能由那条 WM 消息清），必须重启应用。
+
+**实测（合成事件，比较 `GetWindowRect`）**：
+
+| 操作 | 修复前 | 修复后 |
+|---|---|---|
+| 还原态：拖动 | 位移 ✅ | 位移 ✅ |
+| 最大化后：拖动 10px | 不动，**但把这个进程的拖动闩死** | 不动，无副作用 |
+| 还原后：再拖 | **(0,0)，永久失效** | 位移 (36,18) ✅ |
+| 连续 4 次双击后：再拖 | 视当次抖动而定，可能已死 | 位移 (36,18) ✅ |
 
 ---
 
