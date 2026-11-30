@@ -17,15 +17,24 @@
   --brand-foreground: oklch(0.985 0 0);
   --brand-soft: color-mix(in oklab, var(--brand) 9%, transparent);
   --brand-border: color-mix(in oklab, var(--brand) 40%, transparent);
-  /* Window chrome: the menu/title row is the accent tinted one step above the
-     page. In light mode `--card` and `--background` are both plain white, so
-     without this the bar blends into the canvas; the tint keeps its identity
-     tied to the selected theme colour instead of introducing a second grey.
-     Kept at 6%: at 12% the whole 36px row read as a coloured band that fought
-     the warm canvas (h=85) it sits on top of (design 087). */
-  --chrome: color-mix(in oklab, var(--brand) 6%, var(--background));
-  --chrome-hover: color-mix(in oklab, var(--brand) 10%, var(--background));
-  --chrome-border: color-mix(in oklab, var(--brand) 22%, transparent);
+  /* Window chrome: the menu/title row is one step *below* the desk.
+     In light mode `--card` and `--background` are both plain white, so the bar
+     used to be the accent tinted over white — which lands on `--canvas-bg`
+     almost exactly (L 0.9652 vs 0.9650, 1.001:1). The bar then had no value
+     step at all: its only separation from the canvas was the hairline, and the
+     accent tint made it the one cool surface in a warm room (design 087 tried
+     to fix "blends into the canvas" by tinting; that moved the hue, not the
+     lightness). It is now a **neutral** step of the canvas ramp instead
+     (L 0.938, 1.08:1 against the desk), which is what makes it read as the
+     frame: frame darkest, desk mid, paper (cards/dock) white. Mixing brand
+     into a warm neutral is deliberately avoided — the accent hue (250° here,
+     nothing near the canvas' 85°) cancels the warmth and leaves the bar the
+     greyest surface in the window.
+     `--chrome-border` drops to 14%: at 22% the accent hairline showed as a
+     cold line under a warm bar. */
+  --chrome: color-mix(in oklab, var(--foreground) 3.5%, var(--canvas-bg));
+  --chrome-hover: color-mix(in oklab, var(--foreground) 5.5%, var(--canvas-bg));
+  --chrome-border: color-mix(in oklab, var(--brand) 14%, transparent);
   --primary: var(--brand);
   /* Connectors. Warm (h=85) so they belong to the desk, and dark enough to
      clear 3:1 against `--canvas-bg` - the previous 76% was 1.94:1 and read as
@@ -35,10 +44,12 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  /* 0.54 rather than shadcn's 0.556: the canvas is warm and slightly darker
-     than white, where 0.556 dropped to 4.28:1. One step darker clears 4.5 on
-     both (4.57 canvas / 5.06 white) instead of needing a canvas-only token. */
-  --muted-foreground: oklch(0.54 0 0);
+  /* 0.52 rather than shadcn's 0.556: the canvas is warm and slightly darker
+     than white, and the menu bar is a step darker again, where 0.556 dropped
+     to 4.28:1 and 0.54 to 4.25:1. One more step clears 4.5 on all three
+     (4.98 canvas / 5.51 white / 4.57 chrome) instead of needing a
+     bar-only token. */
+  --muted-foreground: oklch(0.52 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
