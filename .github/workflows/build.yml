@@ -1,9 +1,11 @@
 name: Build
 
 on:
+  # Automatic runs are release/tag only; pushes to main and pull requests no
+  # longer start GitHub Actions. Use "Run workflow" for a manual build.
   push:
-    branches: [main]
-  pull_request:
+    tags:
+      - "*"
   workflow_dispatch:
 
 jobs:
