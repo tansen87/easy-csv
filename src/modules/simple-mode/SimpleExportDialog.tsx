@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { useLanguage } from "@/i18n";
 import type {
@@ -11,6 +10,7 @@ import type {
 
 interface SimpleExportDialogProps {
   defaultDelimiter: string;
+  /** Auto-generated target path; shown read-only, never typed by the user. */
   defaultPath: string;
   onClose: () => void;
   onSubmit: (
@@ -59,7 +59,8 @@ export function SimpleExportDialog({
   ];
 
   const titleId = "simple-export-title";
-  const canSubmit = savePath.trim().length > 0;
+  // Only the file name is shown; the folder is always the source file's.
+  const exportFileName = savePath.split(/[/\\]/).pop() || savePath;
 
   return createPortal(
     <div
@@ -132,15 +133,14 @@ export function SimpleExportDialog({
             <span className="text-[10.5px] font-medium text-muted-foreground">
               {t.simpleExportPath}
             </span>
-            <Input
-              value={savePath}
-              onChange={(event) => setSavePath(event.target.value)}
+            <div
+              className="flex h-8 items-center rounded-md border border-border bg-foreground/[0.03] px-2.5"
               aria-label={t.simpleExportPath}
-              placeholder={t.simpleExportPathPlaceholder}
-              spellCheck={false}
-              autoComplete="off"
-              className="h-8 px-2.5 font-mono text-[11px]"
-            />
+            >
+              <span className="truncate font-mono text-[11px] text-foreground/80">
+                {exportFileName}
+              </span>
+            </div>
             <span className="text-[10px] leading-3.5 text-muted-foreground">
               {t.simpleExportPathHint}
             </span>
@@ -157,12 +157,8 @@ export function SimpleExportDialog({
           </button>
           <button
             type="button"
-            disabled={!canSubmit}
-            onClick={() =>
-              canSubmit &&
-              onSubmit({ format, delimiter, path: savePath.trim() })
-            }
-            className="h-7 rounded-md bg-primary px-3 text-[11.5px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-40"
+            onClick={() => onSubmit({ format, delimiter, path: savePath })}
+            className="h-7 rounded-md bg-primary px-3 text-[11.5px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             {t.simpleRunAndExport}
           </button>

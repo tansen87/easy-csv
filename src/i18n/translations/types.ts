@@ -1411,7 +1411,6 @@ export interface Translations {
   simpleExportFormat: string;
   simpleExportDelimiter: string;
   simpleExportPath: string;
-  simpleExportPathPlaceholder: string;
   simpleExportPathHint: string;
   simpleChangeFile: string;
   simpleFooterOrder: string;

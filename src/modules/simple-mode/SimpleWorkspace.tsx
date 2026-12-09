@@ -21,6 +21,7 @@ import type { CommandDialogType } from "@/types/dialog";
 import { SimpleAddStepMenu } from "@/modules/simple-mode/SimpleAddStepMenu";
 import { SimpleExportDialog } from "@/modules/simple-mode/SimpleExportDialog";
 import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
+import { buildExportPath } from "@/modules/simple-mode/lib/simpleExport";
 import { SimpleTable } from "@/modules/simple-mode/SimpleTable";
 import {
   describeSimpleStep,
@@ -124,19 +125,15 @@ export function SimpleWorkspace({
     anchor: { left: number; top: number; bottom: number } | null;
   }>({ open: false, anchor: null });
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportPath, setExportPath] = useState("");
 
   const fileName = inputFileName || tab?.name || "";
 
-  const defaultExportPath = useMemo(() => {
-    const input = tab?.inputFile || "";
-    const separator = Math.max(
-      input.lastIndexOf("/"),
-      input.lastIndexOf("\\"),
-    );
-    const directory = separator >= 0 ? input.slice(0, separator + 1) : "";
-    const base =
-      (fileName || "result").replace(/\.[^./\\]+$/, "") || "result";
-    return `${directory}${base}_result.csv`;
+  const openExport = useCallback(() => {
+    // The target name is fixed when the dialog opens: source folder, source
+    // name, `_easycsv_` and the export time.
+    setExportPath(buildExportPath(tab?.inputFile, fileName, "csv"));
+    setExportOpen(true);
   }, [tab?.inputFile, fileName]);
 
   const openMenuAt = useCallback((element: HTMLElement) => {
@@ -187,10 +184,10 @@ export function SimpleWorkspace({
 
   return (
     <div className="absolute inset-0 flex flex-col bg-canvas-bg">
-      <div className="flex min-h-0 flex-1 gap-6 px-6 pb-6 pt-[88px]">
+      <div className="flex min-h-0 flex-1 gap-2.5 px-3 pb-3 pt-[78px]">
         {/* Worksheet */}
         <section className="flex h-full min-w-[420px] max-w-[600px] flex-none basis-[46%] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
-          <header className="flex h-16 flex-none items-center gap-3 border-b border-border px-4">
+          <header className="flex h-14 flex-none items-center gap-3 border-b border-border px-4">
             <span className="grid h-8 w-8 place-items-center text-muted-foreground">
               <FileText className="h-4 w-4" />
             </span>
@@ -367,7 +364,7 @@ export function SimpleWorkspace({
             </ScrollArea>
           )}
 
-          <footer className="flex h-11 flex-none items-center gap-2 border-t border-border px-4 text-[10px] text-muted-foreground">
+          <footer className="flex h-9 flex-none items-center gap-2 border-t border-border px-4 text-[10px] text-muted-foreground">
             <span className="truncate">{t.simpleFooterOrder}</span>
             {steps.length > 0 ? (
               <button
@@ -419,7 +416,7 @@ export function SimpleWorkspace({
       </div>
 
       {/* Action bar */}
-      <footer className="flex h-14 flex-none items-center gap-3 border-t border-border bg-card px-6">
+      <footer className="flex h-14 flex-none items-center gap-3 border-t border-border bg-card px-3">
         <div className="flex min-w-0 items-center gap-2 text-[11px] text-foreground/80">
           <span
             className={cn(
@@ -437,7 +434,7 @@ export function SimpleWorkspace({
           <button
             type="button"
             disabled={!lastExecutable || isExecuting || !onRunAndExport}
-            onClick={() => lastExecutable && onRunAndExport && setExportOpen(true)}
+            onClick={() => lastExecutable && onRunAndExport && openExport()}
             className="h-8 rounded-md bg-primary px-4 text-[11.5px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-40"
           >
             {t.simpleRunAndExport}
@@ -448,7 +445,7 @@ export function SimpleWorkspace({
       {exportOpen && lastExecutable && onRunAndExport && (
         <SimpleExportDialog
           defaultDelimiter={exportDelimiter}
-          defaultPath={defaultExportPath}
+          defaultPath={exportPath}
           onClose={() => setExportOpen(false)}
           onSubmit={(options) => {
             setExportOpen(false);

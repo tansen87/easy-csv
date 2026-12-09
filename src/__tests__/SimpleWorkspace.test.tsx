@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@/i18n";
 import type { PipelineStep } from "@/types/xan";
 import { SimpleWorkspace } from "@/modules/simple-mode/SimpleWorkspace";
+import { buildExportPath } from "@/modules/simple-mode/lib/simpleExport";
 
 function makeStep(
   id: string,
@@ -111,27 +112,30 @@ describe("SimpleWorkspace (design 089)", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("文件类型")).toBeInTheDocument();
     expect(within(dialog).getByText("分隔符")).toBeInTheDocument();
-    const pathInput = within(dialog).getByRole("textbox", {
-      name: "保存路径",
-    });
-    expect(pathInput).toHaveValue("订单明细_result.csv");
+    // The target path is generated beside the source file, never typed.
+    expect(
+      within(dialog).getByText(/^订单明细_easycsv_\d{14}\.csv$/),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
 
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Excel (.xlsx)" }),
     );
     expect(within(dialog).queryByText("分隔符")).not.toBeInTheDocument();
-    expect(pathInput).toHaveValue("订单明细_result.xlsx");
+    expect(
+      within(dialog).getByText(/^订单明细_easycsv_\d{14}\.xlsx$/),
+    ).toBeInTheDocument();
 
     fireEvent.click(
       within(dialog).getByRole("button", { name: "运行并导出" }),
     );
 
-    expect(onRunAndExport).toHaveBeenCalledWith({
-      stepId: "s1",
-      format: "xlsx",
-      delimiter: ",",
-      path: "订单明细_result.xlsx",
-    });
+    expect(onRunAndExport).toHaveBeenCalledWith(
+      expect.objectContaining({ stepId: "s1", format: "xlsx", delimiter: "," }),
+    );
+    expect(onRunAndExport.mock.calls[0][0].path).toMatch(
+      /^订单明细_easycsv_\d{14}\.xlsx$/,
+    );
   });
 
   it("edits on row click and deletes from the row action", () => {
@@ -185,5 +189,30 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(
       screen.getByRole("button", { name: "运行并导出" }),
     ).toBeDisabled();
+  });
+});
+
+describe("buildExportPath", () => {
+  const now = new Date(2026, 11, 9, 9, 31, 23);
+
+  it("keeps the source folder and appends _easycsv_ plus the export time", () => {
+    expect(buildExportPath("C:\\data\\test.csv", "test.csv", "csv", now)).toBe(
+      "C:\\data\\test_easycsv_20261209093123.csv",
+    );
+    expect(buildExportPath("/data/test.csv", "test.csv", "csv", now)).toBe(
+      "/data/test_easycsv_20261209093123.csv",
+    );
+  });
+
+  it("uses the extension of the chosen format", () => {
+    expect(
+      buildExportPath("/data/test.csv", "test.csv", "xlsx", now),
+    ).toBe("/data/test_easycsv_20261209093123.xlsx");
+  });
+
+  it("falls back to the current folder when the source has no path", () => {
+    expect(buildExportPath(undefined, "test.csv", "csv", now)).toBe(
+      "test_easycsv_20261209093123.csv",
+    );
   });
 });

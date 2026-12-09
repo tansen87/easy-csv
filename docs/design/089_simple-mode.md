@@ -33,7 +33,7 @@
 
 | 组 | 操作 |
 |---|---|
-| 挑选行 | 只看符合条件的行、删除重复行、截取一段行 |
+| 挑选行 | 搜索行、删除重复行、截取一段行 |
 | 排列与汇总 | 按列排序、分组汇总、透视、窗口计算 |
 | 整理列 | 只保留几列、重命名列、计算新列 |
 | 修改内容 | 替换文字、整理文字、处理日期、调整数值、补齐位数 |
@@ -47,8 +47,8 @@
 | `src/hooks/useViewMode.ts` | `simple`/`advanced` 偏好，localStorage `easy-csv-view-mode`；默认 `advanced` |
 | `src/modules/simple-mode/SimpleWorkspace.tsx` | 两栏布局、空状态、步骤行、输入预览、操作栏 |
 | `src/modules/simple-mode/SimpleAddStepMenu.tsx` | 带滚动条的 15 操作下拉框（portal 定位） |
-| `src/modules/simple-mode/SimpleExportDialog.tsx` | 运行并导出：CSV/Excel、仅 CSV 显示分隔符、保存路径输入框 |
-| `src/modules/simple-mode/lib/simpleExport.ts` | 导出请求类型（步骤、格式、分隔符） |
+| `src/modules/simple-mode/SimpleExportDialog.tsx` | 运行并导出：CSV/Excel、仅 CSV 显示分隔符、自动保存位置只读展示 |
+| `src/modules/simple-mode/lib/simpleExport.ts` | 导出请求类型（步骤、格式、分隔符、自动路径）与 `buildExportPath`（源目录 + 源文件名 + `_easycsv_` + 时间戳） |
 | `src/hooks/execution/useSaveIntermediate.ts` | 运行前缀并写出 CSV/XLSX；同次运行刷新预览 |
 | `src/modules/simple-mode/SimpleTable.tsx` | 输入预览的账页表（数字右对齐、空值短线） |
 | `src/modules/simple-mode/lib/describeStep.ts` | 命令 + 参数 → 短动词与参数摘要（纯函数） |
@@ -65,7 +65,7 @@
 
 - 运行：运行并导出复用 `handleSaveIntermediateAsInput` 的前缀/变量逻辑；高级模式的运行仍走 `useExecution.handleExecute`（变量补值、覆盖确认、并发上限、日志原路径）。
 - 结果：不再回填简易模式。运行并导出的输出直接写文件；右侧始终显示打开文件的输入预览（表头 + 前 16 行）。
-- 导出：新增「运行并导出」对话框。文件类型可选 CSV/Excel，**分隔符只在 CSV 时显示**；保存路径由输入框直接填写，**不弹 Tauri 系统保存框**。同一个动作运行最后一步的可执行前缀，**不截断**写出完整结果；CSV 直接写所选分隔符，Excel 先写临时 CSV 再经 `csv_to_xlsx` 转换。右侧始终是输入预览，不再用运行结果覆盖。
+- 导出：新增「运行并导出」对话框。文件类型可选 CSV/Excel，**分隔符只在 CSV 时显示**；保存位置不再手动填写，自动取**源文件所在目录 + 源文件名 + `_easycsv_` + 导出时间戳**（如 `test_easycsv_20261209093123.csv`），**不弹 Tauri 系统保存框**。同一个动作运行最后一步的可执行前缀，**不截断**写出完整结果；CSV 直接写所选分隔符，Excel 先写临时 CSV 再经 `csv_to_xlsx` 转换。右侧始终是输入预览，不再用运行结果覆盖。
 - 编辑：点击步骤时，若步骤带有引导草稿（`simpleDraft`），打开同一个 `QuickActionDialog` 并回填原值；旧 search/filter/sort/groupby 步骤也能反推草稿。没有引导草稿的命令（去重/保留列/计算新列/截取行）才打开现有参数面板。快速浮窗的「高级参数」仍可进入完整表单。
 - 步骤顺序：按 `pipeline` 数组顺序展示；不提供拖拽排序，排序在高级画布做。
 
