@@ -384,7 +384,6 @@ export const enPipeline = {
     "Start with a common operation. The result appears on the right",
   simpleAddStep: "Add step",
   simpleAddOther: "Add another step",
-  simpleFields: "Fields",
   simpleDataPreview: "Data preview",
   simpleResult: "Result",
   simpleCopyCsv: "Copy CSV",

@@ -257,27 +257,6 @@ export function SimpleWorkspace({
                 <Plus className="h-3.5 w-3.5" />
                 {t.simpleAddOther}
               </button>
-              {headers.length > 0 && (
-                <div className="mt-5 border-t border-border-soft pt-3.5">
-                  <div className="mb-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                    {t.simpleFields}
-                    <span className="font-mono tabular-nums">
-                      {headers.length}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-x-3">
-                    {headers.map((header, index) => (
-                      <span
-                        key={`${header}-${index}`}
-                        className="flex h-6 items-center truncate border-b border-border-soft text-[11px] text-foreground/80"
-                        title={header}
-                      >
-                        {header}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
             </ScrollArea>
           ) : (

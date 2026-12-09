@@ -373,7 +373,6 @@ export const zhPipeline = {
   simpleEmptyHint: "选一个常见操作开始, 结果显示在右侧",
   simpleAddStep: "添加步骤",
   simpleAddOther: "添加其他步骤",
-  simpleFields: "字段",
   simpleDataPreview: "数据预览",
   simpleResult: "结果",
   simpleCopyCsv: "复制 CSV",

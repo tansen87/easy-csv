@@ -1401,7 +1401,6 @@ export interface Translations {
   simpleEmptyHint: string;
   simpleAddStep: string;
   simpleAddOther: string;
-  simpleFields: string;
   simpleDataPreview: string;
   simpleResult: string;
   simpleCopyCsv: string;
