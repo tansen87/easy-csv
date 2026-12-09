@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Easy CSV · 简易模式</title>
+<!--
+  设计 089 · 简易模式 UI 原型
+  状态: ?state=empty | steps | picker | edit | advanced
+  主题: &theme=dark
+  操作目录滚动态: ?state=picker&scroll=more
+  交互: 顶部「简易 / 高级」切换、点击第一步编辑、点击「+ 添加步骤」打开选择器、Esc 返回
+-->
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#dedbd5}
+  body{font-family:"Inter","Segoe UI Variable Text","Segoe UI","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+  .mono{font-family:"JetBrains Mono","Cascadia Mono","Consolas",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+
+  /* tokens */
+  body{
+    --page:#fff;--desk:oklch(0.965 0.006 85);--paper:oklch(0.995 0.004 85);
+    --ink:oklch(0.145 0 0);--ink-2:oklch(0.36 0 0);--muted:oklch(0.52 0 0);--muted-2:oklch(0.60 0 0);
+    --line:color-mix(in oklab,oklch(0.2 0.01 80) 12%,transparent);
+    --line-soft:color-mix(in oklab,oklch(0.2 0.01 80) 7%,transparent);
+    --line-strong:color-mix(in oklab,oklch(0.2 0.01 80) 22%,transparent);
+    --brand:oklch(0.42 0.055 250);--brand-fg:oklch(0.985 0 0);--brand-ink:oklch(0.38 0.06 250);
+    --brand-soft:color-mix(in oklab,var(--brand) 8%,transparent);
+    --brand-tint:color-mix(in oklab,var(--brand) 3.5%,var(--paper));
+    --brand-line:color-mix(in oklab,var(--brand) 28%,transparent);
+    --ok:oklch(0.52 0.09 150);--warn:oklch(0.55 0.1 72);--danger:oklch(0.56 0.19 27);
+    --chrome:color-mix(in oklab,var(--ink) 3.5%,var(--desk));
+    --chrome-line:color-mix(in oklab,var(--brand) 14%,transparent);
+    --flow-line:oklch(0.62 0.006 85);--canvas-bg:oklch(0.965 0.006 85);--canvas-dot:oklch(0.2 0.01 80 / 16%);
+    --shadow-sheet:0 12px 30px -22px rgba(30,25,18,.32),0 1px 2px rgba(30,25,18,.05);
+    --shadow-pop:0 22px 50px -24px rgba(30,25,18,.38),0 2px 6px rgba(30,25,18,.06);
+    --shadow-node:0 2px 6px rgba(30,25,18,.05);
+  }
+  body[data-theme="dark"]{
+    --page:oklch(0.185 0.004 85);--desk:oklch(0.205 0.006 85);--paper:oklch(0.235 0.004 85);
+    --ink:oklch(0.96 0.002 85);--ink-2:oklch(0.78 0.003 85);--muted:oklch(0.735 0.004 85);--muted-2:oklch(0.64 0.004 85);
+    --line:oklch(0.96 0.005 85 / 10%);--line-soft:oklch(0.96 0.005 85 / 7%);--line-strong:oklch(0.96 0.005 85 / 18%);
+    --brand:oklch(0.78 0.045 245);--brand-fg:oklch(0.205 0 0);--brand-ink:oklch(0.84 0.04 245);
+    --brand-soft:color-mix(in oklab,var(--brand) 12%,transparent);
+    --brand-tint:color-mix(in oklab,var(--brand) 6%,var(--paper));
+    --brand-line:color-mix(in oklab,var(--brand) 42%,transparent);
+    --ok:oklch(0.74 0.1 150);--warn:oklch(0.78 0.11 75);--danger:oklch(0.704 0.15 22);
+    --chrome:color-mix(in oklab,var(--ink) 3.5%,var(--desk));--chrome-line:color-mix(in oklab,var(--ink) 12%,transparent);
+    --flow-line:oklch(0.66 0.006 85);--canvas-bg:oklch(0.205 0.006 85);--canvas-dot:oklch(0.96 0.005 85 / 12%);
+    --shadow-sheet:none;--shadow-pop:0 24px 60px -26px rgba(0,0,0,.75),0 2px 8px rgba(0,0,0,.35);--shadow-node:none;
+  }
+
+  .fit{position:absolute;left:50%;top:50%;width:1440px;height:900px;transform:translate(-50%,-50%) scale(var(--fit,1));transform-origin:center}
+  .frame{width:1440px;height:900px;background:var(--page);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;position:relative}
+  .i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  .i14{width:14px;height:14px}.i12{width:12px;height:12px}
+
+  /* title bar */
+  .chrome{height:36px;flex:none;display:flex;align-items:center;padding-left:16px;background:var(--chrome);box-shadow:inset 0 -1px 0 var(--chrome-line);position:relative;z-index:40}
+  .brand{font-size:12.5px;line-height:16px;font-weight:500;white-space:nowrap}
+  .menus{display:flex;align-items:center;gap:2px;margin-left:10px}
+  .mbtn{height:26px;padding:0 9px;border-radius:6px;font-size:12px;line-height:26px;color:var(--ink-2);white-space:nowrap;transition:background-color .12s ease,color .12s ease}
+  .mbtn:hover{background:color-mix(in oklab,var(--ink) 7%,transparent);color:var(--ink)}
+  .cmdbar{position:absolute;left:50%;top:5px;transform:translateX(-50%);width:360px;height:26px;display:flex;align-items:center;gap:8px;padding:0 8px 0 10px;border:1px solid var(--line-strong);border-radius:7px;background:var(--page);color:var(--muted)}
+  .cmdbar .p{font-family:"JetBrains Mono","Consolas",monospace;font-size:13px;line-height:1;color:var(--brand-ink)}
+  .cmdbar .ph{font-size:11.5px;line-height:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kbd{display:inline-flex;align-items:center;justify-content:center;height:16px;min-width:16px;padding:0 4px;border:1px solid var(--line);border-radius:3px;font-family:"JetBrains Mono","Consolas",monospace;font-size:9.5px;line-height:1;color:var(--muted)}
+  .chrome-right{margin-left:auto;display:flex;align-items:center;gap:2px;height:36px}
+  .icon-btn{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--ink-2);transition:background-color .12s ease,color .12s ease}
+  .icon-btn:hover{background:color-mix(in oklab,var(--ink) 7%,transparent);color:var(--ink)}
+  .ai-btn{font:500 10px/1 "JetBrains Mono","Consolas",monospace;letter-spacing:.04em}
+  .run-top{height:26px;margin:0 6px 0 4px;padding:0 12px;border-radius:6px;background:var(--brand);color:var(--brand-fg);font-size:12px;font-weight:500;display:flex;align-items:center;white-space:nowrap}
+  .win-controls{display:flex;align-items:stretch;height:36px;margin-left:4px}
+  .wbtn{width:46px;height:36px;display:grid;place-items:center;color:var(--ink-2)}
+  .wbtn:hover{background:color-mix(in oklab,var(--ink) 7%,transparent)}
+  .wbtn.close:hover{background:#c42b1c;color:#fff}
+  .wi{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:1;stroke-linecap:round}
+
+  /* tab strip */
+  .tabstrip{height:36px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--desk);position:relative;z-index:30}
+  .tabs{display:flex;align-items:center;gap:3px;min-width:0}
+  .tab{height:26px;display:flex;align-items:center;gap:7px;padding:0 8px 0 10px;border:1px solid transparent;border-radius:6px;font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .tab.on{background:var(--paper);border-color:var(--line);color:var(--ink)}
+  .tab .x{width:14px;height:14px;display:grid;place-items:center;color:var(--muted-2);border-radius:3px}
+  .tab-add{width:24px;height:24px;border-radius:5px;display:grid;place-items:center;color:var(--muted)}
+  .tab-add:hover{background:color-mix(in oklab,var(--ink) 7%,transparent);color:var(--ink)}
+  .strip-right{margin-left:auto;display:flex;align-items:center;gap:14px}
+  .save-state{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);white-space:nowrap}
+  .save-state .d{width:4px;height:4px;border-radius:999px;background:var(--ok)}
+  .mode-switch{display:flex;align-items:center;gap:2px;padding:2px;border-radius:6px;background:color-mix(in oklab,var(--ink) 5%,transparent);margin-right:6px}
+  .mode-btn{height:20px;padding:0 9px;border-radius:4px;font-size:10.5px;line-height:20px;color:var(--muted);white-space:nowrap;border:1px solid transparent}
+
+  /* stage / simple */
+  .stage{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--desk)}
+  .simple-view{position:absolute;inset:0;display:flex;align-items:flex-start;gap:24px;padding:24px 48px}
+  .left-col{width:600px;flex:none;min-width:0}
+  .sheet{position:relative;width:600px;height:724px;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sheet);overflow:hidden}
+  .sheet-head{height:64px;display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;padding-right:16px;border-bottom:1px solid var(--line)}
+  .head-icon{width:48px;display:flex;justify-content:center;color:var(--muted)}
+  .file-name{font-size:13px;line-height:19px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .file-meta{margin-top:1px;font-size:10.5px;line-height:15px;color:var(--muted);white-space:nowrap}
+  .file-meta b{font-weight:500;color:var(--ink-2)}
+  .quiet-link{font-size:11px;line-height:16px;color:var(--muted);padding:4px 0;border-radius:4px}
+  .quiet-link:hover{color:var(--ink)}
+
+  /* empty */
+  .sheet-empty{flex:1;padding:24px 16px 24px 48px}
+  .sheet-empty h2{margin:0;font-size:15px;line-height:22px;font-weight:500}
+  .sheet-empty .lede{margin:5px 0 16px;font-size:11.5px;line-height:17px;color:var(--muted)}
+  .suggests{border-top:1px solid var(--line-soft)}
+  .suggest{width:100%;height:52px;display:grid;grid-template-columns:24px minmax(0,1fr) auto 16px;align-items:center;gap:12px;padding:0 4px;border-bottom:1px solid var(--line-soft);text-align:left;transition:background-color .12s ease}
+  .suggest:hover{background:color-mix(in oklab,var(--ink) 3%,transparent)}
+  .sg-icon{display:grid;place-items:center;color:var(--muted)}
+  .sg-name{font-size:12px;line-height:17px;font-weight:500;white-space:nowrap}
+  .sg-eg{font-size:10.5px;line-height:15px;color:var(--muted);white-space:nowrap;padding-right:2px}
+  .sg-arrow{display:grid;place-items:center;color:var(--muted-2)}
+  .add-other{height:44px;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--ink-2)}
+  .add-other:hover{color:var(--ink)}
+  .fields{margin-top:22px;padding-top:14px;border-top:1px solid var(--line-soft)}
+  .fields-head{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:10px;color:var(--muted)}
+  .field-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:12px}
+  .field{height:26px;display:flex;align-items:center;border-bottom:1px solid var(--line-soft);font-size:11px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* rows */
+  .rows{flex:1;min-height:0;position:relative}
+  .step-list{position:relative}
+  .step-list::before{content:"";position:absolute;left:24px;top:0;bottom:44px;width:1px;background:var(--line);pointer-events:none}
+  .step-row{display:grid;grid-template-columns:48px minmax(0,1fr) 112px 32px;align-items:center;min-height:76px;padding:10px 12px 10px 0;position:relative;transition:background-color .12s ease}
+  .step-row + .step-row{border-top:1px solid var(--line-soft)}
+  .step-row:hover,.step-row.is-hover{background:color-mix(in oklab,var(--ink) 2.6%,transparent)}
+  .no-col{align-self:stretch;display:flex;align-items:center;justify-content:center;position:relative;z-index:1}
+  .no{background:var(--paper);padding:4px 2px;min-width:22px;text-align:center;font-family:"JetBrains Mono","Consolas",monospace;font-size:10.5px;line-height:14px;color:var(--muted)}
+  .step-row.is-hover .no{color:var(--ink-2)}
+  .row-1{cursor:pointer}
+  .sentence{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:start;padding:2px 0;min-width:0}
+  .verb{font-size:10.5px;line-height:22px;font-weight:500;color:var(--muted);white-space:nowrap}
+  .txt{font-size:13px;line-height:22px;color:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;min-width:0}
+  .blank{font-weight:500;border-bottom:1px solid var(--line-strong);padding-bottom:1px}
+  .op{color:var(--ink-2)}
+  .val{font-family:"JetBrains Mono","Consolas",monospace;font-size:12px;font-weight:500}
+  .counts{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap}
+  .count-line{display:flex;align-items:baseline;font-family:"JetBrains Mono","Consolas",monospace;font-size:10.5px;line-height:15px;font-variant-numeric:tabular-nums}
+  .from{color:var(--muted)}
+  .arrow{color:var(--muted-2);margin:0 6px;font-size:9.5px}
+  .to{color:var(--ink);font-weight:500}
+  .count-note{font-size:9.5px;line-height:13px;color:var(--muted)}
+  .row-menu{width:24px;height:24px;border-radius:5px;display:grid;place-items:center;justify-self:end;color:var(--muted);opacity:0;transition:opacity .12s ease,background-color .12s ease}
+  .step-row:hover .row-menu,.step-row.is-hover .row-menu,.row-menu:focus-visible{opacity:1}
+  .row-menu:hover{background:color-mix(in oklab,var(--ink) 8%,transparent);color:var(--ink)}
+  .add-row{height:44px;margin:0 12px 0 48px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-soft);font-size:12px;font-weight:500;color:var(--ink-2);width:calc(100% - 60px);text-align:left}
+  .add-row:hover{color:var(--ink)}
+  .sheet-foot{height:44px;flex:none;display:flex;align-items:center;padding:0 16px 0 48px;border-top:1px solid var(--line);font-size:10px;line-height:15px;color:var(--muted)}
+  .sheet-foot .grow{flex:1}
+
+  /* editor */
+  .editor{display:none;padding:2px 0}
+  .sentence-edit{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:start}
+  .ebody{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:13px;line-height:28px}
+  .ctl{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 7px;border:1px solid var(--line-strong);border-radius:6px;background:var(--paper);font-size:12px;line-height:26px;white-space:nowrap}
+  .ctl .i12{color:var(--muted-2)}
+  .ctl-input{height:28px;width:72px;padding:0 8px;border:1px solid var(--brand-line);border-radius:6px;background:var(--paper);color:var(--ink);outline:none;font-family:"JetBrains Mono","Consolas",monospace;font-size:12px;font-weight:500;box-shadow:0 0 0 2px var(--brand-soft)}
+  .edit-tools{display:flex;align-items:center;gap:8px;margin:8px 0 0 60px;padding-top:9px;border-top:1px solid var(--line-soft)}
+  .add-cond{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
+  .add-cond:hover{color:var(--ink)}
+  .left-col .grow{flex:1}
+  .link-btn{height:26px;padding:0 7px;border-radius:5px;font-size:11px;color:var(--muted)}
+  .link-btn:hover{color:var(--ink);background:color-mix(in oklab,var(--ink) 5%,transparent)}
+  .save-btn{height:28px;padding:0 12px;border-radius:6px;background:var(--brand);color:var(--brand-fg);font-size:11px;font-weight:500}
+  .step-row.is-editing{background:var(--brand-tint)}
+  .step-row.is-editing .no{color:var(--brand-ink);font-weight:500}
+  .step-row.is-editing .read{display:none}
+  .step-row.is-editing .editor{display:block}
+  .pending{display:none;font-size:9.5px;line-height:14px;color:var(--muted);white-space:nowrap}
+  .step-row.is-editing .counts{display:none}
+  .step-row.is-editing .pending{display:block;justify-self:end}
+
+  /* right card */
+  .side-card{width:720px;height:724px;flex:none;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sheet);overflow:hidden}
+  .side-pane{display:none;flex-direction:column;height:100%;min-height:0;padding-bottom:26px}
+  .side-head{height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 20px;border-bottom:1px solid var(--line)}
+  .side-title{font-size:12.5px;line-height:18px;font-weight:500}
+  .side-rule{width:1px;height:12px;background:var(--line-strong)}
+  .side-meta{font-family:"JetBrains Mono","Consolas",monospace;font-size:10px;line-height:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .side-stale{display:none;font-size:10px;line-height:14px;color:var(--muted)}
+  .side-head .grow{flex:1}
+  .copy-btn{height:24px;display:flex;align-items:center;gap:5px;padding:0 7px;border-radius:5px;font-size:10.5px;color:var(--muted)}
+  .copy-btn:hover{background:color-mix(in oklab,var(--ink) 6%,transparent);color:var(--ink)}
+  .sheet-table{padding:0 20px;flex:none}
+  .r-head,.r-row{display:grid;align-items:center}
+  .r-head{height:30px;border-bottom:1px solid color-mix(in oklab,var(--ink) 22%,transparent);font-size:10px;color:var(--muted)}
+  .r-row{height:36px;border-bottom:1px solid var(--line-soft);font-size:11.5px;color:var(--ink-2)}
+  .r-row:last-child{border-bottom:none}
+  .r-head .r{text-align:right;padding-right:12px}
+  .r-head .idx{text-align:right;padding-right:10px}
+  .r-row .idx{font-family:"JetBrains Mono","Consolas",monospace;font-size:9.5px;color:var(--muted-2);text-align:right;padding-right:10px}
+  .r-row .city{color:var(--ink);font-size:12px}
+  .r-row .num{text-align:right;padding-right:12px;font-family:"JetBrains Mono","Consolas",monospace;font-size:10.5px;font-variant-numeric:tabular-nums}
+  .r-row .num.strong{color:var(--ink);font-weight:500}
+  .r-gl{grid-template-columns:40px minmax(0,1fr) 100px 160px 140px}
+  .p-gl{grid-template-columns:36px 112px 96px 74px 84px 96px minmax(0,1fr)}
+  
+  .p-row .od{font-family:"JetBrains Mono","Consolas",monospace;font-size:10px;color:var(--muted)}
+  .p-row .amt,.p-head .amt{text-align:right;padding-right:14px}
+  .p-row .amt{font-family:"JetBrains Mono","Consolas",monospace;font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .state-c{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted)}
+  .state-c .d{width:4px;height:4px;border-radius:999px;background:var(--ok)}
+  .state-c.warn .d{background:var(--warn)}
+  .state-c.bad .d{background:var(--danger)}
+  .side-foot{height:36px;flex:none;display:flex;align-items:center;gap:10px;padding:0 20px;border-top:1px solid var(--line-soft);font-size:10px;color:var(--muted)}
+  .side-foot .grow{flex:1}
+  .side-foot .mono{font-family:"JetBrains Mono","Consolas",monospace;font-size:10px;color:var(--muted)}
+
+  /* add-step picker */
+  .picker{position:absolute;left:104px;top:368px;width:560px;max-height:364px;display:none;flex-direction:column;background:var(--paper);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--shadow-pop);z-index:30}
+  .picker::before{content:"";position:absolute;top:-6px;left:30px;width:10px;height:10px;background:var(--paper);border-left:1px solid var(--line-strong);border-top:1px solid var(--line-strong);transform:rotate(45deg)}
+  .picker-head{height:38px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px}
+  .picker-title{font-size:12.5px;font-weight:500}
+  .picker-close{margin-left:auto;width:24px;height:24px;border-radius:5px;display:grid;place-items:center;color:var(--muted)}
+  .picker-close:hover{background:color-mix(in oklab,var(--ink) 7%,transparent);color:var(--ink)}
+  .picker-body{flex:1;min-height:0;overflow-y:auto;padding:0 8px 4px;scrollbar-width:thin;scrollbar-color:color-mix(in oklab,var(--ink) 22%,transparent) transparent}
+  .picker-body::-webkit-scrollbar{width:8px}
+  .picker-body::-webkit-scrollbar-track{background:transparent}
+  .picker-body::-webkit-scrollbar-thumb{background:color-mix(in oklab,var(--ink) 18%,transparent);border-radius:4px;border:2px solid var(--paper);background-clip:padding-box}
+  .pgroup-label{position:sticky;top:0;z-index:1;height:26px;display:flex;align-items:center;gap:10px;padding:0 6px;background:var(--paper);font-size:10px;line-height:14px;color:var(--muted);white-space:nowrap}
+  .pgroup-label::after{content:"";flex:1;height:1px;background:var(--line-soft)}
+  .pitem{width:100%;height:40px;display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:12px;padding:0 8px;border-radius:6px;text-align:left}
+  .pitem:hover{background:color-mix(in oklab,var(--ink) 4%,transparent)}
+  .picon{display:grid;place-items:center;color:var(--muted)}
+  .pbody{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .pname{font-size:12px;line-height:16px;font-weight:500}
+  .pdesc{font-size:10px;line-height:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .picker-foot{height:34px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-top:1px solid var(--line-soft);font-size:10px;color:var(--muted)}
+  .picker-foot .grow{flex:1}
+
+  /* action bar */
+  .actionbar{height:56px;flex:none;display:flex;align-items:center;padding:0 28px;background:var(--paper);border-top:1px solid var(--line);position:relative;z-index:20}
+  .status{display:flex;align-items:center;gap:8px;font-size:11px;line-height:16px;color:var(--ink-2);white-space:nowrap}
+  .status .dot{width:6px;height:6px;border-radius:999px;background:var(--ok);flex:none}
+  .status .dot.idle{background:transparent;box-shadow:inset 0 0 0 1px var(--muted-2)}
+  .status .dot.warn{background:var(--warn)}
+  .status b{font-family:"JetBrains Mono","Consolas",monospace;font-weight:500;color:var(--ink)}
+  .actions{margin-left:auto;display:flex;align-items:center;gap:12px}
+  .hint{font-size:10.5px;color:var(--muted)}
+  .btn-quiet{height:30px;padding:0 12px;border:1px solid var(--line-strong);border-radius:7px;font-size:11.5px;font-weight:500;color:var(--ink-2);background:var(--paper)}
+  .btn-quiet:hover{background:color-mix(in oklab,var(--ink) 4%,transparent);color:var(--ink)}
+  .btn-primary{height:32px;padding:0 18px;border-radius:7px;background:var(--brand);color:var(--brand-fg);font-size:11.5px;font-weight:500;white-space:nowrap}
+  .btn-primary:hover{background:color-mix(in oklab,var(--brand) 88%,var(--ink))}
+
+  /* bottom dock (advanced) */
+  .dock{height:260px;flex:none;display:flex;flex-direction:column;background:var(--paper);border-top:1px solid var(--line-strong);position:relative;z-index:10}
+  .dock-tabs{height:32px;flex:none;display:flex;align-items:center;gap:2px;padding:0 10px}
+  .dtab{height:26px;display:flex;align-items:center;gap:6px;padding:0 9px;border-radius:5px;font-size:11px;color:var(--muted)}
+  .dtab.on{background:color-mix(in oklab,var(--ink) 5%,transparent);color:var(--ink);font-weight:500}
+  .dtab:hover{color:var(--ink)}
+  .dock-tabs .grow{flex:1}
+  .dact{height:24px;padding:0 7px;display:flex;align-items:center;gap:5px;border-radius:5px;font-size:10px;color:var(--muted)}
+  .dact:hover{background:color-mix(in oklab,var(--ink) 6%,transparent);color:var(--ink)}
+  .dock-meta{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;font-size:10px;line-height:14px;color:var(--muted)}
+  .chain{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden}
+  .chain .sno{font-family:"JetBrains Mono","Consolas",monospace;font-size:9px;color:var(--muted-2)}
+  .chain .nm{color:var(--ink-2)}
+  .chain .ca{color:var(--muted-2)}
+  .dock-meta .grow{flex:1}
+  .dock-meta .num{font-family:"JetBrains Mono","Consolas",monospace;font-variant-numeric:tabular-nums}
+  .dock-table{margin:0 16px;width:658px}
+  .d-head,.d-row{display:grid;grid-template-columns:36px 180px 110px 160px 140px;align-items:center}
+  .d-head{height:26px;border-bottom:1px solid color-mix(in oklab,var(--ink) 22%,transparent);font-size:10px;color:var(--muted)}
+  .d-head .r{text-align:right;padding-right:12px}
+  .d-row{height:28px;border-bottom:1px solid var(--line-soft);font-size:11px;color:var(--ink-2)}
+  .d-row:last-child{border-bottom:none}
+  .d-row .idx,.d-head .idx{text-align:right;padding-right:10px}
+  .d-row .idx{font-family:"JetBrains Mono","Consolas",monospace;font-size:9.5px;color:var(--muted-2)}
+  .d-row .city{color:var(--ink);font-size:11.5px}
+  .d-row .num{text-align:right;padding-right:12px;font-family:"JetBrains Mono","Consolas",monospace;font-size:10.5px;font-variant-numeric:tabular-nums}
+  .d-row .num.strong{color:var(--ink);font-weight:500}
+
+  /* advanced */
+  .advanced-view{display:none;position:absolute;inset:0;flex-direction:column;background:var(--canvas-bg)}
+  .canvas{position:relative;flex:1;min-height:0;overflow:hidden;background-image:radial-gradient(circle,var(--canvas-dot) 1px,transparent 1px);background-size:22px 22px;background-position:0 0}
+  .edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .edges path{fill:none;stroke:var(--flow-line);stroke-width:1.25}
+  .in-node{position:absolute;width:520px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-node)}
+  .in-head{height:38px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
+  .in-head .nm{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .in-head .fmt{height:16px;padding:0 5px;border:1px solid var(--line);border-radius:3px;font-family:"JetBrains Mono","Consolas",monospace;font-size:9px;line-height:14px;color:var(--muted)}
+  .in-head .delim{font-family:"JetBrains Mono","Consolas",monospace;font-size:10px;color:var(--muted-2);margin-left:2px}
+  .in-head .grow{flex:1}
+  .in-head .hint{font-size:9px;color:var(--muted-2);white-space:nowrap}
+  .in-thead,.in-row{display:grid;grid-template-columns:30px 104px 86px 62px 78px minmax(0,1fr);align-items:center;padding:0 10px 0 0;border-bottom:1px solid var(--line-soft)}
+  .in-thead{height:24px;font-size:9px;color:var(--muted)}
+  .in-row{height:27px;font-size:10px;color:var(--ink-2)}
+  .in-row:last-child{border-bottom:none}
+  .in-row .idx,.in-thead .idx{text-align:right;padding-right:8px;font-family:"JetBrains Mono","Consolas",monospace;font-size:9px;color:var(--muted-2)}
+  .in-row .mono,.in-thead .r{font-family:"JetBrains Mono","Consolas",monospace;font-size:9px}
+  .in-thead .r{text-align:right;padding-right:10px}
+  .in-row .amt{text-align:right;padding-right:10px;font-family:"JetBrains Mono","Consolas",monospace;font-size:9.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .in-foot{height:28px;display:flex;align-items:center;gap:8px;padding:0 12px;border-top:1px solid var(--line-soft);font-size:9px;color:var(--muted)}
+  .in-foot .grow{flex:1}
+  .in-foot .mono{font-family:"JetBrains Mono","Consolas",monospace;font-size:9px}
+  .st-node{position:absolute;width:264px;display:flex;background:var(--page);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-node)}
+  .handle{position:absolute;width:6px;height:6px;border-radius:999px;background:var(--paper);border:1px solid var(--flow-line);z-index:2}
+  .h-left{left:-3px;top:50%;margin-top:-3px}
+  .h-right{right:-3px;top:50%;margin-top:-3px}
+  .h-top{top:-3px;left:50%;margin-left:-3px}
+  .h-bottom{bottom:-3px;left:50%;margin-left:-3px}
+  .st-gutter{width:34px;flex:none;display:flex;align-items:center;justify-content:center;background:color-mix(in oklab,var(--ink) 3%,var(--paper));border-right:1px solid var(--line-soft);border-radius:12px 0 0 12px;font-family:"JetBrains Mono","Consolas",monospace;font-size:10px;color:var(--muted)}
+  .st-body{flex:1;min-width:0;padding:9px 10px 10px}
+  .st-head{display:flex;align-items:center;gap:8px;min-width:0}
+  .st-alias{font-size:13px;line-height:18px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .st-cmd{margin-left:auto;flex:none;font-family:"JetBrains Mono","Consolas",monospace;font-size:10px;color:var(--muted-2)}
+  .params{margin-top:5px;display:flex;flex-direction:column;gap:2px}
+  .pline{display:flex;gap:6px;min-width:0;font-family:"JetBrains Mono","Consolas",monospace;font-size:10px;line-height:15px}
+  .pk{flex:none;min-width:58px;color:var(--muted-2)}
+  .pv{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .canvas-hud{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;gap:6px;font-size:10px;color:var(--muted)}
+  .keycap{display:inline-flex;align-items:center;justify-content:center;height:16px;min-width:16px;padding:0 4px;border:1px solid var(--line-strong);border-radius:3px;font-family:"JetBrains Mono","Consolas",monospace;font-size:9px;line-height:1;color:var(--muted)}
+  .canvas-state{position:absolute;right:56px;bottom:16px;display:flex;align-items:center;gap:6px;font-size:10px;color:var(--muted)}
+  .canvas-state .d{width:4px;height:4px;border-radius:999px;background:var(--ok)}
+  .view-rail{position:absolute;right:0;top:0;bottom:0;width:40px;background:var(--chrome);border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:10px}
+  .rail-btn{width:28px;height:28px;border-radius:5px;display:grid;place-items:center;color:var(--muted)}
+  .rail-btn:hover{background:color-mix(in oklab,var(--ink) 7%,transparent);color:var(--ink)}
+  .rail-sep{width:16px;height:1px;background:var(--line);margin:2px 0}
+
+  /* state visibility */
+  .menu-advanced,.cmdbar,.icon-adv,.run-top,.save-state{display:none}
+  .advanced-view,.sheet-empty,.picker,.editor,.pending,.side-pane{display:none}
+  body[data-state="advanced"] .menu-simple{display:none}
+  body[data-state="advanced"] .menu-advanced{display:flex}
+  body[data-state="advanced"] .cmdbar{display:flex}
+  body[data-state="advanced"] .icon-adv{display:grid}
+  body[data-state="advanced"] .run-top{display:flex}
+  body[data-state="advanced"] .save-state{display:flex}
+  body[data-state="advanced"] .simple-view{display:none}
+  body[data-state="advanced"] .actionbar{display:none}
+  body[data-state="advanced"] .advanced-view{display:flex}
+  body[data-state="empty"] .sheet-empty{display:flex;flex-direction:column;justify-content:center;padding-bottom:56px}
+  body[data-state="empty"] .rows{display:none}
+  body[data-state="empty"] .st-preview{display:flex}
+  body[data-state="steps"] .st-result,body[data-state="picker"] .st-result,body[data-state="edit"] .st-result{display:flex}
+  body[data-state="picker"] .picker{display:flex}
+  body[data-state="edit"] .row-1 .editor{display:block}
+  body[data-state="edit"] .row-1 .read{display:none}
+  body[data-state="edit"] .row-1 .counts{display:none}
+  body[data-state="edit"] .row-1 .pending{display:block}
+  body[data-state="edit"] .row-1{background:var(--brand-tint)}
+  body[data-state="edit"] .side-stale{display:inline}
+  .s-empty,.s-steps,.s-edit,.s-picker{display:none}
+  body[data-state="empty"] .s-empty{display:flex}
+  body[data-state="steps"] .s-steps{display:flex}
+  body[data-state="edit"] .s-edit{display:flex}
+  body[data-state="picker"] .s-picker{display:flex}
+  body[data-state="empty"] .btn-export,body[data-state="edit"] .btn-export{display:none}
+  body[data-state="empty"] .hint-empty{display:block}
+  body:not([data-state="empty"]) .hint-empty{display:none}
+  body[data-state="empty"] .btn-primary{background:color-mix(in oklab,var(--ink) 7%,var(--paper));color:var(--muted);pointer-events:none}
+  body[data-state="advanced"] .mode-btn[data-mode="advanced"],body:not([data-state="advanced"]) .mode-btn[data-mode="simple"]{background:var(--paper);border-color:var(--line);color:var(--ink);font-weight:500;box-shadow:0 1px 1px rgba(30,25,18,.05)}
+</style>
+</head>
+<body data-state="steps" data-theme="light">
+<div class="fit" id="fit">
+  <div class="frame">
+    <header class="chrome">
+      <span class="brand">Easy Csv</span>
+      <nav class="menus menu-simple" aria-label="主菜单">
+        <button class="mbtn">文件</button><button class="mbtn">编辑</button><button class="mbtn">工具</button><button class="mbtn">帮助</button>
+      </nav>
+      <nav class="menus menu-advanced" aria-label="主菜单">
+        <button class="mbtn">文件</button><button class="mbtn">编辑</button><button class="mbtn">查看</button><button class="mbtn">工具</button><button class="mbtn">帮助</button>
+      </nav>
+      <div class="cmdbar" role="search">
+        <span class="p">›</span><span class="ph">搜索命令、文件或步骤</span><span style="flex:1"></span><span class="kbd">Ctrl F</span>
+      </div>
+      <div class="chrome-right">
+        <div class="mode-switch" role="tablist" aria-label="编辑模式">
+          <button class="mode-btn" data-mode="simple" role="tab" title="简易模式">简易</button>
+          <button class="mode-btn" data-mode="advanced" role="tab" title="高级模式">高级</button>
+        </div>
+        <button class="icon-btn icon-adv" aria-label="日志"><svg class="i" viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></button>
+        <button class="icon-btn icon-adv" aria-label="停靠面板"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
+        <button class="icon-btn icon-adv ai-btn" aria-label="AI 助手">AI</button>
+        <button class="icon-btn" aria-label="设置"><svg class="i" viewBox="0 0 24 24"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg></button>
+        <button class="run-top">执行</button>
+        <div class="win-controls">
+          <button class="wbtn" aria-label="最小化"><svg class="wi" viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+          <button class="wbtn" aria-label="最大化"><svg class="wi" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9"/></svg></button>
+          <button class="wbtn close" aria-label="关闭"><svg class="wi" viewBox="0 0 10 10"><path d="M0 0l10 10"/><path d="M10 0L0 10"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="tabstrip">
+      <div class="tabs">
+        <button class="tab on">订单明细.csv <span class="x" aria-label="关闭标签页"><svg class="i12" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></button>
+        <button class="tab-add" aria-label="新建标签页"><svg class="i14" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+      </div>
+      <div class="strip-right">
+        <span class="save-state"><span class="d"></span>已保存</span>
+      </div>
+    </div>
+
+    <div class="stage">
+      <!-- SIMPLE -->
+      <div class="simple-view">
+        <div class="left-col">
+          <div class="sheet">
+            <div class="sheet-head">
+              <span class="head-icon"><svg class="i" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span>
+              <div>
+                <div class="file-name">订单明细.csv</div>
+                <div class="file-meta"><b class="mono">12,408</b> 行 × <b class="mono">9</b> 列 · 逗号分隔</div>
+              </div>
+              <div class="head-act"><button class="quiet-link">更换文件</button></div>
+            </div>
+
+            <div class="sheet-empty">
+              <h2>还没有步骤</h2>
+              <p class="lede">选一个常见操作开始, 结果显示在右侧</p>
+              <div class="suggests">
+                <button class="suggest">
+                  <span class="sg-icon"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg></span>
+                  <span class="sg-name">只看符合条件的行</span><span class="sg-eg">例如 金额 大于 1000</span>
+                  <span class="sg-arrow"><svg class="i14" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+                </button>
+                <button class="suggest">
+                  <span class="sg-icon"><svg class="i" viewBox="0 0 24 24"><path d="M7 3v18"/><path d="m3 7 4-4 4 4"/><path d="M17 21V3"/><path d="m13 17 4 4 4-4"/></svg></span>
+                  <span class="sg-name">按列排序</span><span class="sg-eg">例如 按 金额 从大到小</span>
+                  <span class="sg-arrow"><svg class="i14" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+                </button>
+                <button class="suggest">
+                  <span class="sg-icon"><svg class="i" viewBox="0 0 24 24"><path d="M18 4H6l6 8-6 8h12"/></svg></span>
+                  <span class="sg-name">分组汇总</span><span class="sg-eg">例如 按 城市 汇总 金额</span>
+                  <span class="sg-arrow"><svg class="i14" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+                </button>
+              </div>
+              <button class="add-other"><svg class="i14" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>添加其他步骤</button>
+              <div class="fields">
+                <div class="fields-head">字段 <span class="mono">9</span></div>
+                <div class="field-grid">
+                  <span class="field">订单号</span><span class="field">下单日期</span><span class="field">地区</span>
+                  <span class="field">城市</span><span class="field">品类</span><span class="field">金额</span>
+                  <span class="field">数量</span><span class="field">支付方式</span><span class="field">状态</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="rows">
+              <div class="step-list">
+              <div class="step-row row-1" data-row="1" tabindex="0" title="点击修改这一步">
+                <div class="no-col"><span class="no">01</span></div>
+                <div class="read">
+                  <div class="sentence">
+                    <span class="verb">筛选</span>
+                    <div class="txt"><span>只看</span><span class="blank">金额</span><span class="op">大于</span><span class="val">1000</span><span>的行</span></div>
+                  </div>
+                </div>
+                <div class="editor">
+                  <div class="sentence-edit">
+                    <span class="verb" style="line-height:28px">筛选</span>
+                    <div class="ebody">
+                      <span>只看</span>
+                      <button class="ctl">金额 <svg class="i12" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+                      <button class="ctl">大于 <svg class="i12" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+                      <input class="ctl-input" value="1000" aria-label="筛选数值" />
+                      <span>的行</span>
+                    </div>
+                  </div>
+                  <div class="edit-tools">
+                    <button class="add-cond"><svg class="i12" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>再加一个条件</button>
+                    <span class="grow"></span>
+                    <button class="link-btn">取消</button><button class="save-btn">保存</button>
+                  </div>
+                </div>
+                <div class="counts"><div class="count-line"><span class="from">12,408</span><span class="arrow">→</span><span class="to">3,412</span></div></div>
+                <span class="pending">保存后生效</span>
+                <button class="row-menu" aria-label="步骤菜单"><svg class="i14" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+              </div>
+
+              <div class="step-row row-2 is-hover" data-row="2">
+                <div class="no-col"><span class="no">02</span></div>
+                <div class="read">
+                  <div class="sentence">
+                    <span class="verb">分组汇总</span>
+                    <div class="txt"><span>按</span><span class="blank">城市</span><span>统计</span><span class="blank">订单数</span><span>、</span><span class="blank">金额</span><span>和</span><span class="blank">数量</span></div>
+                  </div>
+                </div>
+                <div class="counts"><div class="count-line"><span class="from">3,412</span><span class="arrow">→</span><span class="to">24</span></div></div>
+                <button class="row-menu" aria-label="步骤菜单"><svg class="i14" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+              </div>
+
+              <div class="step-row row-3" data-row="3">
+                <div class="no-col"><span class="no">03</span></div>
+                <div class="read">
+                  <div class="sentence">
+                    <span class="verb">排序</span>
+                    <div class="txt"><span>按</span><span class="blank">金额合计</span><span>从大到小排列</span></div>
+                  </div>
+                </div>
+                <div class="counts">
+                  <div class="count-line"><span class="from">24</span><span class="arrow">→</span><span class="to">24</span></div>
+                  <div class="count-note">顺序已调整</div>
+                </div>
+                <button class="row-menu" aria-label="步骤菜单"><svg class="i14" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+              </div>
+
+              <button class="add-row"><svg class="i14" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>添加步骤</button>
+              </div>
+            </div>
+            
+            <div class="sheet-foot">
+              <span>步骤按从上往下的顺序执行</span><span class="grow"></span><span>需要分支或更多命令时, 切到高级模式</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="side-card" aria-label="数据与结果">
+          <div class="side-pane st-preview">
+            <div class="side-head">
+              <span class="side-title">数据预览</span><span class="side-rule"></span><span class="side-meta">12,408 行 × 9 列</span>
+            </div>
+            <div class="sheet-table">
+              <div class="r-head p-gl"><span class="idx"></span><span>订单号</span><span>下单日期</span><span>城市</span><span>品类</span><span class="amt">金额</span><span>状态</span></div>
+              <div id="previewBody"></div>
+            </div>
+            <div class="side-foot"><span>共 12,408 行</span><span class="grow"></span><span class="mono">前 16 行 · 6 列</span></div>
+          </div>
+
+          <div class="side-pane st-result">
+            <div class="side-head">
+              <span class="side-title">结果</span><span class="side-rule"></span>
+              <span class="side-stale">上次执行</span>
+              <span class="side-meta">24 行</span>
+              <span class="grow"></span>
+              <button class="copy-btn"><svg class="i12" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>复制 CSV</button>
+            </div>
+            <div class="sheet-table">
+              <div class="r-head r-gl"><span class="idx"></span><span>城市</span><span class="r">订单数</span><span class="r">金额合计</span><span class="r">数量合计</span></div>
+              <div id="resultBody"></div>
+            </div>
+            <div class="side-foot"><span>共 24 行</span><span class="grow"></span><span class="mono">显示前 16 行</span></div>
+          </div>
+        </aside>
+
+        <div class="picker" role="dialog" aria-label="添加步骤">
+          <div class="picker-head">
+            <span class="picker-title">添加步骤</span>
+            <button class="picker-close" aria-label="关闭"><svg class="i14" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+          </div>
+          <div class="picker-body" id="pickerBody">
+            <div class="pgroup">
+              <div class="pgroup-label">挑选行</div>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg></span><span class="pbody"><span class="pname">只看符合条件的行</span><span class="pdesc">金额 大于 1000 这类条件</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span><span class="pbody"><span class="pname">删除重复行</span><span class="pdesc">按一列或多列判断重复</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg></span><span class="pbody"><span class="pname">截取一段行</span><span class="pdesc">只保留前 100 行</span></span></button>
+            </div>
+            <div class="pgroup">
+              <div class="pgroup-label">排列与汇总</div>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M7 3v18"/><path d="m3 7 4-4 4 4"/><path d="M17 21V3"/><path d="m13 17 4 4 4-4"/></svg></span><span class="pbody"><span class="pname">按列排序</span><span class="pdesc">从大到小, 或从小到大</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M18 4H6l6 8-6 8h12"/></svg></span><span class="pbody"><span class="pname">分组汇总</span><span class="pdesc">按城市求和、计数、平均</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg></span><span class="pbody"><span class="pname">透视</span><span class="pdesc">行和列交叉统计</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span><span class="pbody"><span class="pname">窗口计算</span><span class="pdesc">排名、累计、上一行</span></span></button>
+            </div>
+            <div class="pgroup">
+              <div class="pgroup-label">整理列</div>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg></span><span class="pbody"><span class="pname">只保留几列</span><span class="pdesc">把不需要的列去掉</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span><span class="pbody"><span class="pname">重命名列</span><span class="pdesc">给列换一个名字</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 11h8"/><path d="M8 16h4"/></svg></span><span class="pbody"><span class="pname">计算新列</span><span class="pdesc">用现有列算出新值</span></span></button>
+            </div>
+            <div class="pgroup">
+              <div class="pgroup-label">修改内容</div>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="m20 4-7 7"/><path d="M10 20H4v-6"/><path d="m4 20 7-7"/></svg></span><span class="pbody"><span class="pname">替换文字</span><span class="pdesc">查找并替换文本</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg></span><span class="pbody"><span class="pname">整理文字</span><span class="pdesc">去空格、改大小写</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span><span class="pbody"><span class="pname">处理日期</span><span class="pdesc">解析、格式化、取年月</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/></svg></span><span class="pbody"><span class="pname">调整数值</span><span class="pdesc">四舍五入、取绝对值</span></span></button>
+              <button class="pitem"><span class="picon"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h14"/><path d="m10 5-7 7 7 7"/><path d="M21 5v14"/></svg></span><span class="pbody"><span class="pname">补齐位数</span><span class="pdesc">编号前补 0</span></span></button>
+            </div>
+          </div>
+          <div class="picker-foot"><span>共 15 个操作</span><span class="grow"></span><span>需要更多命令时, 切到高级模式</span></div>
+        </div>
+      </div>
+
+      <!-- ADVANCED -->
+      <div class="advanced-view">
+        <div class="canvas">
+          <svg class="edges" viewBox="0 0 1440 568" preserveAspectRatio="none">
+            <defs><marker id="ah" markerWidth="7" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="var(--flow-line)"/></marker></defs>
+            <path d="M568,184 C604,184 604,109 640,109" marker-end="url(#ah)"/>
+            <path d="M772,146 L772,170" marker-end="url(#ah)"/>
+            <path d="M772,280 L772,304" marker-end="url(#ah)"/>
+          </svg>
+
+          <div class="in-node" style="left:48px;top:72px">
+            <div class="in-head">
+              <svg class="i14" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+              <span class="nm">订单明细.csv</span><span class="fmt">CSV</span><span class="delim">,</span><span class="grow"></span><span class="hint">双击表头可改名</span>
+            </div>
+            <div class="in-thead"><span class="idx"></span><span>订单号</span><span>下单日期</span><span>城市</span><span class="r">金额</span><span>状态</span></div>
+            <div class="in-row"><span class="idx">1</span><span class="mono">A-10294</span><span>2026-03-04</span><span>上海</span><span class="amt">2,480.00</span><span>已支付</span></div>
+            <div class="in-row"><span class="idx">2</span><span class="mono">A-10295</span><span>2026-03-04</span><span>北京</span><span class="amt">1,120.00</span><span>已支付</span></div>
+            <div class="in-row"><span class="idx">3</span><span class="mono">A-10296</span><span>2026-03-04</span><span>深圳</span><span class="amt">860.00</span><span>待支付</span></div>
+            <div class="in-row"><span class="idx">4</span><span class="mono">A-10297</span><span>2026-03-05</span><span>杭州</span><span class="amt">3,260.00</span><span>已支付</span></div>
+            <div class="in-row"><span class="idx">5</span><span class="mono">A-10298</span><span>2026-03-05</span><span>成都</span><span class="amt">1,640.00</span><span>已退款</span></div>
+            <div class="in-foot"><span>订单明细.csv</span><span class="grow"></span><span class="mono">12,408 行 × 9 列</span></div>
+            <span class="handle h-right"></span>
+          </div>
+
+          <div class="st-node" style="left:640px;top:72px">
+            <span class="handle h-left"></span><span class="handle h-bottom"></span>
+            <div class="st-gutter">01</div>
+            <div class="st-body"><div class="st-head"><span class="st-alias">筛选</span><span class="st-cmd">filter</span></div>
+              <div class="params"><div class="pline"><span class="pk">columns</span><span class="pv">金额</span></div><div class="pline"><span class="pk">value</span><span class="pv">&gt; 1000</span></div></div></div>
+          </div>
+          <div class="st-node" style="left:640px;top:170px">
+            <span class="handle h-top"></span><span class="handle h-bottom"></span>
+            <div class="st-gutter">02</div>
+            <div class="st-body"><div class="st-head"><span class="st-alias">分组汇总</span><span class="st-cmd">groupby</span></div>
+              <div class="params"><div class="pline"><span class="pk">columns</span><span class="pv">城市</span></div><div class="pline"><span class="pk">expression</span><span class="pv">count() as 订单数</span></div><div class="pline"><span class="pk"></span><span class="pv">sum(金额) as 金额合计</span></div><div class="pline"><span class="pk"></span><span class="pv">sum(数量) as 数量合计</span></div></div></div>
+          </div>
+          <div class="st-node" style="left:640px;top:304px">
+            <span class="handle h-top"></span>
+            <div class="st-gutter">03</div>
+            <div class="st-body"><div class="st-head"><span class="st-alias">排序</span><span class="st-cmd">sort</span></div>
+              <div class="params"><div class="pline"><span class="pk">columns</span><span class="pv">金额合计</span></div><div class="pline"><span class="pk">reverse</span><span class="pv">true</span></div></div></div>
+          </div>
+
+          <div class="canvas-hud"><span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>平移画布</span></div>
+          <div class="canvas-state"><span class="d"></span>3 步 · 已保存</div>
+          <div class="view-rail">
+            <button class="rail-btn" aria-label="数据概览"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M12 3v18"/></svg></button>
+            <button class="rail-btn" aria-label="版本控制"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>
+            <button class="rail-btn" aria-label="数据血缘"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 15V3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></button>
+            <button class="rail-btn" aria-label="管道变量"><svg class="i" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg></button>
+          </div>
+        </div>
+
+        <div class="dock">
+          <div class="dock-tabs">
+            <button class="dtab">日志</button><button class="dtab on">结果</button><span class="grow"></span>
+            <button class="dact">复制 CSV</button><button class="dact" aria-label="关闭结果"><svg class="i12" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+          </div>
+          <div class="dock-meta">
+            <span class="chain"><span class="sno">01</span><span class="nm">筛选</span><span class="ca">→</span><span class="sno">02</span><span class="nm">分组汇总</span><span class="ca">→</span><span class="sno">03</span><span class="nm">排序</span></span>
+            <span class="grow"></span><span class="num">24 行 · 0.4 秒</span>
+          </div>
+          <div class="dock-table">
+            <div class="d-head"><span class="idx"></span><span>城市</span><span class="r">订单数</span><span class="r">金额合计</span><span class="r">数量合计</span></div>
+            <div class="d-row"><span class="idx">1</span><span class="city">上海</span><span class="num">384</span><span class="num strong">1,284,300</span><span class="num">2,412</span></div>
+            <div class="d-row"><span class="idx">2</span><span class="city">北京</span><span class="num">356</span><span class="num strong">1,196,750</span><span class="num">2,208</span></div>
+            <div class="d-row"><span class="idx">3</span><span class="city">深圳</span><span class="num">297</span><span class="num strong">968,420</span><span class="num">1,854</span></div>
+            <div class="d-row"><span class="idx">4</span><span class="city">杭州</span><span class="num">241</span><span class="num strong">744,180</span><span class="num">1,502</span></div>
+            <div class="d-row"><span class="idx">5</span><span class="city">广州</span><span class="num">228</span><span class="num strong">702,350</span><span class="num">1,416</span></div>
+            <div class="d-row"><span class="idx">6</span><span class="city">成都</span><span class="num">196</span><span class="num strong">596,240</span><span class="num">1,238</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="actionbar">
+      <div class="status s-empty"><span class="dot idle"></span><span><b class="mono">12,408</b> 行 × <b class="mono">9</b> 列 已读取</span></div>
+      <div class="status s-steps"><span class="dot"></span><span>已执行 · 3 步 · <b class="mono">24</b> 行 · <b class="mono">0.4</b> 秒</span></div>
+      <div class="status s-edit"><span class="dot warn"></span><span>有改动未执行</span></div>
+      <div class="status s-picker"><span class="dot"></span><span>已执行 · 3 步 · <b class="mono">24</b> 行</span></div>
+      <div class="actions">
+        <span class="hint hint-empty">添加步骤后可执行</span>
+        <button class="btn-quiet btn-export">导出 CSV</button>
+        <button class="btn-primary" id="runBtn">执行</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const RESULT = [
+    ["上海",384,"1,284,300","2,412"],["北京",356,"1,196,750","2,208"],
+    ["深圳",297,"968,420","1,854"],["杭州",241,"744,180","1,502"],
+    ["广州",228,"702,350","1,416"],["成都",196,"596,240","1,238"],
+    ["南京",172,"512,900","1,064"],["武汉",165,"486,300","1,012"],
+    ["苏州",148,"421,760","908"],["重庆",139,"398,540","862"],
+    ["西安",126,"344,210","780"],["长沙",118,"318,700","742"],
+    ["天津",112,"296,480","698"],["青岛",104,"268,350","648"],
+    ["宁波",96,"241,900","596"],["郑州",90,"218,600","558"]
+  ];
+  const PREVIEW = [
+    ["A-10294","2026-03-04","上海","数码","2,480.00","ok","已支付"],
+    ["A-10295","2026-03-04","北京","家电","1,120.00","ok","已支付"],
+    ["A-10296","2026-03-04","深圳","食品","860.00","warn","待支付"],
+    ["A-10297","2026-03-05","杭州","服饰","3,260.00","ok","已支付"],
+    ["A-10298","2026-03-05","成都","数码","1,640.00","bad","已退款"],
+    ["A-10299","2026-03-05","南京","家居","2,180.00","ok","已支付"],
+    ["A-10300","2026-03-06","武汉","家电","960.00","ok","已支付"],
+    ["A-10301","2026-03-06","苏州","食品","1,420.00","warn","待支付"],
+    ["A-10302","2026-03-06","重庆","服饰","3,880.00","ok","已支付"],
+    ["A-10303","2026-03-07","西安","数码","2,740.00","ok","已支付"],
+    ["A-10304","2026-03-07","长沙","家居","1,260.00","bad","已退款"],
+    ["A-10305","2026-03-07","天津","家电","5,120.00","ok","已支付"],
+    ["A-10306","2026-03-08","青岛","食品","980.00","ok","已支付"],
+    ["A-10307","2026-03-08","宁波","服饰","1,760.00","warn","待支付"],
+    ["A-10308","2026-03-08","郑州","数码","2,320.00","ok","已支付"],
+    ["A-10309","2026-03-09","合肥","家居","1,080.00","ok","已支付"]
+  ];
+  document.getElementById("resultBody").innerHTML = RESULT.map((r,i) =>
+    '<div class="r-row r-gl"><span class="idx">'+(i+1)+'</span><span class="city">'+r[0]+
+    '</span><span class="num">'+r[1]+'</span><span class="num strong">'+r[2]+
+    '</span><span class="num">'+r[3]+'</span></div>'
+  ).join("");
+  document.getElementById("previewBody").innerHTML = PREVIEW.map((r,i) =>
+    '<div class="r-row p-gl"><span class="idx">'+(i+1)+'</span><span class="od">'+r[0]+
+    '</span><span>'+r[1]+'</span><span>'+r[2]+'</span><span>'+r[3]+
+    '</span><span class="amt">'+r[4]+'</span><span class="state-c '+r[5]+'"><span class="d"></span>'+r[6]+'</span></div>'
+  ).join("");
+
+  (function(){
+    var q = new URLSearchParams(location.search);
+    var state = q.get("state") || "steps";
+    var theme = q.get("theme") || "light";
+    var body = document.body;
+    var states = ["empty","steps","picker","edit","advanced"];
+    if (states.indexOf(state) === -1) state = "steps";
+
+    function apply(){
+      body.dataset.state = state;
+      body.dataset.theme = theme;
+    }
+    function go(s){
+      if (states.indexOf(s) === -1) return;
+      state = s;
+      var url = new URL(location.href);
+      url.searchParams.set("state", s);
+      try { history.replaceState(null, "", url); } catch (e) { /* file:// may deny history writes */ }
+      apply();
+    }
+    apply();
+
+    if (state === "picker" && q.get("scroll") === "more") {
+      requestAnimationFrame(function(){
+        var pb = document.getElementById("pickerBody");
+        var groups = document.querySelectorAll(".pgroup");
+        if (!pb) return;
+        var target = 0;
+        for (var i = 0; i < 2 && i < groups.length; i++) target += groups[i].offsetHeight;
+        pb.scrollTop = target;
+      });
+    }
+
+    function fit(){
+      var s = Math.min(window.innerWidth/1440, window.innerHeight/900);
+      document.getElementById("fit").style.setProperty("--fit", s || 1);
+    }
+    fit();
+    window.addEventListener("resize", fit);
+
+    document.querySelectorAll(".mode-btn").forEach(function(b){
+      b.addEventListener("click", function(){ go(b.dataset.mode === "advanced" ? "advanced" : "steps"); });
+    });
+    document.querySelector(".add-row").addEventListener("click", function(){ go("picker"); });
+    document.querySelector(".add-other").addEventListener("click", function(){ go("picker"); });
+    document.querySelector(".picker-close").addEventListener("click", function(){ go("steps"); });
+    document.querySelectorAll(".pitem").forEach(function(b){ b.addEventListener("click", function(){ go("edit"); }); });
+    document.querySelector(".row-1").addEventListener("click", function(e){
+      if (e.target.closest(".editor")) return;
+      go("edit");
+    });
+    document.querySelector(".save-btn").addEventListener("click", function(){ go("steps"); });
+    document.querySelector(".link-btn").addEventListener("click", function(){ go("steps"); });
+    document.getElementById("runBtn").addEventListener("click", function(){
+      if (state === "empty") return;
+      go("steps");
+    });
+    document.addEventListener("keydown", function(e){
+      if (e.key === "Escape" && (state === "picker" || state === "edit")) go("steps");
+    });
+  })();
+</script>
+</body>
+</html>

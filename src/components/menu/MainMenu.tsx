@@ -18,6 +18,7 @@ import { usesCustomTitleBar } from "@/lib/platform";
 import { formatRunningTime } from "@/components/ui/RunTimer";
 import type { ToolRuns } from "@/hooks/useToolRuns";
 import type { ViewPanelId, ViewPanelMenuItem } from "@/types/viewDock";
+import type { ViewMode } from "@/hooks/useViewMode";
 
 /** "0.8.0" → "v0.8.0"; an already-prefixed value is left as is. */
 const withVersionPrefix = (version: string) =>
@@ -166,6 +167,9 @@ interface MainMenuProps {
    * `commandButtonClass(active)` state.
    */
   showSettingsDialog: boolean;
+  /** Simple / advanced workspace switch (design 089). */
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
 }
 
 export const MainMenu = React.memo(function MainMenu({
@@ -223,6 +227,8 @@ export const MainMenu = React.memo(function MainMenu({
   onToggleAIPanel,
   pendingVariables = 0,
   showSettingsDialog,
+  viewMode,
+  onViewModeChange,
 }: MainMenuProps) {
   const { t } = useLanguage();
   /** The version the Help menu advertises: the offered one, else the installed one. */
@@ -761,7 +767,7 @@ export const MainMenu = React.memo(function MainMenu({
         </div>
 
         {/* View menu - renamed from "More panels"; command palette sits first */}
-        <div className="relative">
+        <div className={cn("relative", viewMode !== "advanced" && "hidden")}>
           <button
             onClick={() => toggleMenu("view")}
             onMouseEnter={() => hoverMenu("view")}
@@ -1110,7 +1116,7 @@ export const MainMenu = React.memo(function MainMenu({
             nothing open must do nothing - the old guard used the sticky
             `isMenuActivated` flag, so after the first menu click of the session
             a bare hover expanded it ("sometimes you must click, sometimes not"). */}
-        <div className="relative" ref={execMenuRef}>
+        <div className={cn("relative", viewMode !== "advanced" && "hidden")} ref={execMenuRef}>
           <button
             ref={execButtonRef}
             onClick={toggleExecuteMenu}
@@ -1236,16 +1242,48 @@ export const MainMenu = React.memo(function MainMenu({
             <button
               onClick={onOpenPalette}
               aria-label={t.commandPalette}
-              className="command-field-compact h-7 w-7 rounded-md text-primary hover:bg-primary/10"
+              className={cn(
+                "command-field-compact h-7 w-7 rounded-md text-primary hover:bg-primary/10",
+                viewMode !== "advanced" && "hidden",
+              )}
             >
               <Search className="h-4 w-4" />
             </button>
           </Tooltip>
+          {/* Simple / advanced workspace switch (design 089). It sits directly
+              left of the log toggle in advanced mode; in simple mode the
+              advanced-only toggles are hidden and it becomes the first control
+              of the group. */}
+          <div
+            role="tablist"
+            aria-label={`${t.simpleMode} / ${t.advancedMode}`}
+            className="mr-1.5 flex items-center gap-0.5 rounded-md bg-foreground/5 p-0.5"
+          >
+            {(["simple", "advanced"] as const).map((mode) => (
+              <button
+                key={mode}
+                role="tab"
+                aria-selected={viewMode === mode}
+                onClick={() => onViewModeChange(mode)}
+                className={cn(
+                  "h-5 rounded px-2 text-[10.5px] leading-5 transition-colors",
+                  viewMode === mode
+                    ? "border border-border bg-card font-medium text-foreground shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
+                    : "border border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {mode === "simple" ? t.simpleMode : t.advancedMode}
+              </button>
+            ))}
+          </div>
           {/* High-frequency panel toggles */}
           <Tooltip content={t.logPanel}>
             <button
               onClick={onToggleLogPanel}
-              className={commandButtonClass(showLogPanel)}
+              className={cn(
+                commandButtonClass(showLogPanel),
+                viewMode !== "advanced" && "hidden",
+              )}
             >
               <ScrollText className="h-4 w-4" />
               {showLogPanel && (
@@ -1259,7 +1297,10 @@ export const MainMenu = React.memo(function MainMenu({
           <Tooltip content={t.ai}>
             <button
               onClick={onToggleAIPanel}
-              className={commandButtonClass(showAIPanel)}
+              className={cn(
+                commandButtonClass(showAIPanel),
+                viewMode !== "advanced" && "hidden",
+              )}
             >
               <Bot className="h-4 w-4" />
               {showAIPanel && (

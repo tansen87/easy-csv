@@ -3,6 +3,7 @@ import { Select } from "@/components/ui/Select";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import type {
   PivotDraft,
@@ -26,10 +27,13 @@ export function PivotQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
-  const [columns, setColumns] = useState<string[]>([]);
-  const [groupBy, setGroupBy] = useState<string[]>([]);
-  const [values, setValues] = useState<PivotValueDraft[]>([]);
-  const [columnSep, setColumnSep] = useState("_");
+  const initial = initialDraftFor(request, "pivot");
+  const [columns, setColumns] = useState<string[]>(initial?.columns ?? []);
+  const [groupBy, setGroupBy] = useState<string[]>(initial?.groupBy ?? []);
+  const [values, setValues] = useState<PivotValueDraft[]>(
+    initial?.values ?? [],
+  );
+  const [columnSep, setColumnSep] = useState(initial?.columnSep ?? "_");
 
   const aggregations = [
     { label: t.pivotAggCount, value: "count" },
@@ -94,7 +98,8 @@ export function PivotQuickForm({
       summary={result ? { command: result.type, detail: valueCount } : undefined}
       blocked={!result ? t.pivotValues : undefined}
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      editing={!!request.stepId}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >

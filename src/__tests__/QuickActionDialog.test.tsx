@@ -84,6 +84,37 @@ describe("QuickActionDialog", () => {
     expect(screen.getByText("name · Ascending")).toBeTruthy();
   });
 
+  it("reopens with the stored draft and updates the step", () => {
+    const { onApply } = renderDialog({
+      kind: "filter",
+      stepId: "s1",
+      initialDraft: {
+        kind: "filter",
+        mode: "text",
+        column: "age",
+        textOperator: "equals",
+        numberOperator: "equals",
+        values: ["30"],
+        numberValue: "",
+        ignoreCase: false,
+      },
+    });
+
+    expect(screen.getByText("Will update")).toBeTruthy();
+    fireEvent.click(screen.getByText("Update step"));
+
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "search",
+      params: { select: "age", exact: true, pattern: "30" },
+    });
+    expect(onApply.mock.calls[0][1]).toMatchObject({
+      kind: "filter",
+      column: "age",
+      values: ["30"],
+    });
+  });
+
   it("explains what is missing while the draft cannot be applied", () => {
     renderDialog({ col: undefined });
     expect(screen.getByText("Missing")).toBeTruthy();

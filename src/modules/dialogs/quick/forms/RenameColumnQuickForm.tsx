@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type {
@@ -18,11 +19,13 @@ export function RenameColumnQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "rename-column");
   const column =
-    request.col !== undefined
+    initial?.column ??
+    (request.col !== undefined
       ? request.headers[request.col] || ""
-      : request.headers[0] || "";
-  const [newName, setNewName] = useState(column);
+      : request.headers[0] || "");
+  const [newName, setNewName] = useState(initial?.newName ?? column);
 
   const draft: RenameColumnDraft = {
     kind: "rename-column",
@@ -33,7 +36,7 @@ export function RenameColumnQuickForm({
   const result = buildQuickCommand(draft, labels);
   const detail = `${column} → ${newName.trim() || "…"}`;
 
-  const apply = () => result && onApply(result);
+  const apply = () => result && onApply(result, draft);
   const advanced = () => result && onAdvanced(result);
 
   return (
@@ -45,6 +48,7 @@ export function RenameColumnQuickForm({
       summary={result ? { command: result.type, detail } : undefined}
       blocked={!result ? t.renameNewNameLabel : undefined}
       canApply={!!result}
+      editing={!!request.stepId}
       onApply={apply}
       onAdvanced={advanced}
       onClose={onClose}

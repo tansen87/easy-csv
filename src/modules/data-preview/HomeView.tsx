@@ -1,4 +1,10 @@
-import React, { useState, useCallback, useEffect, useRef } from "react";
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { ReactFlowProvider } from "reactflow";
 import { ScrollArea, ScrollBar } from "@/components/ui/ScrollArea";
 import { X, Square } from "lucide-react";
@@ -26,14 +32,30 @@ import {
 import type {
   QuickActionRequest,
   QuickBuildResult,
+  QuickDraft,
 } from "@/modules/dialogs/quick/types";
 import { FlowPanel, type StepMoveApi } from "@/modules/pipeline/FlowPanel";
+import { SimpleWorkspace } from "@/modules/simple-mode/SimpleWorkspace";
+import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
+import { draftFromStep } from "@/modules/simple-mode/lib/draftFromStep";
+import {
+  buildSimpleEdges,
+  isSimpleChain,
+  isSimpleChainPrefix,
+} from "@/modules/simple-mode/lib/simpleEdges";
+import type { ViewMode } from "@/hooks/useViewMode";
 import { FirstStepGuide } from "@/components/onboarding/FirstStepGuide";
 import { RunTimer } from "@/components/ui/RunTimer";
 import { EmptyState, RecentFile } from "@/modules/data-preview/EmptyState";
 interface HomeViewProps {
   tabs: PipelineTab[];
   selectedTabId: string;
+  /** Workspace surface. Both modes render the same tab pipeline. */
+  viewMode?: ViewMode;
+/** Latest run previews for the selected tab. */
+  onRunAndExport?: (request: SimpleExportRequest) => void;
+  /** A simple export run is in flight. */
+  isSimpleExporting?: boolean;
   onTabChange: (tabId: string) => void;
   onRemoveTab: (tabId: string) => void;
   onRenameTab: (tabId: string, name: string) => void;
@@ -41,9 +63,16 @@ interface HomeViewProps {
     command: XanCommand,
     initialParameters?: Record<string, any>,
     alias?: string,
+    autoConnect?: boolean,
+    simpleDraft?: Record<string, unknown>,
   ) => void;
   onStepClick?: (step: PipelineStep) => void;
-  onStepUpdate?: (stepId: string, parameters: Record<string, any>) => void;
+  onStepUpdate?: (
+    stepId: string,
+    parameters: Record<string, any>,
+    simpleDraft?: Record<string, unknown>,
+    commandType?: string,
+  ) => void;
   onStepAliasUpdate?: (stepId: string, alias: string) => void;
   onStepDelete?: (stepId: string | string[], extraEdgeIds?: string[]) => void;
   onPipelineReorder?: (tabId: string, newPipeline: PipelineStep[]) => void;
@@ -116,6 +145,9 @@ interface HomeViewProps {
 export const HomeView = React.memo(function HomeView({
   tabs,
   selectedTabId,
+  viewMode = "advanced",
+  onRunAndExport,
+  isSimpleExporting = false,
   onTabChange,
   onRemoveTab,
   onRenameTab,
@@ -214,13 +246,32 @@ export const HomeView = React.memo(function HomeView({
   const displayHeaders = headers.map((header, index) =>
     renamedColumns[index] !== undefined ? renamedColumns[index] : header,
   );
-  const pipeline = currentTab?.pipeline || [];
+  const pipeline = useMemo(
+    () => currentTab?.pipeline || [],
+    [currentTab?.pipeline],
+  );
   const inputFile = currentTab?.inputFile || "";
   const inputFileName = inputFile
     ? inputFile.split(/[/\\]/).pop() || inputFile
     : undefined;
-  const edges = currentTab?.edges || [];
+  const edges = useMemo(
+    () => currentTab?.edges || [],
+    [currentTab?.edges],
+  );
   const inputPosition = currentTab?.inputPosition;
+
+  /**
+   * Simple mode is one straight branch (design 089). Pipelines created before
+   * auto-wiring, or only partially wired by an old action, are repaired once
+   * on entering simple mode. An intentionally branched advanced graph is left
+   * untouched: its next edge is not a prefix of the linear chain.
+   */
+  useEffect(() => {
+    if (viewMode !== "simple" || !selectedTabId || !onEdgesChange) return;
+    if (pipeline.length < 2 || isSimpleChain(pipeline, edges)) return;
+    if (edges.length > 0 && !isSimpleChainPrefix(pipeline, edges)) return;
+    onEdgesChange(selectedTabId, buildSimpleEdges(pipeline));
+  }, [viewMode, selectedTabId, pipeline, edges, onEdgesChange]);
 
   /**
    * Right-click quick actions: FlowPanel reports the clicked column, transform
@@ -272,21 +323,76 @@ export const HomeView = React.memo(function HomeView({
   );
 
   const handleQuickApply = useCallback(
-    (result: QuickBuildResult) => {
+    (result: QuickBuildResult, draft: QuickDraft) => {
       const command = xanCommands.find((cmd) => cmd.id === result.type);
+      const simpleDraft = draft as unknown as Record<string, unknown>;
       if (command) {
-        onAddCommand(command, result.params, result.alias);
+        if (quickAction?.stepId) {
+          onStepUpdate?.(
+            quickAction.stepId,
+            result.params,
+            simpleDraft,
+            result.type,
+          );
+        } else {
+          onAddCommand(
+            command,
+            result.params,
+            result.alias,
+            undefined,
+            viewMode === "simple" ? simpleDraft : undefined,
+          );
+        }
       }
       setQuickAction(null);
     },
-    [onAddCommand],
+    [onAddCommand, onStepUpdate, quickAction, viewMode],
   );
 
   /** Hand the guided draft over to the full parameter form. */
-  const handleQuickAdvanced = useCallback((result: QuickBuildResult) => {
-    setQuickAction(null);
-    setCommandDialog({ type: result.type, params: result.params });
-  }, []);
+  const handleQuickAdvanced = useCallback(
+    (result: QuickBuildResult) => {
+      const editingId = quickAction?.stepId;
+      setQuickAction(null);
+      setCommandDialog({
+        type: result.type,
+        params: result.params,
+        ...(editingId ? { isUpdate: true, stepId: editingId } : {}),
+      });
+    },
+    [quickAction],
+  );
+
+  /**
+   * Simple-mode row click. Steps created through a guided form carry its
+   * draft, so reopen that same form with the old values. Advanced-created
+   * steps (and command-only simple operations) still use the full form.
+   */
+  const handleSimpleEditStep = useCallback(
+    (step: PipelineStep, anchor?: { x: number; y: number }) => {
+      const draft = step.simpleDraft ?? draftFromStep(step);
+      if (viewMode === "simple" && draft && typeof draft.kind === "string") {
+        setQuickAction({
+          kind: draft.kind as QuickActionRequest["kind"],
+          x: anchor?.x ?? window.innerWidth / 2,
+          y: anchor?.y ?? window.innerHeight / 2,
+          col: 0,
+          headers,
+          initialDraft: draft as unknown as Record<string, unknown>,
+          stepId: step.id,
+        });
+        return;
+      }
+      setCommandDialog({
+        type: step.command.name as any,
+        params: { ...step.parameters },
+        isUpdate: true,
+        stepId: step.id,
+        stepLabel: step.alias || step.command.name,
+      });
+    },
+    [viewMode, headers],
+  );
 
   const handleTableRename = useCallback((col: number, newName: string) => {
     setRenamedColumns((prev) => ({ ...prev, [col]: newName }));
@@ -332,7 +438,24 @@ export const HomeView = React.memo(function HomeView({
     <ReactFlowProvider>
       <div className="relative h-full min-h-0">
       <div className="absolute inset-0 overflow-hidden">
-        <FlowPanel
+        {viewMode === "simple" ? (
+          <SimpleWorkspace
+            tab={currentTab}
+            steps={pipeline}
+            headers={displayHeaders}
+            rows={data}
+            inputFileName={inputFileName}
+            isExecuting={isExecuting || isSimpleExporting}
+            onRunAndExport={onRunAndExport}
+            exportDelimiter={delimiter || ","}
+            onOpenFile={onOpenFile}
+            onAddQuick={handleQuickAction}
+            onOpenCommand={setCommandDialog}
+            onEditStep={handleSimpleEditStep}
+            onDeleteStep={(stepId) => onStepDelete?.(stepId)}
+          />
+        ) : (
+          <FlowPanel
           steps={pipeline}
           headers={displayHeaders}
           rows={data}
@@ -390,12 +513,13 @@ export const HomeView = React.memo(function HomeView({
           sourceTable={sourceTable}
           onDelimiterChange={onDelimiterChange}
         />
+        )}
       </div>
 
       {/* First-run guide (design 027 §4.2). Rendered here rather than inside
           FlowPanel so no canvas gesture code is touched. */}
       <FirstStepGuide
-        showGuide={showOnboardingGuide}
+        showGuide={viewMode === "advanced" && showOnboardingGuide}
         commandCount={commandCount}
         reveal={demoReveal}
         onAdvanceReveal={onAdvanceDemoReveal}
@@ -542,7 +666,7 @@ export const HomeView = React.memo(function HomeView({
 
           {((showRunReadout && branchProgress) || otherRunningCount > 0) && (
             <div className="ml-2 flex h-6 flex-none items-center gap-2 whitespace-nowrap pl-3 text-[10.5px] text-muted-foreground">
-              {showRunReadout && branchProgress && (
+{viewMode === "advanced" && showRunReadout && branchProgress && (
                 <>
                   <span className="font-mono text-[10px] tabular-nums">
                     {t.branchProgress} {branchProgress.current}/

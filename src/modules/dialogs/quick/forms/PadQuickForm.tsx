@@ -3,6 +3,7 @@ import { Select } from "@/components/ui/Select";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type {
@@ -20,16 +21,18 @@ export function PadQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "pad");
   const [column, setColumn] = useState(
-    request.col !== undefined
-      ? request.headers[request.col] || ""
-      : request.headers[0] || "",
+    initial?.column ??
+      (request.col !== undefined
+        ? request.headers[request.col] || ""
+        : request.headers[0] || ""),
   );
   const [padType, setPadType] = useState<PadDraftKind>(
-    request.pad === "lpad" ? "lpad" : "pad",
+    initial?.padType ?? (request.pad === "lpad" ? "lpad" : "pad"),
   );
-  const [width, setWidth] = useState("10");
-  const [char, setChar] = useState("");
+  const [width, setWidth] = useState(initial?.width ?? "10");
+  const [char, setChar] = useState(initial?.char ?? "");
 
   const padOptions: { label: string; value: PadDraftKind }[] = [
     { label: t.padTypePad, value: "pad" },
@@ -61,7 +64,8 @@ export function PadQuickForm({
           : undefined
       }
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      editing={!!request.stepId}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >

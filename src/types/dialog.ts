@@ -238,4 +238,8 @@ export interface QuickActionRequest {
   numberTransform?: NumberTransformKind;
   slice?: SliceKind;
   pad?: PadKind;
+  /** Simple-mode row click: reopen this guided form for an existing step. */
+  stepId?: string;
+  /** Values the guided form should start with when editing. */
+  initialDraft?: Record<string, unknown>;
 }

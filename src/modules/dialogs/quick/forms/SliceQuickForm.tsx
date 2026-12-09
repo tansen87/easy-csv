@@ -5,6 +5,7 @@ import { VariableHint } from "@/components/ui/VariableHint";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type { QuickFormProps, SliceDraft } from "@/modules/dialogs/quick/types";
@@ -24,21 +25,31 @@ export function SliceQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "slice");
   const [column, setColumn] = useState(
-    request.col !== undefined
-      ? request.headers[request.col] || ""
-      : request.headers[0] || "",
+    initial?.column ??
+      (request.col !== undefined
+        ? request.headers[request.col] || ""
+        : request.headers[0] || ""),
   );
-  const [sliceType, setSliceType] = useState<SliceKind>(request.slice || "split");
-  const [separator, setSeparator] = useState("/");
-  const [customSeparator, setCustomSeparator] = useState("");
-  const [outputColumn, setOutputColumn] = useState("new_col");
-  const [leftLength, setLeftLength] = useState("4");
-  const [rightLength, setRightLength] = useState("4");
-  const [sliceStart, setSliceStart] = useState("0");
-  const [sliceEnd, setSliceEnd] = useState("4");
-  const [indices, setIndices] = useState<string[]>(["0"]);
-  const [joinWith, setJoinWith] = useState("-");
+  const [sliceType, setSliceType] = useState<SliceKind>(
+    initial?.sliceType ?? request.slice ?? "split",
+  );
+  const [separator, setSeparator] = useState(initial?.separator ?? "/");
+  const [customSeparator, setCustomSeparator] = useState(
+    initial?.customSeparator ?? "",
+  );
+  const [outputColumn, setOutputColumn] = useState(
+    initial?.outputColumn ?? "new_col",
+  );
+  const [leftLength, setLeftLength] = useState(initial?.leftLength ?? "4");
+  const [rightLength, setRightLength] = useState(initial?.rightLength ?? "4");
+  const [sliceStart, setSliceStart] = useState(initial?.sliceStart ?? "0");
+  const [sliceEnd, setSliceEnd] = useState(initial?.sliceEnd ?? "4");
+  const [indices, setIndices] = useState<string[]>(
+    initial?.indices ?? ["0"],
+  );
+  const [joinWith, setJoinWith] = useState(initial?.joinWith ?? "-");
 
   const separators = [
     { label: t.splitCustom, value: "custom" },
@@ -101,7 +112,8 @@ export function SliceQuickForm({
           : undefined
       }
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      editing={!!request.stepId}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >

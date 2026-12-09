@@ -93,6 +93,7 @@ import { useLanguage } from "@/i18n";
 import { useToast } from "@/hooks/useToast";
 import { useLogs } from "@/hooks/useLogs";
 import { useUIState } from "@/hooks/useUIState";
+import { useViewMode } from "@/hooks/useViewMode";
 import { useAppSettings } from "@/hooks/useAppSettings";
 import { useTabs } from "@/hooks/useTabs";
 import { usePipelineState } from "@/hooks/usePipelineState";
@@ -118,6 +119,11 @@ import {
   serializeTabSnapshot,
   deserializeTabSnapshot,
 } from "@/utils/session";
+import {
+  buildSimpleEdges,
+  isSimpleChainPrefix,
+} from "@/modules/simple-mode/lib/simpleEdges";
+import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
 import {
   PipelineStep,
   XanCommand,
@@ -154,6 +160,11 @@ function AppContent() {
 
   // UI visibility state
   const ui = useUIState();
+  // Simple / advanced workspace preference (design 089). Both surfaces render
+  // the same tab pipeline; this only decides which one is mounted.
+  const { viewMode, setViewMode } = useViewMode();
+  const isSimpleMode = viewMode === "simple";
+  const [isSimpleExporting, setIsSimpleExporting] = useState(false);
   // Stable setters used by effects/callbacks declared before `ui` is fully
   // consumed (bottom dock tabs, design 084).
   const { setShowLogPanel, setBottomDockTab, setResultsUnseen } = ui;
@@ -425,12 +436,14 @@ function AppContent() {
       initialParameters?: Record<string, any>,
       alias?: string,
       autoConnect = false,
+      simpleDraft?: Record<string, unknown>,
     ) => {
       const newStep: PipelineStep = {
         id: `${command.id}-${Date.now()}`,
         command,
         parameters: {},
         alias,
+        simpleDraft,
       };
 
       command.parameters.forEach((param) => {
@@ -447,14 +460,23 @@ function AppContent() {
       const currentTab = tabsHook.getCurrentTab();
       const currentEdges = currentTab?.edges || [];
 
+      // Simple mode is a single straight line. Finish an empty or partially
+      // wired simple chain before appending, so the older steps do not remain
+      // as extra branches. A deliberately branched advanced graph is left
+      // alone (its next edge is not a prefix of the linear chain).
+      const baseEdges =
+        isSimpleMode && isSimpleChainPrefix(currentPipeline, currentEdges)
+          ? buildSimpleEdges(currentPipeline)
+          : currentEdges;
+
       const sourceId =
         currentPipeline.length > 0
           ? currentPipeline[currentPipeline.length - 1].id
           : "table-node";
 
-      const newEdges = [...currentEdges];
+      const newEdges = [...baseEdges];
       if (
-        autoConnect &&
+        (autoConnect || isSimpleMode) &&
         !newEdges.some((e) => e.source === sourceId && e.target === newStep.id)
       ) {
         newEdges.push({
@@ -471,7 +493,7 @@ function AppContent() {
       );
       setSelectedStep(newStep);
     },
-    [tabsHook, pipeline],
+    [tabsHook, pipeline, isSimpleMode],
   );
 
   // Multiple commands click handler (batch add)
@@ -573,34 +595,70 @@ function AppContent() {
       const currentPipeline = tabsHook.getCurrentPipeline();
       const currentTab = tabsHook.getCurrentTab();
       const extraIds = new Set(extraEdgeIds || []);
+      const currentEdges = currentTab.edges || [];
       const updatedPipeline = currentPipeline.filter(
         (s) => !stepIds.includes(s.id),
       );
-      const updatedEdges = (currentTab.edges || []).filter(
+      let updatedEdges = currentEdges.filter(
         (e) =>
           !stepIds.includes(e.source) &&
           !stepIds.includes(e.target) &&
           !extraIds.has(e.id),
       );
+      // Deleting a middle step would leave a gap in a simple-mode chain.
+      // Rebuild the chain around the removed step; leave an intentionally
+      // branched advanced graph alone.
+      if (
+        isSimpleMode &&
+        isSimpleChainPrefix(currentPipeline, currentEdges)
+      ) {
+        updatedEdges = buildSimpleEdges(updatedPipeline);
+      }
       pipeline.updateTabPipeline(updatedPipeline, undefined, updatedEdges);
 
       if (selectedStep?.id && stepIds.includes(selectedStep.id)) {
         setSelectedStep(null);
       }
     },
-    [tabsHook, pipeline, selectedStep],
+    [tabsHook, pipeline, selectedStep, isSimpleMode],
   );
 
   // Step update
   const handleStepUpdate = useCallback(
-    (stepId: string, parameters: Record<string, any>) => {
+    (
+      stepId: string,
+      parameters: Record<string, any>,
+      simpleDraft?: Record<string, unknown>,
+      commandType?: string,
+    ) => {
       const currentPipeline = tabsHook.getCurrentPipeline();
+      const command = commandType
+        ? xanCommands.find((candidate) => candidate.id === commandType)
+        : undefined;
+      // A guided edit always passes its draft; the advanced form passes none
+      // and thereby drops a stale guided draft.
+      const draftPatch =
+        simpleDraft !== undefined
+          ? { simpleDraft }
+          : { simpleDraft: undefined };
       const updatedPipeline = currentPipeline.map((step) =>
-        step.id === stepId ? { ...step, parameters } : step,
+        step.id === stepId
+          ? {
+              ...step,
+              ...(command ? { command } : {}),
+              parameters,
+              ...draftPatch,
+            }
+          : step,
       );
       pipeline.updateTabPipeline(updatedPipeline);
       if (selectedStep?.id === stepId) {
-        setSelectedStep({ ...selectedStep, parameters });
+        setSelectedStep({
+          ...selectedStep,
+          ...(command ? { command } : {}),
+          parameters,
+          ...draftPatch,
+        });
       }
     },
     [tabsHook, pipeline, selectedStep],
@@ -1097,6 +1155,26 @@ function AppContent() {
     handleExecute();
     markPipelineSaved();
   }, [handleExecute, markPipelineSaved]);
+
+  /**
+   * The simple action bar's single "run & export" action. It runs the prefix
+   * once without the preview row cap and writes the chosen format.
+   */
+  const handleRunAndExportSimple = useCallback(
+    async (request: SimpleExportRequest) => {
+      setIsSimpleExporting(true);
+      try {
+        await handleSaveIntermediateAsInput(request.stepId, {
+          format: request.format,
+          delimiter: request.delimiter,
+          path: request.path,
+        });
+      } finally {
+        setIsSimpleExporting(false);
+      }
+    },
+    [handleSaveIntermediateAsInput],
+  );
 
   const handleSavePipelineAndMarkSaved = useCallback(() => {
     handleSavePipeline();
@@ -1891,12 +1969,14 @@ function AppContent() {
               data-tauri-drag-region={usesCustomTitleBar ? "deep" : undefined}
             >
               {usesCustomTitleBar && <TitleBarBrand />}
-              <CommandBar
-                items={paletteItems}
-                isOpen={ui.showCommandPalette}
-                onOpenChange={ui.setShowCommandPalette}
-                highlight={showOnboardingGuide}
-              />
+              {!isSimpleMode && (
+                <CommandBar
+                  items={paletteItems}
+                  isOpen={ui.showCommandPalette}
+                  onOpenChange={ui.setShowCommandPalette}
+                  highlight={showOnboardingGuide}
+                />
+              )}
               <div className="flex min-w-0 flex-1 items-center">
                 <MainMenu
                   activeMenu={ui.activeMenu}
@@ -1998,6 +2078,8 @@ function AppContent() {
                     updater.appVersion ?? updater.updateInfo?.currentVersion
                   }
                   showSettingsDialog={ui.showSettingsDialog}
+                  viewMode={viewMode}
+                  onViewModeChange={setViewMode}
                   showLogErrorBadge={
                     !ui.showLogPanel && logs.some((l) => l.type === "error")
                   }
@@ -2022,10 +2104,13 @@ function AppContent() {
                 fixed to the window edge; its width is reserved here. */}
               <div
                 className="flex flex-1 overflow-hidden"
-                style={{ paddingRight: aiDockWidth }}
+                style={{ paddingRight: isSimpleMode ? 0 : aiDockWidth }}
               >
                 <div className="min-w-0 flex-1">
                   <HomeView
+                    viewMode={viewMode}
+                    onRunAndExport={handleRunAndExportSimple}
+                    isSimpleExporting={isSimpleExporting}
                     tabs={tabsHook.tabs}
                     selectedTabId={tabsHook.selectedTabId}
                     onTabChange={tabsHook.setSelectedTabId}
@@ -2082,6 +2167,7 @@ function AppContent() {
                   />
                 </div>
 
+                {!isSimpleMode && (
                 <ViewDock
                   activePanel={viewDock.activePanel}
                   onSelectPanel={viewDock.togglePanel}
@@ -2130,9 +2216,11 @@ function AppContent() {
                     />
                   )}
                 </ViewDock>
+                )}
               </div>
             </main>
 
+            {!isSimpleMode && (
             <BottomDock
               open={ui.showLogPanel}
               activeTab={
@@ -2241,6 +2329,7 @@ function AppContent() {
                 tabs={tabsHook.tabs}
               />
             </BottomDock>
+            )}
 
             <ExecutionHistoryDialog
               isOpen={dialogs.isOpen("history")}
@@ -2253,7 +2342,7 @@ function AppContent() {
             <ChartPanel
               config={ui.chartsByTab[tabsHook.selectedTabId]?.config ?? null}
               series={ui.chartsByTab[tabsHook.selectedTabId]?.series ?? []}
-              isVisible={ui.showChartPanel}
+              isVisible={!isSimpleMode && ui.showChartPanel}
               onClose={() => ui.setShowChartPanel(false)}
               dockState={session.panelStates.chartPanel}
               onDockChange={(patch) =>
@@ -2478,7 +2567,7 @@ function AppContent() {
             )}
 
             <AIPanel
-              isVisible={ui.showAIPanel}
+              isVisible={!isSimpleMode && ui.showAIPanel}
               onClose={() => {
                 ui.setShowAIPanel(false);
                 setAiHistoryOpen(false);

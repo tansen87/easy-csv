@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type { QuickFormProps, SortDraft } from "@/modules/dialogs/quick/types";
@@ -20,11 +21,14 @@ export function SortQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "sort");
   const clicked =
     request.col !== undefined ? request.headers[request.col] : undefined;
-  const [columns, setColumns] = useState<string[]>(clicked ? [clicked] : []);
-  const [order, setOrder] = useState<"asc" | "desc">("asc");
-  const [numeric, setNumeric] = useState(false);
+  const [columns, setColumns] = useState<string[]>(
+    initial?.columns ?? (clicked ? [clicked] : []),
+  );
+  const [order, setOrder] = useState<"asc" | "desc">(initial?.order ?? "asc");
+  const [numeric, setNumeric] = useState(initial?.numeric ?? false);
 
   const toggleColumn = (column: string) => {
     setColumns((prev) =>
@@ -50,7 +54,8 @@ export function SortQuickForm({
       summary={result ? { command: result.type, detail } : undefined}
       blocked={!result ? t.filterColumn : undefined}
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      editing={!!request.stepId}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >

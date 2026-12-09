@@ -3,6 +3,7 @@ import { Select } from "@/components/ui/Select";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import {
   DATE_FORMATS,
@@ -22,14 +23,22 @@ export function DateQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "date");
   const [column, setColumn] = useState(
-    request.col !== undefined
-      ? request.headers[request.col] || ""
-      : request.headers[0] || "",
+    initial?.column ??
+      (request.col !== undefined
+        ? request.headers[request.col] || ""
+        : request.headers[0] || ""),
   );
-  const [inputFormat, setInputFormat] = useState(DATE_INPUT_DEFAULT);
-  const [outputFormat, setOutputFormat] = useState(DATE_OUTPUT_DEFAULT);
-  const [outputColumn, setOutputColumn] = useState(DATE_OUTPUT_COLUMN_DEFAULT);
+  const [inputFormat, setInputFormat] = useState(
+    initial?.inputFormat ?? DATE_INPUT_DEFAULT,
+  );
+  const [outputFormat, setOutputFormat] = useState(
+    initial?.outputFormat ?? DATE_OUTPUT_DEFAULT,
+  );
+  const [outputColumn, setOutputColumn] = useState(
+    initial?.outputColumn ?? DATE_OUTPUT_COLUMN_DEFAULT,
+  );
 
   const draft: DateDraft = {
     kind: "date",
@@ -53,7 +62,8 @@ export function DateQuickForm({
       }
       blocked={!result ? t.filterColumn : undefined}
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      editing={!!request.stepId}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >

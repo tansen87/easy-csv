@@ -5,6 +5,7 @@ import { VariableHint } from "@/components/ui/VariableHint";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type {
@@ -28,18 +29,24 @@ export function FilterQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
-  const [mode, setMode] = useState<"text" | "number">("text");
-  const [column, setColumn] = useState(
-    request.col !== undefined
-      ? request.headers[request.col] || ""
-      : request.headers[0] || "",
+  const initial = initialDraftFor(request, "filter");
+  const [mode, setMode] = useState<"text" | "number">(
+    initial?.mode ?? "text",
   );
-  const [textOperator, setTextOperator] = useState<TextFilterOperator>("equals");
+  const [column, setColumn] = useState(
+    initial?.column ??
+      (request.col !== undefined
+        ? request.headers[request.col] || ""
+        : request.headers[0] || ""),
+  );
+  const [textOperator, setTextOperator] = useState<TextFilterOperator>(
+    initial?.textOperator ?? "equals",
+  );
   const [numberOperator, setNumberOperator] =
-    useState<NumberFilterOperator>("equals");
-  const [values, setValues] = useState<string[]>([]);
-  const [numberValue, setNumberValue] = useState("");
-  const [ignoreCase, setIgnoreCase] = useState(false);
+    useState<NumberFilterOperator>(initial?.numberOperator ?? "equals");
+  const [values, setValues] = useState<string[]>(initial?.values ?? []);
+  const [numberValue, setNumberValue] = useState(initial?.numberValue ?? "");
+  const [ignoreCase, setIgnoreCase] = useState(initial?.ignoreCase ?? false);
 
   const textOperators: { label: string; value: TextFilterOperator }[] = [
     { label: t.opEquals, value: "equals" },
@@ -94,7 +101,7 @@ export function FilterQuickForm({
       ? `${column} ${operatorSymbol}`
       : `${column} ${operatorSymbol} ${mode === "number" ? numberValue.trim() : valueText}`;
 
-  const apply = () => result && onApply(result);
+  const apply = () => result && onApply(result, draft);
   const advanced = () => result && onAdvanced(result);
 
   return (
@@ -106,6 +113,7 @@ export function FilterQuickForm({
       summary={result ? { command: result.type, detail } : undefined}
       blocked={!result ? (column ? t.value : t.filterColumn) : undefined}
       canApply={!!result}
+      editing={!!request.stepId}
       onApply={apply}
       onAdvanced={advanced}
       onClose={onClose}

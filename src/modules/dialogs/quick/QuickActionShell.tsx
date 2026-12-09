@@ -18,6 +18,8 @@ interface QuickActionShellProps {
   /** Replaces the summary while the draft cannot be applied, e.g. "value". */
   blocked?: string;
   canApply: boolean;
+  /** Existing step being edited; changes the footer copy to "update". */
+  editing?: boolean;
   onApply: () => void;
   onAdvanced?: () => void;
   onClose: () => void;
@@ -49,6 +51,7 @@ export function QuickActionShell({
   summary,
   blocked,
   canApply,
+  editing = false,
   onApply,
   onAdvanced,
   onClose,
@@ -211,7 +214,7 @@ export function QuickActionShell({
             </>
           ) : summary ? (
             <>
-              <span>{t.quickWillAdd}</span>
+              <span>{editing ? t.quickWillUpdate : t.quickWillAdd}</span>
               <code className="font-mono text-[10.5px] text-foreground">
                 {summary.command}
               </code>
@@ -249,7 +252,7 @@ export function QuickActionShell({
               disabled={!canApply}
               className="h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground outline-none transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground/70"
             >
-              {t.quickAddStep}
+              {editing ? t.quickUpdateStep : t.quickAddStep}
             </button>
           </div>
         </div>

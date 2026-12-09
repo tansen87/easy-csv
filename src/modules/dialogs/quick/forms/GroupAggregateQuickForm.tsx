@@ -3,6 +3,7 @@ import { Select } from "@/components/ui/Select";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type {
@@ -20,13 +21,19 @@ export function GroupAggregateQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "groupby");
   const [column, setColumn] = useState(
-    request.col !== undefined
-      ? request.headers[request.col] || ""
-      : request.headers[0] || "",
+    initial?.column ??
+      (request.col !== undefined
+        ? request.headers[request.col] || ""
+        : request.headers[0] || ""),
   );
-  const [aggregate, setAggregate] = useState<GroupAggregateKind>("count");
-  const [target, setTarget] = useState(request.headers[0] || "");
+  const [aggregate, setAggregate] = useState<GroupAggregateKind>(
+    initial?.aggregate ?? "count",
+  );
+  const [target, setTarget] = useState(
+    initial?.target ?? request.headers[0] ?? "",
+  );
 
   const aggregations: { label: string; value: GroupAggregateKind }[] = [
     { label: t.pivotAggCount, value: "count" },
@@ -51,7 +58,7 @@ export function GroupAggregateQuickForm({
       ? `${column} · ${aggregateLabel}`
       : `${column} · ${aggregateLabel} ${target}`;
 
-  const apply = () => result && onApply(result);
+  const apply = () => result && onApply(result, draft);
   const advanced = () => result && onAdvanced(result);
 
   return (
@@ -69,6 +76,7 @@ export function GroupAggregateQuickForm({
           : undefined
       }
       canApply={!!result}
+      editing={!!request.stepId}
       onApply={apply}
       onAdvanced={advanced}
       onClose={onClose}

@@ -89,7 +89,15 @@ const ScrollBar = React.forwardRef<
       )}
     {...props}
   >
-    <ScrollAreaPrimitive.ScrollAreaThumb className="relative flex-1 rounded-full bg-border" />
+    {/* `forceMount` keeps the thumb in the DOM once the bar itself is
+        visible. Without it Radix waits for a measured thumb ratio before
+        mounting the thumb, which can leave an overflowing bar as an empty,
+        invisible track (seen in the simple-mode operation menu). The bar's
+        own Presence still hides it when the content fits. */}
+    <ScrollAreaPrimitive.ScrollAreaThumb
+      forceMount
+      className="relative flex-1 rounded-full bg-border"
+    />
   </ScrollAreaPrimitive.ScrollAreaScrollbar>
 ));
 ScrollBar.displayName = ScrollAreaPrimitive.ScrollAreaScrollbar.displayName;

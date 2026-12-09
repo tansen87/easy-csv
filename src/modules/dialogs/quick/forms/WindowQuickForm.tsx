@@ -3,6 +3,7 @@ import { Select } from "@/components/ui/Select";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import {
@@ -30,17 +31,20 @@ export function WindowQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "window");
   const clicked =
     request.col !== undefined ? request.headers[request.col] || "" : "";
-  const [groupBy, setGroupBy] = useState("");
-  const [entries, setEntries] = useState<WindowEntryDraft[]>([
-    {
-      column: clicked,
-      func: WINDOW_EXPRS[0].value,
-      alias: "",
-      windowSize: DEFAULT_WINDOW_SIZE,
-    },
-  ]);
+  const [groupBy, setGroupBy] = useState(initial?.groupBy ?? "");
+  const [entries, setEntries] = useState<WindowEntryDraft[]>(
+    initial?.entries ?? [
+      {
+        column: clicked,
+        func: WINDOW_EXPRS[0].value,
+        alias: "",
+        windowSize: DEFAULT_WINDOW_SIZE,
+      },
+    ],
+  );
 
   const updateEntry = (
     index: number,
@@ -74,7 +78,8 @@ export function WindowQuickForm({
       }
       blocked={!result ? t.windowColumn : undefined}
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      editing={!!request.stepId}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >

@@ -223,7 +223,7 @@ export interface QuickAliasLabels {
 /** Props shared by every quick form. */
 export interface QuickFormProps {
   request: QuickActionRequest;
-  onApply: (result: QuickBuildResult) => void;
+  onApply: (result: QuickBuildResult, draft: QuickDraft) => void;
   onAdvanced: (result: QuickBuildResult) => void;
   onClose: () => void;
 }

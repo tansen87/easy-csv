@@ -1,0 +1,204 @@
+import React, { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import {
+  AlignLeft,
+  ArrowDownUp,
+  Calendar,
+  Calculator,
+  Columns3,
+  Copy,
+  Crop,
+  Filter,
+  Hash,
+  Layers,
+  Pencil,
+  Replace,
+  Sigma,
+  Table2,
+  Type,
+  X,
+} from "lucide-react";
+
+import { useLanguage } from "@/i18n";
+import { ScrollArea } from "@/components/ui/ScrollArea";
+import type { CommandDialogType, QuickActionKind } from "@/types/dialog";
+import {
+  SIMPLE_OPERATIONS,
+  SIMPLE_OPERATION_GROUP_ORDER,
+  type SimpleOperationGroup,
+} from "@/modules/simple-mode/lib/simpleOperations";
+
+const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  filter: Filter,
+  dedup: Copy,
+  slice: Crop,
+  sort: ArrowDownUp,
+  group: Sigma,
+  pivot: Table2,
+  window: Layers,
+  select: Columns3,
+  rename: Pencil,
+  map: Calculator,
+  replace: Replace,
+  text: Type,
+  date: Calendar,
+  number: Hash,
+  pad: AlignLeft,
+};
+
+const GROUP_LABEL: Record<
+  SimpleOperationGroup,
+  "simpleGroupRows" | "simpleGroupArrange" | "simpleGroupColumns" | "simpleGroupContent"
+> = {
+  rows: "simpleGroupRows",
+  arrange: "simpleGroupArrange",
+  columns: "simpleGroupColumns",
+  content: "simpleGroupContent",
+};
+
+export interface SimpleAddStepMenuProps {
+  open: boolean;
+  /** Fixed-position anchor: `top`/`bottom` are the trigger's rect edges. */
+  anchor: { left: number; top: number; bottom: number } | null;
+  onClose: () => void;
+  onQuick: (kind: QuickActionKind, x: number, y: number) => void;
+  onCommand: (command: CommandDialogType, params: Record<string, unknown>) => void;
+}
+
+/**
+ * Scrollable operation menu (design 089): 15 operations in four groups, one
+ * 364px viewport. It opens below the add-step trigger, or above it when the
+ * trigger sits near the bottom edge (the footer button), and is rendered in a
+ * portal so the sheet's own overflow never clips it.
+ */
+export function SimpleAddStepMenu({
+  open,
+  anchor,
+  onClose,
+  onQuick,
+  onCommand,
+}: SimpleAddStepMenuProps) {
+  const { t } = useLanguage();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (panelRef.current?.contains(target)) return;
+      if (target.closest("[data-simple-add-step]")) return;
+      onClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
+  if (!open || !anchor) return null;
+
+  const width = Math.min(560, window.innerWidth - 24);
+  const left = Math.min(
+    Math.max(12, anchor.left),
+    Math.max(12, window.innerWidth - width - 12),
+  );
+  const margin = 12;
+  const gap = 8;
+  const minHeight = 180;
+  const maxHeight = Math.min(364, window.innerHeight - margin * 2);
+  const below = window.innerHeight - margin - (anchor.bottom + gap);
+  const above = anchor.top - gap - margin;
+  // A footer trigger leaves no room below, so the menu flips above it. Keep
+  // the old below placement for triggers inside the worksheet.
+  const openAbove = below < minHeight && above > below;
+  const height = Math.max(
+    minHeight,
+    Math.min(maxHeight, openAbove ? above : below),
+  );
+  const top = openAbove
+    ? Math.max(margin, anchor.top - gap - height)
+    : anchor.bottom + gap;
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-label={t.simpleAddStep}
+      className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_22px_50px_-24px_rgba(0,0,0,0.38),0_2px_6px_rgba(0,0,0,0.06)]"
+      style={{ left, top, width, height }}
+    >
+      <div className="flex h-[38px] flex-none items-center gap-2 px-3.5">
+        <span className="text-[12.5px] font-medium text-foreground">
+          {t.simpleAddStep}
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t.close}
+          className="ml-auto grid h-6 w-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <ScrollArea
+        type="always"
+        className="min-h-0 flex-1"
+        hideHorizontalScrollbar
+        blockContent
+        viewportClassName="pl-2 pr-3 pb-1"
+      >
+        {SIMPLE_OPERATION_GROUP_ORDER.map((group) => (
+          <div key={group}>
+            <div className="sticky top-0 z-[1] flex h-6 items-center gap-2 bg-card px-1.5 text-[10px] text-muted-foreground">
+              {t[GROUP_LABEL[group]]}
+              <span className="h-px flex-1 bg-border-soft" aria-hidden="true" />
+            </div>
+            {SIMPLE_OPERATIONS.filter((op) => op.group === group).map((op) => {
+              const Icon = ICONS[op.id] ?? Filter;
+              return (
+                <button
+                  key={op.id}
+                  type="button"
+                  data-simple-op={op.id}
+                  onClick={(event) => {
+                    const { clientX, clientY } = event;
+                    onClose();
+                    if (op.action.kind === "quick") {
+                      onQuick(op.action.quick, clientX, clientY);
+                    } else {
+                      onCommand(op.action.command, op.action.params);
+                    }
+                  }}
+                  className="grid h-10 w-full grid-cols-[24px_minmax(0,1fr)] items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-foreground/[0.04]"
+                >
+                  <span className="grid place-items-center text-muted-foreground">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-px">
+                    <span className="text-[12px] font-medium leading-4 text-foreground">
+                      {t[op.labelKey]}
+                    </span>
+                    <span className="truncate text-[10px] leading-[13px] text-muted-foreground">
+                      {t[op.descKey]}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </ScrollArea>
+      <div className="flex h-[34px] flex-none items-center gap-2 border-t border-border-soft px-3 text-[10px] text-muted-foreground">
+        <span>{t.simpleAllOps.replace("{count}", "15")}</span>
+        <span className="ml-auto truncate">{t.simpleMoreOps}</span>
+      </div>
+    </div>,
+    document.body,
+  );
+}

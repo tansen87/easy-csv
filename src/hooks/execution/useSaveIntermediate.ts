@@ -1,12 +1,22 @@
 import { useCallback } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeFile } from "@tauri-apps/plugin-fs";
+import { readFile, remove, writeFile } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
 import type { PipelineTab } from "@/types/xan";
 import { buildPrefixToStep } from "@/hooks/execution/buildPrefixToStep";
 import { serializeStepParams } from "@/hooks/execution/serializeStepParams";
 import { resolveStepPlaceholders } from "@/utils/params";
 import { rememberStepExport } from "@/utils/stepExportMemory";
+
+export type SaveIntermediateFormat = "csv" | "xlsx";
+
+export interface SaveIntermediateOptions {
+  format?: SaveIntermediateFormat;
+  /** Delimiter for the exported CSV (also used for the xlsx temp CSV). */
+  delimiter?: string;
+  /** Simple mode passes a typed path; advanced saves still use the dialog. */
+  path?: string;
+}
 
 interface UseSaveIntermediateProps {
   getCurrentTab: () => PipelineTab | undefined;
@@ -15,6 +25,24 @@ interface UseSaveIntermediateProps {
     message: string,
     type?: "info" | "success" | "warning" | "error",
   ) => void;
+}
+
+function extensionPath(path: string, extension: string): string {
+  const trimmed = path.trim();
+  if (trimmed.toLowerCase().endsWith(`.${extension}`)) return trimmed;
+  if (/\.(csv|xlsx)$/i.test(trimmed)) {
+    return trimmed.replace(/\.(csv|xlsx)$/i, `.${extension}`);
+  }
+  return `${trimmed}.${extension}`;
+}
+
+/** Unique CSV beside the chosen xlsx; the converter writes a sibling xlsx. */
+function tempCsvFor(targetPath: string): string {
+  const dot = targetPath.lastIndexOf(".");
+  const base = dot > 0 ? targetPath.slice(0, dot) : targetPath;
+  return `${base}.easycsv-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 7)}.csv`;
 }
 
 /**
@@ -28,7 +56,7 @@ export function useSaveIntermediate({
   showToast,
 }: UseSaveIntermediateProps) {
   const handleSaveIntermediateAsInput = useCallback(
-    async (stepId: string) => {
+    async (stepId: string, options?: SaveIntermediateOptions) => {
       const currentTab = getCurrentTab();
       if (!currentTab) return;
       const currentPipeline = currentTab.pipeline;
@@ -63,7 +91,11 @@ export function useSaveIntermediate({
       }
       const resolvedSteps = resolveStepPlaceholders(executablePrefix, values);
 
-      const commands = resolvedSteps.map((step) => {
+      const commands: {
+        name: string;
+        id: string;
+        parameters: { name: string; value: string; isPositional?: boolean }[];
+      }[] = resolvedSteps.map((step) => {
         let params = serializeStepParams(step);
         if (step.command.name === "run") {
           const mode = step.parameters.mode || "pipeline";
@@ -79,6 +111,28 @@ export function useSaveIntermediate({
           parameters: params,
         };
       });
+
+      const format = options?.format ?? "csv";
+      const delimiter = options?.delimiter ?? resolveRunDelimiter() ?? ",";
+      // Re-format the final table once so the file uses the delimiter the user
+      // picked. Existing advanced saves omit options and keep their previous
+      // byte-for-byte behaviour.
+      if (options) {
+        commands.push({
+          name: "fmt",
+          id: "simple-export-fmt",
+          parameters:
+            delimiter === "\t"
+              ? [{ name: "tabs", value: "true", isPositional: false }]
+              : [
+                  {
+                    name: "out-delimiter",
+                    value: delimiter,
+                    isPositional: false,
+                  },
+                ],
+        });
+      }
 
       try {
         // No maxOutputBytes: the intermediate must be written in full.
@@ -100,20 +154,66 @@ export function useSaveIntermediate({
         }
 
         const stepName = target.alias || target.command.name;
-        const filePath = await save({
-          filters: [{ name: "CSV", extensions: ["csv"] }],
-          defaultPath: `${currentTab.name}_${stepName}.csv`,
-        });
-        if (!filePath) return;
-
+        const extension = format === "xlsx" ? "xlsx" : "csv";
+        let targetPath: string;
+        const typedPath = options?.path?.trim();
+        if (typedPath) {
+          // Simple mode: write the path the user typed, no system save dialog.
+          targetPath = extensionPath(typedPath, extension);
+        } else {
+          const filePath = await save({
+            filters:
+              format === "xlsx"
+                ? [{ name: "Excel", extensions: ["xlsx"] }]
+                : [{ name: "CSV", extensions: ["csv"] }],
+            defaultPath: `${currentTab.name}_${stepName}.${extension}`,
+          });
+          if (!filePath) return;
+          targetPath = extensionPath(filePath, extension);
+        }
         const encoder = new TextEncoder();
-        await writeFile(filePath, encoder.encode(output));
-        // Feeds "run from the next step": that step's default input becomes
-        // this file (design 078).
-        rememberStepExport(currentTab.id, stepId, filePath);
-        showToast(`Intermediate saved to: ${filePath}`, "success");
+        if (format === "csv") {
+          await writeFile(targetPath, encoder.encode(output));
+          // Feeds "run from the next step": that step's default input
+          // becomes this file (design 078).
+          rememberStepExport(currentTab.id, stepId, targetPath);
+        } else {
+          const tempCsv = tempCsvFor(targetPath);
+          const tempXlsx = tempCsv.replace(/\.csv$/i, ".xlsx");
+          let generatedXlsx = tempXlsx;
+          try {
+            await writeFile(tempCsv, encoder.encode(output));
+            const converted = await invoke<{ output_path: string }>(
+              "csv_to_xlsx",
+              {
+                path: tempCsv,
+                multi: false,
+                skiprows: 0,
+                quoting: true,
+                flexible: false,
+                delimiter,
+                outDir: null,
+              },
+            );
+            generatedXlsx = converted.output_path || tempXlsx;
+            const bytes = await readFile(generatedXlsx);
+            await writeFile(targetPath, bytes);
+          } finally {
+            try {
+              await remove(tempCsv);
+            } catch {
+              // Temp cleanup is best-effort.
+            }
+            try {
+              await remove(generatedXlsx);
+            } catch {
+              // Temp cleanup is best-effort.
+            }
+          }
+        }
+        showToast(`Exported to: ${targetPath}`, "success");
       } catch (error) {
-        showToast(`Failed to save intermediate: ${error}`, "error");
+        showToast(`Failed to export: ${error}`, "error");
       }
     },
     [getCurrentTab, showToast, resolveRunDelimiter],

@@ -31,7 +31,7 @@ export function FillQuickForm({
       ? `${column} · ${t.fillFixedValue} ${value}`
       : `${column} · ${t.fillPreviousValue}`;
 
-  const apply = () => result && onApply(result);
+  const apply = () => result && onApply(result, draft);
   const advanced = () => result && onAdvanced(result);
 
   return (

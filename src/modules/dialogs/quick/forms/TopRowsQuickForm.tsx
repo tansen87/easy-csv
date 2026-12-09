@@ -33,7 +33,7 @@ export function TopRowsQuickForm({
     reverse ? ` · ${t.topReverseLabel}` : ""
   }`;
 
-  const apply = () => result && onApply(result);
+  const apply = () => result && onApply(result, draft);
   const advanced = () => result && onAdvanced(result);
 
   return (

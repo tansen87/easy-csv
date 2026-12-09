@@ -48,6 +48,12 @@ export interface PipelineStep {
   position?: { x: number; y: number };
   /** Execution error message, displayed on the node when set */
   error?: string;
+  /**
+   * Simple-mode guided-form draft that created this step. Keeping it lets a
+   * later row click reopen the same friendly form with the entered values
+   * instead of the advanced parameter panel. Execution ignores it.
+   */
+  simpleDraft?: Record<string, unknown>;
 }
 
 export interface StoredPipelineStep {
@@ -56,6 +62,7 @@ export interface StoredPipelineStep {
   parameters: Record<string, any>;
   alias?: string;
   position?: { x: number; y: number };
+  simpleDraft?: Record<string, unknown>;
 }
 
 export type PipelineVariableType = "string" | "number" | "path";

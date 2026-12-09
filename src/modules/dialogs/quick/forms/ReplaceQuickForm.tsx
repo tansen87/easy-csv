@@ -5,6 +5,7 @@ import { VariableHint } from "@/components/ui/VariableHint";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type {
@@ -29,14 +30,18 @@ export function ReplaceQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "replace");
   const [column, setColumn] = useState(
-    request.col !== undefined
-      ? request.headers[request.col] || ""
-      : request.headers[0] || "",
+    initial?.column ??
+      (request.col !== undefined
+        ? request.headers[request.col] || ""
+        : request.headers[0] || ""),
   );
-  const [pairs, setPairs] = useState<ReplacePairDraft[]>([
-    { pattern: "", replace: "", regex: false, ignoreCase: false },
-  ]);
+  const [pairs, setPairs] = useState<ReplacePairDraft[]>(
+    initial?.pairs ?? [
+      { pattern: "", replace: "", regex: false, ignoreCase: false },
+    ],
+  );
 
   const updatePair = (
     index: number,
@@ -65,7 +70,8 @@ export function ReplaceQuickForm({
       }
       blocked={!result ? (column ? t.replacePattern : t.filterColumn) : undefined}
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      editing={!!request.stepId}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >

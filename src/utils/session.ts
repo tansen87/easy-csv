@@ -17,6 +17,7 @@ export function stripStepCommand(step: PipelineStep): StoredPipelineStep {
     parameters: step.parameters,
     alias: step.alias,
     position: step.position,
+    simpleDraft: step.simpleDraft,
   };
 }
 
@@ -32,6 +33,7 @@ export function reconstructStep(
     parameters: step.parameters || {},
     alias: step.alias,
     position: step.position,
+    simpleDraft: step.simpleDraft,
   };
 }
 

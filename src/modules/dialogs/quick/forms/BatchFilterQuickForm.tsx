@@ -39,7 +39,7 @@ export function BatchFilterQuickForm({
       }
       blocked={!result ? t.filterColumn : undefined}
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >

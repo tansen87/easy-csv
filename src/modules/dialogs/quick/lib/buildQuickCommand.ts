@@ -443,6 +443,13 @@ export function buildQuickCommand(
   draft: QuickDraft,
   labels: QuickAliasLabels,
 ): QuickBuildResult | null {
+  return buildQuickCommandResult(draft, labels);
+}
+
+function buildQuickCommandResult(
+  draft: QuickDraft,
+  labels: QuickAliasLabels,
+): QuickBuildResult | null {
   switch (draft.kind) {
     case "filter":
       return buildFilter(draft, labels);

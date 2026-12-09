@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useLanguage } from "@/i18n";
 import { QuickActionShell } from "@/modules/dialogs/quick/QuickActionShell";
 import { buildQuickCommand } from "@/modules/dialogs/quick/lib/buildQuickCommand";
+import { initialDraftFor } from "@/modules/dialogs/quick/lib/initialDraft";
 import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type {
@@ -20,11 +21,14 @@ export function NumberTransformQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
+  const initial = initialDraftFor(request, "number-transform");
   const clicked =
     request.col !== undefined ? request.headers[request.col] : undefined;
-  const [columns, setColumns] = useState<string[]>(clicked ? [clicked] : []);
+  const [columns, setColumns] = useState<string[]>(
+    initial?.columns ?? (clicked ? [clicked] : []),
+  );
   const [transform, setTransform] = useState<NumberTransformKind>(
-    request.numberTransform || "abs",
+    initial?.transform ?? request.numberTransform ?? "abs",
   );
 
   const options: { label: string; value: NumberTransformKind }[] = [
@@ -64,7 +68,8 @@ export function NumberTransformQuickForm({
       summary={result ? { command: result.type, detail } : undefined}
       blocked={!result ? t.filterColumn : undefined}
       canApply={!!result}
-      onApply={() => result && onApply(result)}
+      editing={!!request.stepId}
+      onApply={() => result && onApply(result, draft)}
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >
