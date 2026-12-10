@@ -42,6 +42,7 @@ const LABELS: QuickAliasLabels = {
   topRows: "Top",
   renameColumn: "Rename",
   dedup: "Dedup",
+  selectColumns: "Keep columns",
 };
 
 const filterBase: FilterDraft = {

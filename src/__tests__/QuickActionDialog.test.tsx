@@ -215,7 +215,7 @@ describe("QuickActionDialog", () => {
     const { onApply } = renderDialog({ kind: "dedup" });
 
     expect(screen.getByText("All columns")).toBeTruthy();
-    expect(screen.getByText(/First$/)).toBeTruthy();
+    expect(screen.getByText(/Keep first$/)).toBeTruthy();
 
     fireEvent.click(screen.getByText("Index on disk"));
     fireEvent.click(screen.getByText("Add step"));
@@ -230,7 +230,7 @@ describe("QuickActionDialog", () => {
     const { onApply } = renderDialog({ kind: "dedup" });
 
     fireEvent.click(screen.getByRole("combobox"));
-    const option = screen.getByRole("option", { name: "Last" });
+    const option = screen.getByRole("option", { name: "Keep last" });
     fireEvent.mouseDown(option);
     fireEvent.click(option);
 
@@ -247,7 +247,7 @@ describe("QuickActionDialog", () => {
     const { onApply } = renderDialog({ kind: "dedup" });
 
     fireEvent.click(screen.getByRole("button", { name: "age" }));
-    expect(screen.getByText("age · First")).toBeTruthy();
+    expect(screen.getByText("age · Keep first")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Add step"));
     expect(onApply.mock.calls[0][0]).toMatchObject({
@@ -259,12 +259,38 @@ describe("QuickActionDialog", () => {
   it("opens dedup from the column menu with that column selected", () => {
     const { onApply } = renderDialog({ kind: "dedup-column" });
 
-    expect(screen.getByText("name · First")).toBeTruthy();
+    expect(screen.getByText("name · Keep first")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Add step"));
     expect(onApply.mock.calls[0][0]).toMatchObject({
       type: "dedup",
       params: { select: "name" },
+    });
+  });
+
+  it("guides keep-columns and requires at least one", () => {
+    const { onApply } = renderDialog({ kind: "select-columns" });
+
+    const add = screen.getByText("Add step") as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    expect(screen.getByText("Pick the columns to keep")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "name" }));
+    fireEvent.click(screen.getByRole("button", { name: "age" }));
+
+    expect(screen.getByText("name, age")).toBeTruthy();
+    expect((screen.getByText("Add step") as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+
+    fireEvent.click(screen.getByText("Add step"));
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "select",
+      params: { selection: "name,age" },
+    });
+    expect(onApply.mock.calls[0][1]).toMatchObject({
+      kind: "select-columns",
+      columns: ["name", "age"],
     });
   });
 });

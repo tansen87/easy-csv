@@ -38,7 +38,7 @@
 | 整理列 | 只保留几列、重命名列、计算新列 |
 | 修改内容 | 替换文字、整理文字、处理日期、调整数值、补齐位数 |
 
-其中 12 个复用设计 031 的引导式快速浮窗（`QuickActionDialog`）；保留列 / 计算新列没有引导草稿，打开现有参数面板。点击步骤行时，带引导草稿的步骤重新打开**同一个快速浮窗**并回填原值；编辑结束写回步骤。「高级参数」按钮仍可进入完整参数表单。
+其中 13 个复用设计 031 的引导式快速浮窗（`QuickActionDialog`）；计算新列没有引导草稿，打开现有参数面板。点击步骤行时，带引导草稿的步骤重新打开**同一个快速浮窗**并回填原值；编辑结束写回步骤。「高级参数」按钮仍可进入完整参数表单。
 
 ## 4. 实现位置
 
@@ -52,7 +52,7 @@
 | `src/hooks/execution/useSaveIntermediate.ts` | 运行前缀并写出 CSV/XLSX；同次运行刷新预览 |
 | `src/modules/simple-mode/SimpleTable.tsx` | 输入预览的账页表（数字右对齐、空值短线） |
 | `src/modules/simple-mode/lib/describeStep.ts` | 命令 + 参数 → 短动词与参数摘要（纯函数） |
-| `src/modules/simple-mode/lib/draftFromStep.ts` | 旧步骤 → 引导式草稿（search/filter/sort/groupby/dedup），用于行点击回填 |
+| `src/modules/simple-mode/lib/draftFromStep.ts` | 旧步骤 → 引导式草稿（search/filter/sort/groupby/dedup/select），用于行点击回填 |
 | `src/modules/dialogs/quick/lib/initialDraft.ts` | 从 `QuickActionRequest.initialDraft` 取对应表单的初始值 |
 | `src/modules/simple-mode/lib/simpleOperations.ts` | 14 个操作 → quick kind / command 参数 |
 | `src/modules/simple-mode/lib/simpleEdges.ts` | 简易单链的连边、完整性/前缀判定（纯函数） |
@@ -66,13 +66,13 @@
 - 运行：运行并导出复用 `handleSaveIntermediateAsInput` 的前缀/变量逻辑；高级模式的运行仍走 `useExecution.handleExecute`（变量补值、覆盖确认、并发上限、日志原路径）。
 - 结果：不再回填简易模式。运行并导出的输出直接写文件；右侧始终显示打开文件的输入预览（表头 + 前 16 行）。
 - 导出：新增「运行并导出」对话框。文件类型可选 CSV/Excel，**分隔符只在 CSV 时显示**；保存位置不再手动填写，自动取**源文件所在目录 + 源文件名 + `_easycsv_` + 导出时间戳**（如 `test_easycsv_20261209093123.csv`），**不弹 Tauri 系统保存框**。同一个动作运行最后一步的可执行前缀，**不截断**写出完整结果；CSV 直接写所选分隔符，Excel 先写临时 CSV 再经 `csv_to_xlsx` 转换。右侧始终是输入预览，不再用运行结果覆盖。
-- 编辑：点击步骤时，若步骤带有引导草稿（`simpleDraft`），打开同一个 `QuickActionDialog` 并回填原值；旧 search/filter/sort/groupby/dedup 步骤也能反推草稿。没有引导草稿的命令（保留列/计算新列）才打开现有参数面板。快速浮窗的「高级参数」仍可进入完整表单。
+- 编辑：点击步骤时，若步骤带有引导草稿（`simpleDraft`），打开同一个 `QuickActionDialog` 并回填原值；旧 search/filter/sort/groupby/dedup/select 步骤也能反推草稿。没有引导草稿的命令（计算新列）才打开现有参数面板。快速浮窗的「高级参数」仍可进入完整表单。
 - 步骤顺序：按 `pipeline` 数组顺序展示；不提供拖拽排序，排序在高级画布做。
 
 ## 6. 已知差距（后续）
 
 1. **每步行数差未做**。原型 `12,408 → 3,412` 需要后端在步骤之间计数；当前后端把整条分支作为一条进程链执行，只返回最终结果。要做需在 `pipeline_seq` / 管道 tee 上增加可选计数，属于独立改动。
-2. **行内编辑仍不是内联控件**。原型 04 的「只看 [金额] [大于] [1000] 的行」是内联控件；现在引导式操作复用快速浮窗（行点击回填），保留列/计算新列仍打开参数面板。
+2. **行内编辑仍不是内联控件**。原型 04 的「只看 [金额] [大于] [1000] 的行」是内联控件；现在引导式操作复用快速浮窗（行点击回填），计算新列仍打开参数面板。
 3. **分组汇总一次一个聚合**。引导式 `GroupAggregateQuickForm` 只有一组 aggregate/target；原型的一步多聚合需要在简易模式内新做编辑器，或扩展该表单。
 4. 标题栏切换默认 **高级**，避免升级后现有用户失去画布；如需默认简易，只改 `useViewMode` 的默认值。
 
@@ -84,7 +84,7 @@
   - `SimpleWorkspace.test.tsx`（文件头、步骤、操作菜单、导出对话框格式/分隔符/路径、编辑/删除、空状态、输入预览）
   - `viewMode.test.ts`（默认值、持久化、读取）
   - `simpleEdges.test.ts`（单链、单分支、完整链/前缀判定）
-  - `simpleDraft.test.ts`（search/filter/sort/groupby/dedup 反推 + 回填草稿）
+  - `simpleDraft.test.ts`（search/filter/sort/groupby/dedup/select 反推 + 回填草稿）
   - `saveIntermediateExport.test.ts`（CSV 分隔符/路径、XLSX 临时转换，均不调用系统保存框）
   - `ExecuteMenu.test.tsx` 增加标题栏切换用例
 - 真实组件在 1440×900 的 Vite harness 中用应用 CSS 渲染核对（临时文件已清理）。

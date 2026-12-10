@@ -1317,6 +1317,11 @@ export interface Translations {
   dedupExternal: string;
   dedupExternalHint: string;
 
+  // SelectColumnsDialog
+  selectColumnsAlias: string;
+  selectColumnsLabel: string;
+  selectColumnsMissing: string;
+
   // SortDialog
   sortAction: string;
   sortSearchColumns: string;

@@ -149,6 +149,21 @@ describe("draftFromStep (design 089)", () => {
     });
   });
 
+  it("recovers a keep-columns step", () => {
+    const draft = draftFromStep(
+      step("select", { selection: '"城市","金额"' }),
+    );
+
+    expect(draft).toMatchObject({
+      kind: "select-columns",
+      columns: ["城市", "金额"],
+    });
+    expect(buildQuickCommand(draft!, labels)).toMatchObject({
+      type: "select",
+      params: { selection: "城市,金额" },
+    });
+  });
+
   it("never combines the on-disk index with last / duplicates", () => {
     expect(
       buildQuickCommand(

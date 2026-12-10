@@ -5,6 +5,7 @@ import type {
   GroupAggregateDraft,
   GroupAggregateKind,
   QuickDraft,
+  SelectColumnsDraft,
   SortDraft,
 } from "@/modules/dialogs/quick/types";
 
@@ -132,6 +133,13 @@ function groupDraft(step: PipelineStep): GroupAggregateDraft | null {
   return { kind: "groupby", column, aggregate, target };
 }
 
+function selectDraft(step: PipelineStep): SelectColumnsDraft {
+  return {
+    kind: "select-columns",
+    columns: columns(step.parameters?.selection),
+  };
+}
+
 function dedupDraft(step: PipelineStep): DedupDraft {
   const p = step.parameters || {};
   return {
@@ -163,6 +171,8 @@ export function draftFromStep(step: PipelineStep): QuickDraft | null {
       return groupDraft(step);
     case "dedup":
       return dedupDraft(step);
+    case "select":
+      return selectDraft(step);
     default:
       return null;
   }

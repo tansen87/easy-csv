@@ -457,6 +457,22 @@ function buildDedup(
   return { type: "dedup", params, alias: labels.dedup };
 }
 
+/**
+ * Keep only the picked columns (`xan select`). A selection is required: an
+ * empty list would mean "no selection", which the command rejects.
+ */
+function buildSelectColumns(
+  draft: Extract<QuickDraft, { kind: "select-columns" }>,
+  labels: QuickAliasLabels,
+): QuickBuildResult | null {
+  if (draft.columns.length === 0) return null;
+  return {
+    type: "select",
+    params: { selection: draft.columns.join(",") },
+    alias: labels.selectColumns,
+  };
+}
+
 export function buildQuickCommand(
   draft: QuickDraft,
   labels: QuickAliasLabels,
@@ -509,6 +525,8 @@ function buildQuickCommandResult(
       return buildRenameColumn(draft, labels);
     case "dedup":
       return buildDedup(draft, labels);
+    case "select-columns":
+      return buildSelectColumns(draft, labels);
     case "batch-search":
       return {
         type: "batch-search",

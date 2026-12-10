@@ -188,6 +188,11 @@ export interface DedupDraft {
   external: boolean;
 }
 
+export interface SelectColumnsDraft {
+  kind: "select-columns";
+  columns: string[];
+}
+
 export type QuickDraft =
   | FilterDraft
   | SortDraft
@@ -204,7 +209,8 @@ export type QuickDraft =
   | GroupAggregateDraft
   | TopRowsDraft
   | RenameColumnDraft
-  | DedupDraft;
+  | DedupDraft
+  | SelectColumnsDraft;
 
 export interface QuickBuildResult {
   type: CommandDialogType;
@@ -232,6 +238,7 @@ export interface QuickAliasLabels {
   topRows: string;
   renameColumn: string;
   dedup: string;
+  selectColumns: string;
 }
 
 /** Props shared by every quick form. */
