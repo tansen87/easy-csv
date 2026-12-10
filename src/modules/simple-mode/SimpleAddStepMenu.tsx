@@ -4,16 +4,16 @@ import {
   AlignLeft,
   ArrowDownUp,
   Calendar,
-  Calculator,
-  Columns3,
-  Copy,
-  Crop,
+  Grid2x2Check,
+  Trash,
+  Database,
   Filter,
+  Grid2x2X,
   Hash,
   Layers,
   Pencil,
   Replace,
-  Sigma,
+  Group,
   Search,
   Table2,
   Type,
@@ -31,30 +31,35 @@ import {
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   filter: Filter,
-  dedup: Copy,
-  slice: Crop,
+  dedup: Trash,
   sort: ArrowDownUp,
-  group: Sigma,
+  group: Group,
   pivot: Table2,
   window: Layers,
-  select: Columns3,
+  select: Grid2x2Check,
+  drop: Grid2x2X,
   rename: Pencil,
-  map: Calculator,
   replace: Replace,
   text: Type,
   date: Calendar,
   number: Hash,
   pad: AlignLeft,
+  duckdb: Database,
 };
 
 const GROUP_LABEL: Record<
   SimpleOperationGroup,
-  "simpleGroupRows" | "simpleGroupArrange" | "simpleGroupColumns" | "simpleGroupContent"
+  | "simpleGroupRows"
+  | "simpleGroupArrange"
+  | "simpleGroupColumns"
+  | "simpleGroupContent"
+  | "simpleGroupQuery"
 > = {
   rows: "simpleGroupRows",
   arrange: "simpleGroupArrange",
   columns: "simpleGroupColumns",
   content: "simpleGroupContent",
+  query: "simpleGroupQuery",
 };
 
 export interface SimpleAddStepMenuProps {
@@ -67,10 +72,11 @@ export interface SimpleAddStepMenuProps {
 }
 
 /**
- * Scrollable operation menu (design 089): 14 operations in four groups, one
+ * Scrollable operation menu (design 089): 15 operations in five groups, one
  * 364px viewport. It opens below the add-step trigger, or above it when the
  * trigger sits near the bottom edge (the footer button), and is rendered in a
- * portal so the sheet's own overflow never clips it.
+ * portal so the sheet's own overflow never clips it. DuckDB is the one entry
+ * that opens the full parameter form instead of a guided quick action.
  */
 export function SimpleAddStepMenu({
   open,

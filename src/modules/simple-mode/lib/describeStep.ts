@@ -272,6 +272,13 @@ export function describeSimpleStep(
     }
     case "output":
       return { verb: "output", detail: text(p.path) };
+    case "duckdb": {
+      const sql = text(p.sql).replace(/\s+/g, " ").trim();
+      return {
+        verb: "other",
+        detail: sql.length > 44 ? `${sql.slice(0, 43)}…` : sql,
+      };
+    }
     default: {
       const tail = alias.split(" · ").slice(1).join(" · ");
       return { verb: "other", detail: tail || alias || step.command.name };

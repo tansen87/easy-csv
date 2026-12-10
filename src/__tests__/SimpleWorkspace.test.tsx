@@ -82,11 +82,39 @@ describe("SimpleWorkspace (design 089)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
 
-    expect(document.querySelectorAll("[data-simple-op]").length).toBe(14);
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(15);
     fireEvent.click(document.querySelector('[data-simple-op="filter"]')!);
     expect(onAddQuick).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "filter", headers }),
     );
+  });
+
+  it("opens the full parameter form for DuckDB", () => {
+    const onOpenCommand = vi.fn();
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={onOpenCommand}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
+    fireEvent.click(document.querySelector('[data-simple-op="duckdb"]')!);
+
+    expect(onOpenCommand).toHaveBeenCalledWith({
+      type: "duckdb",
+      params: {},
+    });
   });
 
   it("filters the add-step menu from the title search", () => {

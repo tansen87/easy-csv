@@ -1491,6 +1491,8 @@ export interface Translations {
   simpleOpNumberDesc: string;
   simpleOpPad: string;
   simpleOpPadDesc: string;
+  simpleOpDuckdb: string;
+  simpleOpDuckdbDesc: string;
   simpleEditStep: string;
   simpleDeleteStep: string;
   simpleColumnsCount: string;
@@ -1501,6 +1503,7 @@ export interface Translations {
   simpleGroupArrange: string;
   simpleGroupColumns: string;
   simpleGroupContent: string;
+  simpleGroupQuery: string;
   simpleNoData: string;
   simpleVerbFilter: string;
   simpleVerbDedup: string;
