@@ -17,10 +17,6 @@ describe("buildInstantColumnAction", () => {
   });
 
   it("maps the remaining column actions to their commands", () => {
-    expect(buildInstantColumnAction("dedup-column", "phone")).toMatchObject({
-      type: "dedup",
-      params: { select: "phone" },
-    });
     expect(buildInstantColumnAction("blank-column", "city")).toMatchObject({
       type: "blank",
       params: { select: "city" },
@@ -40,7 +36,7 @@ describe("buildInstantColumnAction", () => {
   });
 
   it("distinguishes instant kinds from dialog kinds", () => {
-    expect(isInstantColumnAction("dedup-column")).toBe(true);
+    expect(isInstantColumnAction("dedup-column")).toBe(false);
     expect(isInstantColumnAction("fill")).toBe(false);
     expect(isInstantColumnAction("copy-column")).toBe(false);
     expect(isInstantColumnAction("sort")).toBe(false);

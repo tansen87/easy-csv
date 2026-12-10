@@ -1,5 +1,6 @@
 import type { PipelineStep } from "@/types/xan";
 import type {
+  DedupDraft,
   FilterDraft,
   GroupAggregateDraft,
   GroupAggregateKind,
@@ -131,6 +132,20 @@ function groupDraft(step: PipelineStep): GroupAggregateDraft | null {
   return { kind: "groupby", column, aggregate, target };
 }
 
+function dedupDraft(step: PipelineStep): DedupDraft {
+  const p = step.parameters || {};
+  return {
+    kind: "dedup",
+    columns: columns(p.select),
+    keep: truthy(p["keep-last"])
+      ? "last"
+      : truthy(p["keep-duplicates"])
+        ? "duplicates"
+        : "first",
+    external: truthy(p.external),
+  };
+}
+
 /**
  * Recover a guided draft for steps written before simple mode stored one.
  * Only the shapes the friendly forms can represent are recovered; anything
@@ -146,6 +161,8 @@ export function draftFromStep(step: PipelineStep): QuickDraft | null {
       return sortDraft(step);
     case "groupby":
       return groupDraft(step);
+    case "dedup":
+      return dedupDraft(step);
     default:
       return null;
   }

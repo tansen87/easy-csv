@@ -176,6 +176,18 @@ export interface RenameColumnDraft {
   headers: string[];
 }
 
+/** `xan dedup`: which row of an identity survives, and how it is indexed. */
+export type DedupKeep = "first" | "last" | "duplicates";
+
+export interface DedupDraft {
+  kind: "dedup";
+  /** Empty means every column forms the identity. */
+  columns: string[];
+  keep: DedupKeep;
+  /** `--external`: keep the index on disk. Only valid with `first`. */
+  external: boolean;
+}
+
 export type QuickDraft =
   | FilterDraft
   | SortDraft
@@ -191,7 +203,8 @@ export type QuickDraft =
   | FillDraft
   | GroupAggregateDraft
   | TopRowsDraft
-  | RenameColumnDraft;
+  | RenameColumnDraft
+  | DedupDraft;
 
 export interface QuickBuildResult {
   type: CommandDialogType;
@@ -218,6 +231,7 @@ export interface QuickAliasLabels {
   groupAggregate: string;
   topRows: string;
   renameColumn: string;
+  dedup: string;
 }
 
 /** Props shared by every quick form. */

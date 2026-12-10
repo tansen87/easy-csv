@@ -8,7 +8,6 @@ export type InstantColumnActionKind = Extract<
   QuickActionKind,
   | "search-empty"
   | "search-non-empty"
-  | "dedup-column"
   | "blank-column"
   | "drop-column"
   | "keep-column"
@@ -17,7 +16,6 @@ export type InstantColumnActionKind = Extract<
 const INSTANT_COLUMN_ACTIONS: InstantColumnActionKind[] = [
   "search-empty",
   "search-non-empty",
-  "dedup-column",
   "blank-column",
   "drop-column",
   "keep-column",
@@ -45,8 +43,6 @@ export function buildInstantColumnAction(
       return { type: "search", params: { select: column, empty: true } };
     case "search-non-empty":
       return { type: "search", params: { select: column, "non-empty": true } };
-    case "dedup-column":
-      return { type: "dedup", params: { select: column } };
     case "blank-column":
       return { type: "blank", params: { select: column } };
     case "drop-column":

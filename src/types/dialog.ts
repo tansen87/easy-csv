@@ -215,6 +215,7 @@ export type QuickActionKind =
   | "groupby"
   | "top"
   | "rename-column"
+  | "dedup"
   | "search-empty"
   | "search-non-empty"
   | "dedup-column"

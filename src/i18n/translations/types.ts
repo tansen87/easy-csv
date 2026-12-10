@@ -1305,6 +1305,18 @@ export interface Translations {
   quickCountValues: string;
   quickCountExpressions: string;
 
+  // DedupDialog
+  dedupAction: string;
+  dedupAlias: string;
+  dedupColumns: string;
+  dedupAllColumns: string;
+  dedupKeep: string;
+  dedupKeepFirst: string;
+  dedupKeepLast: string;
+  dedupKeepDuplicates: string;
+  dedupExternal: string;
+  dedupExternalHint: string;
+
   // SortDialog
   sortAction: string;
   sortSearchColumns: string;
@@ -1432,8 +1444,6 @@ export interface Translations {
   simpleOpFilterDesc: string;
   simpleOpDedup: string;
   simpleOpDedupDesc: string;
-  simpleOpSlice: string;
-  simpleOpSliceDesc: string;
   simpleOpSort: string;
   simpleOpSortDesc: string;
   simpleOpGroup: string;

@@ -203,7 +203,7 @@ const COMMAND_LABELS: Record<string, Label> = {
   "dedup.sorted": { zh: "文件已按这些列排序", en: "File already sorted" },
   "dedup.keep-last": { zh: "保留最后一行", en: "Keep last row" },
   "dedup.keep-duplicates": { zh: "只输出重复的行", en: "Only duplicated rows" },
-  "dedup.external": { zh: "索引放磁盘", en: "Index on disk" },
+  "dedup.external": { zh: "外部排序", en: "Index on disk" },
   "dedup.choose": { zh: "用表达式决定留哪行", en: "Choose by expression" },
   "dedup.boolean": { zh: "加一列标记", en: "Add a flag column" },
   "batch-search.column": { zh: "过滤列", en: "Filter column" },

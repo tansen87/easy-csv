@@ -33,6 +33,8 @@ export interface SimpleStepDescription {
   detail: string;
   /** The step covers every column (dedup/select with no explicit list). */
   all?: boolean;
+  /** Dedup: which row of each identity survives (first is the default). */
+  keep?: "last" | "duplicates";
 }
 
 function text(value: unknown): string {
@@ -151,9 +153,17 @@ export function describeSimpleStep(
     }
     case "dedup": {
       const selected = columns(p.select);
-      return selected
-        ? { verb: "dedup", detail: selected }
-        : { verb: "dedup", detail: "", all: true };
+      const keep = truthy(p["keep-duplicates"])
+        ? ("duplicates" as const)
+        : truthy(p["keep-last"])
+          ? ("last" as const)
+          : undefined;
+      return {
+        verb: "dedup",
+        detail: selected,
+        ...(selected ? {} : { all: true }),
+        ...(keep ? { keep } : {}),
+      };
     }
     case "select": {
       const selected = columns(p.selection);

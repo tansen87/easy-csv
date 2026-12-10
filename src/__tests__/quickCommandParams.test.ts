@@ -41,6 +41,7 @@ const LABELS: QuickAliasLabels = {
   groupAggregate: "Group",
   topRows: "Top",
   renameColumn: "Rename",
+  dedup: "Dedup",
 };
 
 const filterBase: FilterDraft = {

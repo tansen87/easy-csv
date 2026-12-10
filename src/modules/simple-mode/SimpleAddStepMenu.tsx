@@ -66,7 +66,7 @@ export interface SimpleAddStepMenuProps {
 }
 
 /**
- * Scrollable operation menu (design 089): 15 operations in four groups, one
+ * Scrollable operation menu (design 089): 14 operations in four groups, one
  * 364px viewport. It opens below the add-step trigger, or above it when the
  * trigger sits near the bottom edge (the footer button), and is rendered in a
  * portal so the sheet's own overflow never clips it.
@@ -195,7 +195,7 @@ export function SimpleAddStepMenu({
         ))}
       </ScrollArea>
       <div className="flex h-[34px] flex-none items-center gap-2 border-t border-border-soft px-3 text-[10px] text-muted-foreground">
-        <span>{t.simpleAllOps.replace("{count}", "15")}</span>
+        <span>{t.simpleAllOps.replace("{count}", String(SIMPLE_OPERATIONS.length))}</span>
         <span className="ml-auto truncate">{t.simpleMoreOps}</span>
       </div>
     </div>,

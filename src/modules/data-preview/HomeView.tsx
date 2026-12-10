@@ -302,7 +302,6 @@ export const HomeView = React.memo(function HomeView({
             const labels: Record<InstantColumnActionKind, string> = {
               "search-empty": t.onlyEmptyAction,
               "search-non-empty": t.excludeEmptyAction,
-              "dedup-column": t.dedupByColumnAction,
               "blank-column": t.blankDownAction,
               "drop-column": t.deleteColumnAction,
               "keep-column": t.keepOnlyColumnAction,

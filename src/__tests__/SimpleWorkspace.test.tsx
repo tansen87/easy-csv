@@ -61,7 +61,7 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(screen.getByText(/已读取/)).toBeInTheDocument();
   });
 
-  it("opens the 15-operation menu from the footer add button", () => {
+  it("opens the operation menu from the footer add button", () => {
     const onAddQuick = vi.fn();
     render(
       <LanguageProvider>
@@ -82,7 +82,7 @@ describe("SimpleWorkspace (design 089)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
 
-    expect(document.querySelectorAll("[data-simple-op]").length).toBe(15);
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(14);
     fireEvent.click(document.querySelector('[data-simple-op="filter"]')!);
     expect(onAddQuick).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "filter", headers }),

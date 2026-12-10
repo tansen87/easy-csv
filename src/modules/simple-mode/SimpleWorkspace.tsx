@@ -269,8 +269,18 @@ export function SimpleWorkspace({
                   const verb = verbKey
                     ? (t[verbKey as keyof typeof t] as string)
                     : step.alias || step.command.name;
-                  const detail =
-                    desc.detail || (desc.all ? t.simpleAllColumns : "");
+                  const keepLabel =
+                    desc.keep === "last"
+                      ? t.dedupKeepLast
+                      : desc.keep === "duplicates"
+                        ? t.dedupKeepDuplicates
+                        : "";
+                  const detail = [
+                    desc.detail || (desc.all ? t.simpleAllColumns : ""),
+                    keepLabel,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <div
                       key={step.id}

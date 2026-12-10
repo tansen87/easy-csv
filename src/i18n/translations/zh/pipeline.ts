@@ -404,8 +404,6 @@ export const zhPipeline = {
   simpleOpFilterDesc: "金额 大于 1000 这类条件",
   simpleOpDedup: "删除重复行",
   simpleOpDedupDesc: "按一列或多列判断重复",
-  simpleOpSlice: "截取一段行",
-  simpleOpSliceDesc: "只保留前 100 行",
   simpleOpSort: "按列排序",
   simpleOpSortDesc: "从大到小, 或从小到大",
   simpleOpGroup: "分组汇总",

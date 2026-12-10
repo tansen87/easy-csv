@@ -131,4 +131,39 @@ describe("draftFromStep (design 089)", () => {
       },
     });
   });
+
+  it("recovers a dedup step with its keep mode", () => {
+    const draft = draftFromStep(
+      step("dedup", { select: '"城市"', "keep-last": true }),
+    );
+
+    expect(draft).toMatchObject({
+      kind: "dedup",
+      columns: ["城市"],
+      keep: "last",
+      external: false,
+    });
+    expect(buildQuickCommand(draft!, labels)).toMatchObject({
+      type: "dedup",
+      params: { select: "城市", "keep-last": true },
+    });
+  });
+
+  it("never combines the on-disk index with last / duplicates", () => {
+    expect(
+      buildQuickCommand(
+        { kind: "dedup", columns: [], keep: "duplicates", external: true },
+        labels,
+      ),
+    ).toMatchObject({
+      type: "dedup",
+      params: { select: "", "keep-duplicates": true },
+    });
+
+    const last = buildQuickCommand(
+      { kind: "dedup", columns: ["城市"], keep: "last", external: true },
+      labels,
+    );
+    expect(last?.params).not.toHaveProperty("external");
+  });
 });

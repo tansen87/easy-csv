@@ -1,9 +1,9 @@
 import type { CommandDialogType, QuickActionKind } from "@/types/dialog";
 
 /**
- * The 15 operations the simple picker offers (design 089). Thirteen reuse the
- * guided quick actions; dedup / select / map / row-slice have no guided draft
- * yet, so they open the existing command parameter panel instead.
+ * The 14 operations the simple picker offers (design 089). Twelve reuse the
+ * guided quick actions; select / map have no guided draft yet, so they open the
+ * existing command parameter panel instead.
  */
 export type SimpleOperationGroup = "rows" | "arrange" | "columns" | "content";
 
@@ -21,7 +21,6 @@ export type SimpleOperation = {
   labelKey:
     | "simpleOpFilter"
     | "simpleOpDedup"
-    | "simpleOpSlice"
     | "simpleOpSort"
     | "simpleOpGroup"
     | "simpleOpPivot"
@@ -37,7 +36,6 @@ export type SimpleOperation = {
   descKey:
     | "simpleOpFilterDesc"
     | "simpleOpDedupDesc"
-    | "simpleOpSliceDesc"
     | "simpleOpSortDesc"
     | "simpleOpGroupDesc"
     | "simpleOpPivotDesc"
@@ -66,14 +64,7 @@ export const SIMPLE_OPERATIONS: SimpleOperation[] = [
     group: "rows",
     labelKey: "simpleOpDedup",
     descKey: "simpleOpDedupDesc",
-    action: { kind: "command", command: "dedup", params: { select: "" } },
-  },
-  {
-    id: "slice",
-    group: "rows",
-    labelKey: "simpleOpSlice",
-    descKey: "simpleOpSliceDesc",
-    action: { kind: "command", command: "slice", params: { last: "100" } },
+    action: { kind: "quick", quick: "dedup" },
   },
   {
     id: "sort",

@@ -210,4 +210,61 @@ describe("QuickActionDialog", () => {
     fireEvent.click(screen.getByText("Number"));
     expect(screen.getByPlaceholderText(/search number/i)).toBeTruthy();
   });
+
+  it("guides dedup over all columns with the on-disk index", () => {
+    const { onApply } = renderDialog({ kind: "dedup" });
+
+    expect(screen.getByText("All columns")).toBeTruthy();
+    expect(screen.getByText(/First$/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Index on disk"));
+    fireEvent.click(screen.getByText("Add step"));
+
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "dedup",
+      params: { select: "", external: true },
+    });
+  });
+
+  it("switches dedup to keep-last and drops the on-disk index", () => {
+    const { onApply } = renderDialog({ kind: "dedup" });
+
+    fireEvent.click(screen.getByRole("combobox"));
+    const option = screen.getByRole("option", { name: "Last" });
+    fireEvent.mouseDown(option);
+    fireEvent.click(option);
+
+    expect(screen.queryByText("Index on disk")).toBeNull();
+
+    fireEvent.click(screen.getByText("Add step"));
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "dedup",
+      params: { select: "", "keep-last": true },
+    });
+  });
+
+  it("uses the picked dedup columns as the identity", () => {
+    const { onApply } = renderDialog({ kind: "dedup" });
+
+    fireEvent.click(screen.getByRole("button", { name: "age" }));
+    expect(screen.getByText("age · First")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Add step"));
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "dedup",
+      params: { select: "age" },
+    });
+  });
+
+  it("opens dedup from the column menu with that column selected", () => {
+    const { onApply } = renderDialog({ kind: "dedup-column" });
+
+    expect(screen.getByText("name · First")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Add step"));
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "dedup",
+      params: { select: "name" },
+    });
+  });
 });

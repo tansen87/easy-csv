@@ -439,6 +439,24 @@ function buildRenameColumn(
   };
 }
 
+/**
+ * `xan dedup` guided mode: columns form the identity, `keep` picks which row of
+ * each identity survives. `--external` is only compatible with keep-first, so
+ * it is dropped for the other two modes even if the draft still carries it.
+ */
+function buildDedup(
+  draft: Extract<QuickDraft, { kind: "dedup" }>,
+  labels: QuickAliasLabels,
+): QuickBuildResult {
+  const params: Record<string, any> = {
+    select: draft.columns.join(","),
+  };
+  if (draft.keep === "last") params["keep-last"] = true;
+  if (draft.keep === "duplicates") params["keep-duplicates"] = true;
+  if (draft.keep === "first" && draft.external) params.external = true;
+  return { type: "dedup", params, alias: labels.dedup };
+}
+
 export function buildQuickCommand(
   draft: QuickDraft,
   labels: QuickAliasLabels,
@@ -489,6 +507,8 @@ function buildQuickCommandResult(
       return buildTopRows(draft, labels);
     case "rename-column":
       return buildRenameColumn(draft, labels);
+    case "dedup":
+      return buildDedup(draft, labels);
     case "batch-search":
       return {
         type: "batch-search",

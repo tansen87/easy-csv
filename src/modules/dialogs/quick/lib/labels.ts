@@ -50,5 +50,6 @@ export function useQuickAliasLabels(): QuickAliasLabels {
     groupAggregate: t.groupAggregateAction,
     topRows: t.topRowsAction,
     renameColumn: t.renameColumnAction,
+    dedup: t.dedupAlias,
   };
 }

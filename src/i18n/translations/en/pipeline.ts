@@ -415,8 +415,6 @@ export const enPipeline = {
   simpleOpFilterDesc: "Rows where amount > 1000",
   simpleOpDedup: "Remove duplicates",
   simpleOpDedupDesc: "Deduplicate by one or more columns",
-  simpleOpSlice: "Keep a row range",
-  simpleOpSliceDesc: "Keep the first 100 rows",
   simpleOpSort: "Sort by column",
   simpleOpSortDesc: "Largest to smallest, or the reverse",
   simpleOpGroup: "Group and summarize",

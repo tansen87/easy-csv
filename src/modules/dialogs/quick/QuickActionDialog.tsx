@@ -13,6 +13,7 @@ import { FillQuickForm } from "@/modules/dialogs/quick/forms/FillQuickForm";
 import { GroupAggregateQuickForm } from "@/modules/dialogs/quick/forms/GroupAggregateQuickForm";
 import { TopRowsQuickForm } from "@/modules/dialogs/quick/forms/TopRowsQuickForm";
 import { RenameColumnQuickForm } from "@/modules/dialogs/quick/forms/RenameColumnQuickForm";
+import { DedupQuickForm } from "@/modules/dialogs/quick/forms/DedupQuickForm";
 import type { QuickFormProps } from "@/modules/dialogs/quick/types";
 
 /** Chooses the guided form for the context menu entry the user clicked. */
@@ -48,6 +49,10 @@ export function QuickActionDialog(props: QuickFormProps) {
       return <TopRowsQuickForm {...props} />;
     case "rename-column":
       return <RenameColumnQuickForm {...props} />;
+    case "dedup":
+      return <DedupQuickForm {...props} />;
+    case "dedup-column":
+      return <DedupQuickForm {...props} />;
     default:
       return null;
   }
