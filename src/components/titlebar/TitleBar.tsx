@@ -227,19 +227,6 @@ export function useWindowDrag(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
-export function TitleBarBrand() {
-  return (
-    <div
-      className="titlebar-brand flex flex-none items-center pr-1"
-      data-tauri-drag-region="deep"
-    >
-      <span className="text-[12.5px] leading-4 font-medium text-foreground">
-        Easy Csv
-      </span>
-    </div>
-  );
-}
-
 export function WindowControls() {
   const { t } = useLanguage();
   const [maximized, setMaximized] = useState(false);

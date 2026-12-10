@@ -101,8 +101,15 @@ export function CommandBar({
       <div
         ref={fieldRef}
         data-command-anchor
-        className="command-field-wide absolute left-1/2 top-[5px] z-10 -translate-x-1/2"
-        style={{ width: "clamp(180px, calc(100vw - 760px), 440px)" }}
+        className="command-field-wide absolute top-[5px] z-10"
+        // Centred in the bar, but never left of `--command-left-min`: the
+        // title bar measures the Run button and reserves a 12px gap there, so
+        // the field cannot slide under the menus when the workspace switch
+        // makes the left chrome wider (design 089).
+        style={{
+          width: "clamp(180px, calc(100vw - 760px), 420px)",
+          left: "max(calc(50% - clamp(180px, calc(100vw - 760px), 420px) / 2), var(--command-left-min, 0px))",
+        }}
         // The field is excluded from the title bar's drag region, so a press on
         // its padding (not just on the input) has to land the caret itself.
         onMouseDown={() => inputRef.current?.focus()}

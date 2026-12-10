@@ -103,7 +103,6 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     onToggleAIPanel: vi.fn(),
     showSettingsDialog: false,
     viewMode: "advanced",
-    onViewModeChange: vi.fn(),
     ...overrides,
   };
 }
@@ -592,11 +591,7 @@ describe("settings entry in the toolbar", () => {
       .parentElement!.parentElement!;
     const buttons = Array.from(group.querySelectorAll("button")).filter(
       // Design 073 adds a narrow-window search icon; it is not a panel toggle.
-      // Design 089 adds the simple/advanced switch in the same group; those
-      // are tabs, not panel toggles, so the underline contract excludes them.
-      (button) =>
-        !button.className.includes("command-field-compact") &&
-        button.getAttribute("role") !== "tab",
+      (button) => !button.className.includes("command-field-compact"),
     );
     expect(buttons.length).toBe(3);
 
@@ -613,14 +608,6 @@ describe("settings entry in the toolbar", () => {
   it("renders no underline while the settings dialog is closed", () => {
     const { container } = renderMenu({ showSettingsDialog: false });
     expect(underline(settingsButton(container)!)).toBeNull();
-  });
-
-  it("switches the workspace from the menu bar (design 089)", () => {
-    const onViewModeChange = vi.fn();
-    const { getByRole } = renderMenu({ viewMode: "advanced", onViewModeChange });
-
-    fireEvent.click(getByRole("tab", { name: /simple/i }));
-    expect(onViewModeChange).toHaveBeenCalledWith("simple");
   });
 });
 

@@ -169,7 +169,6 @@ interface MainMenuProps {
   showSettingsDialog: boolean;
   /** Simple / advanced workspace switch (design 089). */
   viewMode: ViewMode;
-  onViewModeChange: (mode: ViewMode) => void;
 }
 
 export const MainMenu = React.memo(function MainMenu({
@@ -228,7 +227,6 @@ export const MainMenu = React.memo(function MainMenu({
   pendingVariables = 0,
   showSettingsDialog,
   viewMode,
-  onViewModeChange,
 }: MainMenuProps) {
   const { t } = useLanguage();
   /** The version the Help menu advertises: the offered one, else the installed one. */
@@ -1250,32 +1248,6 @@ export const MainMenu = React.memo(function MainMenu({
               <Search className="h-4 w-4" />
             </button>
           </Tooltip>
-          {/* Simple / advanced workspace switch (design 089). It sits directly
-              left of the log toggle in advanced mode; in simple mode the
-              advanced-only toggles are hidden and it becomes the first control
-              of the group. */}
-          <div
-            role="tablist"
-            aria-label={`${t.simpleMode} / ${t.advancedMode}`}
-            className="mr-1.5 flex items-center gap-0.5 rounded-md bg-foreground/5 p-0.5"
-          >
-            {(["simple", "advanced"] as const).map((mode) => (
-              <button
-                key={mode}
-                role="tab"
-                aria-selected={viewMode === mode}
-                onClick={() => onViewModeChange(mode)}
-                className={cn(
-                  "h-5 rounded px-2 text-[10.5px] leading-5 transition-colors",
-                  viewMode === mode
-                    ? "border border-border bg-card font-medium text-foreground shadow-[0_1px_1px_rgba(0,0,0,0.05)]"
-                    : "border border-transparent text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {mode === "simple" ? t.simpleMode : t.advancedMode}
-              </button>
-            ))}
-          </div>
           {/* High-frequency panel toggles */}
           <Tooltip content={t.logPanel}>
             <button

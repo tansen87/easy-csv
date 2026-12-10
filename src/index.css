@@ -961,10 +961,6 @@ input[type="radio"] {
   background-color: var(--chrome-hover);
 }
 
-.titlebar-brand {
-  cursor: default;
-  user-select: none;
-}
 /* Capture buttons: 46 x row height, 10px glyphs, Windows 11 metrics. */
 .titlebar-btn {
   display: grid;

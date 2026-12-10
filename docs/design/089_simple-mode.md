@@ -8,7 +8,7 @@
 
 ## 2. 形态
 
-- 顶部菜单栏里新增 `简易 / 高级` 分段切换，位于日志按钮左侧；不再有「模式」二字。
+- 标题栏最左侧是 `简易 / 高级` 分段切换，占据原「Easy Csv」文字的位置（文字已移除）；滑块使用与设置里语言切换相同的 200ms `translateX` 动画。不再有「模式」二字。
 - 简易模式精简标题栏：保留 文件 / 编辑 / 工具 / 帮助、设置与窗口按钮；隐藏命令输入框、日志、AI、停靠面板开关、查看菜单与「运行」按钮。
 - 工作区为上下两层：顶部一条**跨两栏的文件条**（文件名 + 更换文件，更换文件在最右），它是整张纸的表头；左右两栏直接接在文件条下面，从同一条水平线开始，中间保留 8px 的竖直缝隙。
   - 左：打开文件的输入预览无独立表头，表格直接铺满面板（表头 + 前 16 行）；「数据预览 · 列数 · 预览行数」合并成一条元信息，落在面板页脚左下角。运行并导出不再把结果回填到此面板。
@@ -46,6 +46,7 @@
 | 文件 | 职责 |
 |---|---|
 | `src/hooks/useViewMode.ts` | `simple`/`advanced` 偏好，localStorage `easy-csv-view-mode`；默认 `advanced` |
+| `src/components/menu/ViewModeSwitch.tsx` | 标题栏最左侧的简易/高级切换；滑动滑块，动画同设置里的语言切换 |
 | `src/modules/simple-mode/SimpleWorkspace.tsx` | 文件条 + 两栏布局、空状态、步骤行、输入预览、操作栏 |
 | `src/modules/simple-mode/SimpleAddStepMenu.tsx` | 带滚动条的 14 操作下拉框（portal 定位） |
 | `src/modules/simple-mode/SimpleExportDialog.tsx` | 运行并导出：CSV/Excel、仅 CSV 显示分隔符、自动保存位置只读展示 |

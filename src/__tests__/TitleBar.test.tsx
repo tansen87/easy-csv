@@ -8,7 +8,7 @@ import { LanguageProvider } from "@/i18n";
  * Custom title bar (design 043).
  *
  * The bar itself is the menu row; these tests only cover the pieces that talk
- * to the window: the brand's drag region and the three caption buttons.
+ * to the window: the three caption buttons.
  */
 
 const { win } = vi.hoisted(() => ({
@@ -27,7 +27,7 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => win,
 }));
 
-import { TitleBarBrand, WindowControls } from "@/components/titlebar/TitleBar";
+import { WindowControls } from "@/components/titlebar/TitleBar";
 
 function renderControls() {
   return render(
@@ -58,17 +58,6 @@ afterEach(() => {
 });
 
 describe("custom title bar (design 043)", () => {
-  it("exposes the app name as a deep drag region", () => {
-    render(
-      <LanguageProvider>
-        <TitleBarBrand />
-      </LanguageProvider>,
-    );
-
-    const brand = screen.getByText("Easy Csv").parentElement;
-    expect(brand).toHaveAttribute("data-tauri-drag-region", "deep");
-  });
-
   it("wires the three caption buttons to the window API", () => {
     renderControls();
 

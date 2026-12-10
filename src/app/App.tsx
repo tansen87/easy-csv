@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, useLayoutEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
 import {
@@ -61,13 +61,10 @@ import { type PaletteItem } from "@/modules/logs/lib/paletteTypes";
 import { xanCommands } from "@/data/commands";
 import { helpDocs, helpDocsZh } from "@/generated/help-docs";
 import { MainMenu } from "@/components/menu/MainMenu";
+import { ViewModeSwitch } from "@/components/menu/ViewModeSwitch";
 import { CommandBar } from "@/modules/logs/CommandBar";
 import { FOCUS_STEP_EVENT } from "@/modules/pipeline/hooks/useStepFocus";
-import {
-  TitleBarBrand,
-  useWindowDrag,
-  WindowControls,
-} from "@/components/titlebar/TitleBar";
+import { useWindowDrag, WindowControls } from "@/components/titlebar/TitleBar";
 import { WindowResizeHandles } from "@/components/titlebar/WindowResizeHandles";
 import { usesCustomTitleBar } from "@/lib/platform";
 import { usePipelineTabs } from "@/hooks/usePipelineTabs";
@@ -326,7 +323,36 @@ function AppContent() {
   }, [session.panelStates.chartPanel?.collapsed]);
 
   const headerRef = useRef<HTMLDivElement>(null);
+  const switchWrapRef = useRef<HTMLDivElement>(null);
   useWindowDrag(headerRef);
+
+  // The command field is absolutely centred, but the left chrome (workspace
+  // switch + menus + Run) is wider than the right group. When its centred
+  // position would cross the Run button, nudge it right so the two never
+  // overlap. Measured from the live Run button: the switch's width changes
+  // between Chinese and English, so a fixed offset would not hold.
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const update = () => {
+      const run = header.querySelector<HTMLElement>("[data-busy]");
+      const right = run?.getBoundingClientRect().right ?? 0;
+      if (right > 0) {
+        header.style.setProperty(
+          "--command-left-min",
+          `${Math.ceil(right + 12)}px`,
+        );
+      } else {
+        header.style.removeProperty("--command-left-min");
+      }
+    };
+    update();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    if (observer && switchWrapRef.current) observer.observe(switchWrapRef.current);
+    return () => observer?.disconnect();
+  }, [effectiveLanguage, viewMode]);
+
   const reactFlowInstanceRef = useRef<any>(null);
 
   // Unified dialog switch stack for App-local dialogs. The ui.*
@@ -1968,7 +1994,9 @@ function AppContent() {
               // implementations in a row leave the window chasing the cursor.
               data-tauri-drag-region={usesCustomTitleBar ? "deep" : undefined}
             >
-              {usesCustomTitleBar && <TitleBarBrand />}
+              <div ref={switchWrapRef} className="mr-1 flex-none">
+                <ViewModeSwitch value={viewMode} onChange={setViewMode} />
+              </div>
               {!isSimpleMode && (
                 <CommandBar
                   items={paletteItems}
@@ -2079,7 +2107,6 @@ function AppContent() {
                   }
                   showSettingsDialog={ui.showSettingsDialog}
                   viewMode={viewMode}
-                  onViewModeChange={setViewMode}
                   showLogErrorBadge={
                     !ui.showLogPanel && logs.some((l) => l.type === "error")
                   }
