@@ -217,6 +217,7 @@ export type QuickActionKind =
   | "rename-column"
   | "dedup"
   | "select-columns"
+  | "drop-columns"
   | "search-empty"
   | "search-non-empty"
   | "dedup-column"

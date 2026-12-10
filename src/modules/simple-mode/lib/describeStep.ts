@@ -18,6 +18,7 @@ export type SimpleVerb =
   | "pivot"
   | "window"
   | "select"
+  | "drop"
   | "rename"
   | "map"
   | "replace"
@@ -173,7 +174,7 @@ export function describeSimpleStep(
     }
     case "drop": {
       const selected = columns(p.selection);
-      return { verb: "select", detail: selected ? `− ${selected}` : "" };
+      return { verb: "drop", detail: selected };
     }
     case "sort": {
       const selected = columns(p.columns);

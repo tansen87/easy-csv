@@ -293,4 +293,22 @@ describe("QuickActionDialog", () => {
       columns: ["name", "age"],
     });
   });
+
+  it("guides drop-columns and sends xan drop", () => {
+    const { onApply } = renderDialog({ kind: "drop-columns" });
+
+    expect(screen.getByText("Pick the columns to remove")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "age" }));
+    fireEvent.click(screen.getByText("Add step"));
+
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "drop",
+      params: { selection: "age" },
+    });
+    expect(onApply.mock.calls[0][1]).toMatchObject({
+      kind: "drop-columns",
+      columns: ["age"],
+    });
+  });
 });

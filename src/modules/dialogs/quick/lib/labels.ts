@@ -52,5 +52,6 @@ export function useQuickAliasLabels(): QuickAliasLabels {
     renameColumn: t.renameColumnAction,
     dedup: t.dedupAlias,
     selectColumns: t.selectColumnsAlias,
+    dropColumns: t.dropColumnsAlias,
   };
 }

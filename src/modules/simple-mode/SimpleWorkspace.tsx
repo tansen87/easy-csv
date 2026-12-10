@@ -54,6 +54,7 @@ const VERB_LABEL: Record<SimpleVerb, string | null> = {
   pivot: "simpleVerbPivot",
   window: "simpleVerbWindow",
   select: "simpleVerbSelect",
+  drop: "simpleVerbDrop",
   rename: "simpleVerbRename",
   map: "simpleVerbMap",
   replace: "simpleVerbReplace",
@@ -184,7 +185,7 @@ export function SimpleWorkspace({
 
   return (
     <div className="absolute inset-0 flex flex-col bg-canvas-bg">
-      <div className="flex min-h-0 flex-1 gap-2.5 px-3 pb-2 pt-[78px]">
+      <div className="flex min-h-0 flex-1 gap-2 px-3 pb-2 pt-[78px]">
         {/* Worksheet */}
         <section className="flex h-full min-w-[420px] max-w-[600px] flex-none basis-[46%] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
           <header className="flex h-14 flex-none items-center gap-3 border-b border-border px-4">

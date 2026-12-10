@@ -82,7 +82,7 @@ describe("SimpleWorkspace (design 089)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
 
-    expect(document.querySelectorAll("[data-simple-op]").length).toBe(14);
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(15);
     fireEvent.click(document.querySelector('[data-simple-op="filter"]')!);
     expect(onAddQuick).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "filter", headers }),

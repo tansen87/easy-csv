@@ -1322,6 +1322,11 @@ export interface Translations {
   selectColumnsLabel: string;
   selectColumnsMissing: string;
 
+  // DropColumnsDialog
+  dropColumnsAlias: string;
+  dropColumnsLabel: string;
+  dropColumnsMissing: string;
+
   // SortDialog
   sortAction: string;
   sortSearchColumns: string;
@@ -1459,6 +1464,8 @@ export interface Translations {
   simpleOpWindowDesc: string;
   simpleOpSelect: string;
   simpleOpSelectDesc: string;
+  simpleOpDrop: string;
+  simpleOpDropDesc: string;
   simpleOpRename: string;
   simpleOpRenameDesc: string;
   simpleOpMap: string;
@@ -1492,6 +1499,7 @@ export interface Translations {
   simpleVerbPivot: string;
   simpleVerbWindow: string;
   simpleVerbSelect: string;
+  simpleVerbDrop: string;
   simpleVerbRename: string;
   simpleVerbMap: string;
   simpleVerbReplace: string;

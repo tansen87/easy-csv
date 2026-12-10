@@ -458,18 +458,19 @@ function buildDedup(
 }
 
 /**
- * Keep only the picked columns (`xan select`). A selection is required: an
- * empty list would mean "no selection", which the command rejects.
+ * Keep or drop the picked columns (`xan select` / `xan drop`). A selection is
+ * required: an empty list would mean "no selection", which both commands reject.
  */
-function buildSelectColumns(
-  draft: Extract<QuickDraft, { kind: "select-columns" }>,
-  labels: QuickAliasLabels,
+function buildColumnSelection(
+  columns: string[],
+  type: "select" | "drop",
+  alias: string,
 ): QuickBuildResult | null {
-  if (draft.columns.length === 0) return null;
+  if (columns.length === 0) return null;
   return {
-    type: "select",
-    params: { selection: draft.columns.join(",") },
-    alias: labels.selectColumns,
+    type,
+    params: { selection: columns.join(",") },
+    alias,
   };
 }
 
@@ -526,7 +527,13 @@ function buildQuickCommandResult(
     case "dedup":
       return buildDedup(draft, labels);
     case "select-columns":
-      return buildSelectColumns(draft, labels);
+      return buildColumnSelection(
+        draft.columns,
+        "select",
+        labels.selectColumns,
+      );
+    case "drop-columns":
+      return buildColumnSelection(draft.columns, "drop", labels.dropColumns);
     case "batch-search":
       return {
         type: "batch-search",

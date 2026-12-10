@@ -1,7 +1,7 @@
 import type { CommandDialogType, QuickActionKind } from "@/types/dialog";
 
 /**
- * The 14 operations the simple picker offers (design 089). Thirteen reuse the
+ * The 15 operations the simple picker offers (design 089). Fourteen reuse the
  * guided quick actions; map has no guided draft yet, so it opens the existing
  * command parameter panel instead.
  */
@@ -26,6 +26,7 @@ export type SimpleOperation = {
     | "simpleOpPivot"
     | "simpleOpWindow"
     | "simpleOpSelect"
+    | "simpleOpDrop"
     | "simpleOpRename"
     | "simpleOpMap"
     | "simpleOpReplace"
@@ -41,6 +42,7 @@ export type SimpleOperation = {
     | "simpleOpPivotDesc"
     | "simpleOpWindowDesc"
     | "simpleOpSelectDesc"
+    | "simpleOpDropDesc"
     | "simpleOpRenameDesc"
     | "simpleOpMapDesc"
     | "simpleOpReplaceDesc"
@@ -100,6 +102,13 @@ export const SIMPLE_OPERATIONS: SimpleOperation[] = [
     labelKey: "simpleOpSelect",
     descKey: "simpleOpSelectDesc",
     action: { kind: "quick", quick: "select-columns" },
+  },
+  {
+    id: "drop",
+    group: "columns",
+    labelKey: "simpleOpDrop",
+    descKey: "simpleOpDropDesc",
+    action: { kind: "quick", quick: "drop-columns" },
   },
   {
     id: "rename",

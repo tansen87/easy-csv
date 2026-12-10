@@ -1,6 +1,7 @@
 import type { PipelineStep } from "@/types/xan";
 import type {
   DedupDraft,
+  DropColumnsDraft,
   FilterDraft,
   GroupAggregateDraft,
   GroupAggregateKind,
@@ -140,6 +141,13 @@ function selectDraft(step: PipelineStep): SelectColumnsDraft {
   };
 }
 
+function dropDraft(step: PipelineStep): DropColumnsDraft {
+  return {
+    kind: "drop-columns",
+    columns: columns(step.parameters?.selection),
+  };
+}
+
 function dedupDraft(step: PipelineStep): DedupDraft {
   const p = step.parameters || {};
   return {
@@ -173,6 +181,8 @@ export function draftFromStep(step: PipelineStep): QuickDraft | null {
       return dedupDraft(step);
     case "select":
       return selectDraft(step);
+    case "drop":
+      return dropDraft(step);
     default:
       return null;
   }

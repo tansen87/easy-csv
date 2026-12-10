@@ -15,6 +15,7 @@ import { TopRowsQuickForm } from "@/modules/dialogs/quick/forms/TopRowsQuickForm
 import { RenameColumnQuickForm } from "@/modules/dialogs/quick/forms/RenameColumnQuickForm";
 import { DedupQuickForm } from "@/modules/dialogs/quick/forms/DedupQuickForm";
 import { SelectColumnsQuickForm } from "@/modules/dialogs/quick/forms/SelectColumnsQuickForm";
+import { DropColumnsQuickForm } from "@/modules/dialogs/quick/forms/DropColumnsQuickForm";
 import type { QuickFormProps } from "@/modules/dialogs/quick/types";
 
 /** Chooses the guided form for the context menu entry the user clicked. */
@@ -56,6 +57,8 @@ export function QuickActionDialog(props: QuickFormProps) {
       return <DedupQuickForm {...props} />;
     case "select-columns":
       return <SelectColumnsQuickForm {...props} />;
+    case "drop-columns":
+      return <DropColumnsQuickForm {...props} />;
     default:
       return null;
   }

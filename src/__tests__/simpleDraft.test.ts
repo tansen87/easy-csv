@@ -164,6 +164,19 @@ describe("draftFromStep (design 089)", () => {
     });
   });
 
+  it("recovers a drop-columns step", () => {
+    const draft = draftFromStep(step("drop", { selection: "备注" }));
+
+    expect(draft).toMatchObject({
+      kind: "drop-columns",
+      columns: ["备注"],
+    });
+    expect(buildQuickCommand(draft!, labels)).toMatchObject({
+      type: "drop",
+      params: { selection: "备注" },
+    });
+  });
+
   it("never combines the on-disk index with last / duplicates", () => {
     expect(
       buildQuickCommand(
