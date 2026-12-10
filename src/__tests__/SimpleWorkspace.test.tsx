@@ -82,11 +82,43 @@ describe("SimpleWorkspace (design 089)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
 
-    expect(document.querySelectorAll("[data-simple-op]").length).toBe(15);
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(14);
     fireEvent.click(document.querySelector('[data-simple-op="filter"]')!);
     expect(onAddQuick).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "filter", headers }),
     );
+  });
+
+  it("filters the add-step menu from the title search", () => {
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
+
+    const search = screen.getByPlaceholderText("搜索操作");
+    fireEvent.change(search, { target: { value: "排序" } });
+
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(1);
+    expect(screen.getByText("命中 1")).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "zzz" } });
+
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(0);
+    expect(screen.getByText("没有匹配的操作")).toBeTruthy();
   });
 
   it("opens the export dialog and reports the chosen format", () => {

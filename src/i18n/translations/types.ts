@@ -1445,6 +1445,9 @@ export interface Translations {
   simpleFooterOrder: string;
   simpleFooterAdvanced: string;
   simpleAllOps: string;
+  simpleOpsSearch: string;
+  simpleOpsMatches: string;
+  simpleOpsNoMatch: string;
   simpleMoreOps: string;
   simpleRead: string;
   simpleDone: string;
@@ -1478,8 +1481,6 @@ export interface Translations {
   simpleOpDropDesc: string;
   simpleOpRename: string;
   simpleOpRenameDesc: string;
-  simpleOpMap: string;
-  simpleOpMapDesc: string;
   simpleOpReplace: string;
   simpleOpReplaceDesc: string;
   simpleOpText: string;

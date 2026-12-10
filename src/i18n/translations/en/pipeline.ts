@@ -396,6 +396,9 @@ export const enPipeline = {
   simpleFooterAdvanced:
     "Switch to Advanced for branches or more commands",
   simpleAllOps: "{count} operations",
+  simpleOpsSearch: "Search operations",
+  simpleOpsMatches: "{count} matches",
+  simpleOpsNoMatch: "No matching operations",
   simpleMoreOps: "Need more commands? Switch to Advanced",
   simpleRead: "Read",
   simpleDone: "Executed",
@@ -429,8 +432,6 @@ export const enPipeline = {
   simpleOpDropDesc: "Remove whole columns by name",
   simpleOpRename: "Rename a column",
   simpleOpRenameDesc: "Give a column a new name",
-  simpleOpMap: "Add a calculated column",
-  simpleOpMapDesc: "Compute a value from existing columns",
   simpleOpReplace: "Replace text",
   simpleOpReplaceDesc: "Find and replace text",
   simpleOpText: "Clean text",
