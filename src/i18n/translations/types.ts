@@ -1493,6 +1493,8 @@ export interface Translations {
   simpleOpPadDesc: string;
   simpleOpDuckdb: string;
   simpleOpDuckdbDesc: string;
+  simpleOpFill: string;
+  simpleOpFillDesc: string;
   simpleEditStep: string;
   simpleDeleteStep: string;
   simpleColumnsCount: string;
@@ -1521,6 +1523,7 @@ export interface Translations {
   simpleVerbDate: string;
   simpleVerbNumber: string;
   simpleVerbPad: string;
+  simpleVerbFill: string;
   simpleVerbOutput: string;
   simpleRowUnit: string;
   simpleColumnUnit: string;

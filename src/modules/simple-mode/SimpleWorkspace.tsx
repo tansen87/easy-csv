@@ -61,6 +61,7 @@ const VERB_LABEL: Record<SimpleVerb, string | null> = {
   date: "simpleVerbDate",
   number: "simpleVerbNumber",
   pad: "simpleVerbPad",
+  fill: "simpleVerbFill",
   output: "simpleVerbOutput",
   other: null,
 };

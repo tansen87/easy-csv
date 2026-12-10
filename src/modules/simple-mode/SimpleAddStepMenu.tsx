@@ -11,6 +11,7 @@ import {
   Grid2x2X,
   Hash,
   Layers,
+  PaintBucket,
   Pencil,
   Replace,
   Group,
@@ -44,6 +45,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   date: Calendar,
   number: Hash,
   pad: AlignLeft,
+  fill: PaintBucket,
   duckdb: Database,
 };
 
@@ -72,7 +74,7 @@ export interface SimpleAddStepMenuProps {
 }
 
 /**
- * Scrollable operation menu (design 089): 15 operations in five groups, one
+ * Scrollable operation menu (design 089): 16 operations in five groups, one
  * 364px viewport. It opens below the add-step trigger, or above it when the
  * trigger sits near the bottom edge (the footer button), and is rendered in a
  * portal so the sheet's own overflow never clips it. DuckDB is the one entry

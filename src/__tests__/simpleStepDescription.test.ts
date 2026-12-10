@@ -110,6 +110,16 @@ describe("describeSimpleStep", () => {
     );
   });
 
+  it("reads fill targets and fixed values", () => {
+    expect(describeSimpleStep(step("fill", { select: "city" }))).toEqual({
+      verb: "fill",
+      detail: "city",
+    });
+    expect(
+      describeSimpleStep(step("fill", { select: "city", value: "n/a" })),
+    ).toEqual({ verb: "fill", detail: "city = n/a" });
+  });
+
   it("falls back to the alias for an unknown command", () => {
     expect(describeSimpleStep(step("join", {}, "合并订单表"))).toEqual({
       verb: "other",

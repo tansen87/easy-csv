@@ -82,10 +82,37 @@ describe("SimpleWorkspace (design 089)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
 
-    expect(document.querySelectorAll("[data-simple-op]").length).toBe(15);
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(16);
     fireEvent.click(document.querySelector('[data-simple-op="filter"]')!);
     expect(onAddQuick).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "filter", headers }),
+    );
+  });
+
+  it("opens the fill form from the add-step menu", () => {
+    const onAddQuick = vi.fn();
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={onAddQuick}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
+    fireEvent.click(document.querySelector('[data-simple-op="fill"]')!);
+
+    expect(onAddQuick).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "fill", headers }),
     );
   });
 

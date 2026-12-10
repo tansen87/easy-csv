@@ -26,6 +26,7 @@ export type SimpleVerb =
   | "date"
   | "number"
   | "pad"
+  | "fill"
   | "output"
   | "other";
 
@@ -266,7 +267,7 @@ export function describeSimpleStep(
       const selected = columns(p.select);
       const value = text(p.value);
       return {
-        verb: "other",
+        verb: "fill",
         detail: value ? `${selected} = ${value}` : selected,
       };
     }

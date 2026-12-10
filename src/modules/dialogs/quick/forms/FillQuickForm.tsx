@@ -39,7 +39,7 @@ export function FillQuickForm({
       title={t.fillAction}
       scope={quickScope(request, column)}
       anchor={request}
-      width={280}
+      width={340}
       summary={result ? { command: result.type, detail } : undefined}
       blocked={
         !result

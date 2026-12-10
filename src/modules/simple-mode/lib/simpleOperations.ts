@@ -1,7 +1,7 @@
 import type { CommandDialogType, QuickActionKind } from "@/types/dialog";
 
 /**
- * The 15 operations the simple picker offers (design 089). All but DuckDB
+ * The 16 operations the simple picker offers (design 089). All but DuckDB
  * reuse the guided quick actions; DuckDB opens the full parameter form.
  */
 export type SimpleOperationGroup = "rows" | "arrange" | "columns" | "content" | "query";
@@ -32,7 +32,8 @@ export type SimpleOperation = {
     | "simpleOpDate"
     | "simpleOpNumber"
     | "simpleOpPad"
-    | "simpleOpDuckdb";
+    | "simpleOpDuckdb"
+    | "simpleOpFill";
   descKey:
     | "simpleOpFilterDesc"
     | "simpleOpDedupDesc"
@@ -48,7 +49,8 @@ export type SimpleOperation = {
     | "simpleOpDateDesc"
     | "simpleOpNumberDesc"
     | "simpleOpPadDesc"
-    | "simpleOpDuckdbDesc";
+    | "simpleOpDuckdbDesc"
+    | "simpleOpFillDesc";
   action: SimpleOperationAction;
 };
 
@@ -150,6 +152,13 @@ export const SIMPLE_OPERATIONS: SimpleOperation[] = [
     labelKey: "simpleOpPad",
     descKey: "simpleOpPadDesc",
     action: { kind: "quick", quick: "pad" },
+  },
+  {
+    id: "fill",
+    group: "content",
+    labelKey: "simpleOpFill",
+    descKey: "simpleOpFillDesc",
+    action: { kind: "quick", quick: "fill" },
   },
   {
     id: "duckdb",
