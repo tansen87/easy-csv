@@ -12,6 +12,8 @@ interface RunTimerProps {
   startedAt?: number;
   /** Final duration in ms; rendered frozen while a finished pill lingers. */
   frozenMs?: number;
+  /** Refresh cadence; the one-shot dialogs use 250ms, the simple dock 500ms. */
+  intervalMs?: number;
   className?: string;
 }
 
@@ -34,6 +36,7 @@ export function RunTimer({
   running,
   startedAt,
   frozenMs,
+  intervalMs = 1000,
   className,
 }: RunTimerProps) {
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -48,9 +51,9 @@ export function RunTimer({
     setElapsedMs(read());
     const id = window.setInterval(() => {
       setElapsedMs(read());
-    }, 250);
+    }, intervalMs);
     return () => window.clearInterval(id);
-  }, [running, startedAt]);
+  }, [running, startedAt, intervalMs]);
 
   if (!running && frozenMs === undefined) return null;
 

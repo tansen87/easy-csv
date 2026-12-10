@@ -1187,19 +1187,22 @@ function AppContent() {
    * once without the preview row cap and writes the chosen format.
    */
   const handleRunAndExportSimple = useCallback(
-    async (request: SimpleExportRequest) => {
+    async (request: SimpleExportRequest): Promise<string | null> => {
       setIsSimpleExporting(true);
+      // A new run starts from a clean slate; only this run may paint errors.
+      tabsCtl.setStepErrors({});
       try {
-        await handleSaveIntermediateAsInput(request.stepId, {
+        return await handleSaveIntermediateAsInput(request.stepId, {
           format: request.format,
           delimiter: request.delimiter,
           path: request.path,
+          onStepErrors: tabsCtl.setStepErrors,
         });
       } finally {
         setIsSimpleExporting(false);
       }
     },
-    [handleSaveIntermediateAsInput],
+    [handleSaveIntermediateAsInput, tabsCtl.setStepErrors],
   );
 
   const handleSavePipelineAndMarkSaved = useCallback(() => {

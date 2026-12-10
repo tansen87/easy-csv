@@ -158,6 +158,32 @@ export function usePipelineTabs({
     return newTabId;
   }, [tabs.length, setTabs, setSelectedTabId, setSelectedStep, formatDateTime]);
 
+  /**
+   * Replace the per-step run errors on the selected tab. Errors are run
+   * state, not edits, so this deliberately bypasses the undo stack. Passing
+   * `{}` clears them (a new run starts from a clean slate).
+   */
+  const setStepErrors = useCallback(
+    (errors: Record<string, string>) => {
+      setTabs((prev) =>
+        prev.map((tab) => {
+          if (tab.id !== selectedTabId) return tab;
+          let changed = false;
+          const pipeline = tab.pipeline.map((step) => {
+            const next = errors[step.id];
+            if (step.error === next) return step;
+            changed = true;
+            return next === undefined
+              ? { ...step, error: undefined }
+              : { ...step, error: next };
+          });
+          return changed ? { ...tab, pipeline } : tab;
+        }),
+      );
+    },
+    [selectedTabId, setTabs],
+  );
+
   return {
     getCurrentTab,
     getCurrentPipeline,
@@ -165,5 +191,6 @@ export function usePipelineTabs({
     resolveRunDelimiter: resolveRunDelimiterForTab,
     updateTabPipeline,
     addNewTab,
+    setStepErrors,
   };
 }

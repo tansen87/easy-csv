@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { useLanguage } from "@/i18n";
+import { RunTimer } from "@/components/ui/RunTimer";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/utils";
@@ -34,7 +35,9 @@ interface SimpleWorkspaceProps {
   rows: string[][];
   inputFileName?: string;
   isExecuting: boolean;
-  onRunAndExport?: (request: SimpleExportRequest) => void;
+  onRunAndExport?: (
+    request: SimpleExportRequest,
+  ) => Promise<string | null> | void;
   /** Input delimiter, used as the initial export choice. */
   exportDelimiter?: string;
   onOpenFile?: () => void;
@@ -128,6 +131,8 @@ export function SimpleWorkspace({
   }>({ open: false, anchor: null });
   const [exportOpen, setExportOpen] = useState(false);
   const [exportPath, setExportPath] = useState("");
+  /** Where the last successful run-and-export wrote its file. */
+  const [exportedPath, setExportedPath] = useState<string | null>(null);
 
   const fileName = inputFileName || tab?.name || "";
 
@@ -167,15 +172,22 @@ export function SimpleWorkspace({
     [steps],
   );
 
-  const status = isExecuting
+  const failedIndex = steps.findIndex((step) => step.error);
+  const status = failedIndex >= 0
     ? {
-        tone: "warning" as const,
-        text: `${t.simpleRunning} · ${steps.length} ${t.simpleStepUnit}`,
+        tone: "error" as const,
+        text: `${String(failedIndex + 1).padStart(2, "0")} · ${(
+          steps[failedIndex].error ?? ""
+        )
+          .replace(/\s+/g, " ")
+          .trim()}`,
       }
-    : {
-        tone: "idle" as const,
-        text: `${t.simpleRead} · ${headers.length} ${t.simpleColumnUnit}`,
-      };
+    : exportedPath
+      ? {
+          tone: "success" as const,
+          text: t.simpleExportedTo.replace("{path}", exportedPath),
+        }
+      : null;
 
   const meta = `${headers.length} ${t.simpleColumnUnit}`;
   const previewRows = Math.min(rows.length, 16);
@@ -395,19 +407,45 @@ export function SimpleWorkspace({
           above it, so the run action lines up with the sheet's right edge. */}
       <footer className="flex-none px-3 pb-3">
         <div className="flex h-[52px] items-center gap-3 rounded-xl border border-border bg-card pl-4 pr-2.5 shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
-          <div className="flex min-w-0 items-center gap-2 text-[11px] text-foreground/80">
-            <span
-              className={cn(
-                "h-1.5 w-1.5 flex-none rounded-full",
-                status.tone === "warning" && "bg-warning",
-                status.tone === "idle" && "bg-muted-foreground/40",
-              )}
-              aria-hidden="true"
-            />
-            <span className="truncate" title={status.text}>
-              {status.text}
-            </span>
-          </div>
+          {isExecuting ? (
+            <div
+              role="status"
+              className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-foreground/80"
+            >
+              <span
+                className="h-1.5 w-1.5 flex-none rounded-full bg-warning"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {t.simpleRunning} · {steps.length} {t.simpleStepUnit} ·
+              </span>
+              <RunTimer running intervalMs={1000} className="shrink-0" />
+            </div>
+          ) : status ? (
+            <div
+              role="status"
+              className="flex min-w-0 flex-1 items-center gap-2 text-[11px]"
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 flex-none rounded-full",
+                  status.tone === "error" ? "bg-danger" : "bg-success",
+                )}
+                aria-hidden="true"
+              />
+              <span
+                className={cn(
+                  "min-w-0 truncate",
+                  status.tone === "error"
+                    ? "text-danger"
+                    : "text-foreground/80",
+                )}
+                title={status.text}
+              >
+                {status.text}
+              </span>
+            </div>
+          ) : null}
           <div className="ml-auto flex flex-none items-center">
             <button
               type="button"
@@ -426,9 +464,14 @@ export function SimpleWorkspace({
           defaultDelimiter={exportDelimiter}
           defaultPath={exportPath}
           onClose={() => setExportOpen(false)}
-          onSubmit={(options) => {
+          onSubmit={async (options) => {
             setExportOpen(false);
-            onRunAndExport({ stepId: lastExecutable.id, ...options });
+            setExportedPath(null);
+            const path = await onRunAndExport({
+              stepId: lastExecutable.id,
+              ...options,
+            });
+            if (path) setExportedPath(path);
           }}
         />
       )}

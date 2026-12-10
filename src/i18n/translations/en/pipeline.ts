@@ -403,6 +403,7 @@ export const enPipeline = {
   simpleRead: "Read",
   simpleDone: "Executed",
   simpleRunning: "Running",
+  simpleExportedTo: "Exported to {path}",
   simpleFailed: "Execution failed",
   simplePreview: "Preview",
   simpleShowing: "Showing the first {count} rows",

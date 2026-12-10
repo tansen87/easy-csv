@@ -1452,6 +1452,7 @@ export interface Translations {
   simpleRead: string;
   simpleDone: string;
   simpleRunning: string;
+  simpleExportedTo: string;
   simpleFailed: string;
   simplePreview: string;
   simpleShowing: string;

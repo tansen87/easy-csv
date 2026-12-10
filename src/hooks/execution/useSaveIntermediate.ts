@@ -16,6 +16,12 @@ export interface SaveIntermediateOptions {
   delimiter?: string;
   /** Simple mode passes a typed path; advanced saves still use the dialog. */
   path?: string;
+  /**
+   * Called with the failing step ids when the run fails, so the simple
+   * workspace can show `01 · message` in its action bar. When the backend
+   * cannot attribute the error to a step, the request's last step is used.
+   */
+  onStepErrors?: (errors: Record<string, string>) => void;
 }
 
 interface UseSaveIntermediateProps {
@@ -56,24 +62,27 @@ export function useSaveIntermediate({
   showToast,
 }: UseSaveIntermediateProps) {
   const handleSaveIntermediateAsInput = useCallback(
-    async (stepId: string, options?: SaveIntermediateOptions) => {
+    async (
+      stepId: string,
+      options?: SaveIntermediateOptions,
+    ): Promise<string | null> => {
       const currentTab = getCurrentTab();
-      if (!currentTab) return;
+      if (!currentTab) return null;
       const currentPipeline = currentTab.pipeline;
       if (currentPipeline.length === 0) {
         showToast("No pipeline to save", "warning");
-        return;
+        return null;
       }
       const inputFile = currentTab.inputFile || "";
       if (!inputFile) {
         showToast("Open an input file first", "warning");
-        return;
+        return null;
       }
 
       const target = currentPipeline.find((s) => s.id === stepId);
       if (!target) {
         showToast("Step not found", "error");
-        return;
+        return null;
       }
 
       const edges = currentTab.edges || [];
@@ -81,7 +90,7 @@ export function useSaveIntermediate({
       const executablePrefix = prefix.filter((s) => s.command.id !== "output");
       if (executablePrefix.length === 0) {
         showToast("No executable steps up to this step", "warning");
-        return;
+        return null;
       }
 
       // Resolve {{var}} placeholders with declared defaults.
@@ -144,13 +153,24 @@ export function useSaveIntermediate({
           defaultDelimiter: resolveRunDelimiter(),
         });
         if (!result.success) {
+          const stepErrors = result.step_errors as
+            | Record<string, string>
+            | undefined;
+          const attributed =
+            stepErrors &&
+            executablePrefix.some((step) => stepErrors[step.id]);
+          options?.onStepErrors?.(
+            attributed
+              ? stepErrors
+              : { [target.id]: result.error || "execution error" },
+          );
           showToast(`Failed: ${result.error || "execution error"}`, "error");
-          return;
+          return null;
         }
         const output = (result.output as string) || "";
         if (!output.trim()) {
           showToast("No output produced by these steps", "warning");
-          return;
+          return null;
         }
 
         const stepName = target.alias || target.command.name;
@@ -168,7 +188,7 @@ export function useSaveIntermediate({
                 : [{ name: "CSV", extensions: ["csv"] }],
             defaultPath: `${currentTab.name}_${stepName}.${extension}`,
           });
-          if (!filePath) return;
+          if (!filePath) return null;
           targetPath = extensionPath(filePath, extension);
         }
         const encoder = new TextEncoder();
@@ -212,8 +232,10 @@ export function useSaveIntermediate({
           }
         }
         showToast(`Exported to: ${targetPath}`, "success");
+        return targetPath;
       } catch (error) {
         showToast(`Failed to export: ${error}`, "error");
+        return null;
       }
     },
     [getCurrentTab, showToast, resolveRunDelimiter],

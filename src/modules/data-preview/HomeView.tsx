@@ -53,7 +53,9 @@ interface HomeViewProps {
   /** Workspace surface. Both modes render the same tab pipeline. */
   viewMode?: ViewMode;
 /** Latest run previews for the selected tab. */
-  onRunAndExport?: (request: SimpleExportRequest) => void;
+  onRunAndExport?: (
+    request: SimpleExportRequest,
+  ) => Promise<string | null> | void;
   /** A simple export run is in flight. */
   isSimpleExporting?: boolean;
   onTabChange: (tabId: string) => void;

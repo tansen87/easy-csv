@@ -58,7 +58,37 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(screen.getByText("数据预览")).toBeInTheDocument();
     expect(screen.getByText("上海")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "运行并导出" })).toBeEnabled();
-    expect(screen.getByText(/已读取/)).toBeInTheDocument();
+    expect(screen.queryByText(/已读取/)).toBeNull();
+  });
+
+  it("shows the failing step and message in the action bar", () => {
+    const failed: PipelineStep[] = [
+      {
+        ...makeStep("f1", "filter", { expression: 'col("金额") > 1000' }),
+        error: "boom\nline two",
+      },
+      makeStep("s1", "sort", { columns: '"金额"', reverse: true }),
+    ];
+
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={failed}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText("01 · boom line two")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "运行并导出" })).toBeEnabled();
   });
 
   it("opens the operation menu from the footer add button", () => {
@@ -223,6 +253,57 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(onRunAndExport.mock.calls[0][0].path).toMatch(
       /^订单明细_easycsv_\d{14}\.xlsx$/,
     );
+  });
+
+  it("shows the exported path after a successful run", async () => {
+    const onRunAndExport = vi.fn().mockResolvedValue("C:\\out.csv");
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={onRunAndExport}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "运行并导出" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "运行并导出",
+      }),
+    );
+
+    expect(await screen.findByText("导出到 C:\\out.csv")).toBeInTheDocument();
+  });
+
+  it("shows the step count and a live timer while running", () => {
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText(/运行中 · 2 步/)).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toBeInTheDocument();
   });
 
   it("edits on row click and deletes from the row action", () => {

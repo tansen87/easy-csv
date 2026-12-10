@@ -62,13 +62,15 @@ describe("useSaveIntermediate export options", () => {
   it("runs a CSV export with the chosen delimiter", async () => {
     const { result, showToast } = setup();
 
+    let returned: string | null = null;
     await act(async () => {
-      await result.current.handleSaveIntermediateAsInput("s1", {
+      returned = await result.current.handleSaveIntermediateAsInput("s1", {
         format: "csv",
         delimiter: ";",
         path: "C:\\out.csv",
       });
     });
+    expect(returned).toBe("C:\\out.csv");
 
     const executeCall = vi
       .mocked(invoke)
@@ -86,6 +88,50 @@ describe("useSaveIntermediate export options", () => {
       expect.stringContaining("C:\\out.csv"),
       "success",
     );
+  });
+
+  it("reports the failing step ids from a failed run", async () => {
+    vi.mocked(invoke).mockImplementation((async (name: string) => {
+      if (name === "execute_xan_pipeline") {
+        return {
+          success: false,
+          error: "boom",
+          step_errors: { s1: "bad value" },
+        };
+      }
+      return null;
+    }) as never);
+    const onStepErrors = vi.fn();
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.handleSaveIntermediateAsInput("s1", {
+        path: "C:\\out.csv",
+        onStepErrors,
+      });
+    });
+
+    expect(onStepErrors).toHaveBeenCalledWith({ s1: "bad value" });
+  });
+
+  it("attributes an unattributed failure to the requested step", async () => {
+    vi.mocked(invoke).mockImplementation((async (name: string) => {
+      if (name === "execute_xan_pipeline") {
+        return { success: false, error: "boom", step_errors: {} };
+      }
+      return null;
+    }) as never);
+    const onStepErrors = vi.fn();
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.handleSaveIntermediateAsInput("s1", {
+        path: "C:\\out.csv",
+        onStepErrors,
+      });
+    });
+
+    expect(onStepErrors).toHaveBeenCalledWith({ s1: "boom" });
   });
 
   it("converts a temporary CSV when xlsx is chosen", async () => {
