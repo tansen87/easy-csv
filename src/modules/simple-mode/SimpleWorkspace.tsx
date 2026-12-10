@@ -50,7 +50,6 @@ interface SimpleWorkspaceProps {
 const VERB_LABEL: Record<SimpleVerb, string | null> = {
   filter: "simpleVerbFilter",
   dedup: "simpleVerbDedup",
-  slice: "simpleVerbSlice",
   sort: "simpleVerbSort",
   group: "simpleVerbGroup",
   pivot: "simpleVerbPivot",
@@ -58,7 +57,6 @@ const VERB_LABEL: Record<SimpleVerb, string | null> = {
   select: "simpleVerbSelect",
   drop: "simpleVerbDrop",
   rename: "simpleVerbRename",
-  map: "simpleVerbMap",
   replace: "simpleVerbReplace",
   text: "simpleVerbText",
   date: "simpleVerbDate",
@@ -306,8 +304,16 @@ export function SimpleWorkspace({
                         : desc.keep === "duplicates"
                           ? t.dedupKeepDuplicates
                           : "";
+                    const orderLabel =
+                      desc.order === "desc"
+                        ? t.simpleSortDesc
+                        : desc.order === "asc"
+                          ? t.simpleSortAsc
+                          : "";
                     const detail = [
                       desc.detail || (desc.all ? t.simpleAllColumns : ""),
+                      orderLabel,
+                      desc.numeric ? t.sortNumeric : "",
                       keepLabel,
                     ]
                       .filter(Boolean)

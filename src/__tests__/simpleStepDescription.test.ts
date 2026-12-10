@@ -43,12 +43,31 @@ describe("describeSimpleStep", () => {
     ).toEqual({ verb: "filter", detail: "城市 ≠ 上海" });
   });
 
-  it("keeps sort direction and column list", () => {
+  it("keeps the sort columns and direction apart", () => {
     expect(
       describeSimpleStep(
-        step("sort", { columns: '"金额","数量"', reverse: true }),
+        step("sort", { select: '"金额","数量"', reverse: true }),
       ),
-    ).toEqual({ verb: "sort", detail: "金额, 数量 ↓" });
+    ).toEqual({ verb: "sort", detail: "金额, 数量", order: "desc" });
+    expect(describeSimpleStep(step("sort", { columns: '"金额"' }))).toEqual({
+      verb: "sort",
+      detail: "金额",
+      order: "asc",
+    });
+    // A stale boolean `columns` default must not leak into the label.
+    expect(
+      describeSimpleStep(step("sort", { select: "金额", columns: false })),
+    ).toEqual({ verb: "sort", detail: "金额", order: "asc" });
+    expect(
+      describeSimpleStep(
+        step("sort", { select: "金额", reverse: true, numeric: true }),
+      ),
+    ).toEqual({
+      verb: "sort",
+      detail: "金额",
+      order: "desc",
+      numeric: true,
+    });
   });
 
   it("marks a dedup over every column", () => {
@@ -68,46 +87,6 @@ describe("describeSimpleStep", () => {
         }),
       ),
     ).toEqual({ verb: "group", detail: "城市 · 订单数" });
-  });
-
-  it("recognises the map-backed operations by their expression", () => {
-    expect(
-      describeSimpleStep(
-        step("map", {
-          expression: 'replace(col("城市"), "沪", "上海") as "城市"',
-        }),
-      ).verb,
-    ).toBe("replace");
-    expect(
-      describeSimpleStep(
-        step("map", {
-          expression: 'strftime(datetime(col("日期"), "%Y-%m-%d"), "%Y-%m")',
-        }),
-      ),
-    ).toEqual({ verb: "date", detail: "日期" });
-    expect(
-      describeSimpleStep(
-        step("transform", {
-          expression:
-            'col("城市").lower() as "城市", col("品类").trim() as "品类"',
-        }),
-      ),
-    ).toEqual({ verb: "text", detail: "城市, 品类" });
-    expect(
-      describeSimpleStep(
-        step("map", { expression: 'abs(col("金额")) as "金额"' }),
-      ),
-    ).toEqual({ verb: "number", detail: "金额" });
-  });
-
-  it("describes a row slice and a top-N", () => {
-    expect(describeSimpleStep(step("slice", { last: "100" }))).toEqual({
-      verb: "slice",
-      detail: "last 100",
-    });
-    expect(describeSimpleStep(step("top", { column: "金额", limit: 5 }))).toEqual(
-      { verb: "slice", detail: "金额 ↓ 5" },
-    );
   });
 
   it("reads fill targets and fixed values", () => {

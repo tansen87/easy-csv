@@ -1458,6 +1458,8 @@ export interface Translations {
   simpleShowing: string;
   simpleTotalRows: string;
   simpleStepUnit: string;
+  simpleSortAsc: string;
+  simpleSortDesc: string;
   simpleSuggestFilter: string;
   simpleSuggestFilterEg: string;
   simpleSuggestSort: string;

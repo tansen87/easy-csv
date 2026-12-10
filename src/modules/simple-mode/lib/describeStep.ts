@@ -12,7 +12,6 @@ import type { PipelineStep } from "@/types/xan";
 export type SimpleVerb =
   | "filter"
   | "dedup"
-  | "slice"
   | "sort"
   | "group"
   | "pivot"
@@ -20,7 +19,6 @@ export type SimpleVerb =
   | "select"
   | "drop"
   | "rename"
-  | "map"
   | "replace"
   | "text"
   | "date"
@@ -37,6 +35,13 @@ export interface SimpleStepDescription {
   all?: boolean;
   /** Dedup: which row of each identity survives (first is the default). */
   keep?: "last" | "duplicates";
+  /**
+   * Sort only: the direction is kept separate so the row can append the
+   * localized word (升序/降序) instead of a bare arrow.
+   */
+  order?: "asc" | "desc";
+  /** Sort only: the guided form's numeric comparison flag. */
+  numeric?: boolean;
 }
 
 function text(value: unknown): string {
@@ -58,23 +63,6 @@ function columns(value: unknown): string {
     .join(", ");
 }
 
-function firstColumn(expression: string): string {
-  const quoted = expression.match(/col\("([^"]+)"\)/);
-  if (quoted) return quoted[1];
-  const bare = expression.match(/col\(([^)]+)\)/);
-  return bare ? bare[1].trim() : "";
-}
-
-function allColumns(expression: string): string {
-  const found: string[] = [];
-  const re = /col\("([^"]+)"\)/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(expression))) {
-    if (!found.includes(match[1])) found.push(match[1]);
-  }
-  return found.join(", ");
-}
-
 function shortExpression(expression: string): string {
   if (!expression) return "";
   const parts = expression
@@ -85,33 +73,6 @@ function shortExpression(expression: string): string {
   if (alias) return alias[1];
   const clean = first.replace(/col\("([^"]+)"\)/g, "$1").replace(/\s+/g, " ");
   return clean.length > 44 ? `${clean.slice(0, 43)}…` : clean;
-}
-
-function detectMapVerb(expression: string): SimpleVerb {
-  if (/\breplace\s*\(/.test(expression)) return "replace";
-  if (/strftime\s*\(|datetime\s*\(/.test(expression)) return "date";
-  if (/\b[lr]?pad\s*\(/.test(expression)) return "pad";
-  if (/\.(len|lower|upper|trim|ltrim|rtrim)\s*\(\s*\)/.test(expression))
-    return "text";
-  if (/\b(abs|neg|floor|ceil|trunc|float|to_fixed|round)\s*\(/.test(expression))
-    return "number";
-  return "map";
-}
-
-function fromMap(step: PipelineStep): SimpleStepDescription {
-  const expression = text(step.parameters.expression);
-  const verb = detectMapVerb(expression);
-  const column = firstColumn(expression);
-  const all = allColumns(expression);
-  if (verb === "replace") {
-    return { verb, detail: column || all };
-  }
-  if (verb === "date") return { verb, detail: column };
-  if (verb === "pad") return { verb, detail: column };
-  if (verb === "text" || verb === "number") {
-    return { verb, detail: all || column };
-  }
-  return { verb, detail: shortExpression(expression) };
 }
 
 export function describeSimpleStep(
@@ -178,10 +139,18 @@ export function describeSimpleStep(
       return { verb: "drop", detail: selected };
     }
     case "sort": {
-      const selected = columns(p.columns);
+      // The guided sort writes `select`; older steps used `columns`. Ignore a
+      // boolean `columns` (a stale default) instead of rendering "false".
+      const raw =
+        p.select ??
+        (typeof p.columns === "string" || Array.isArray(p.columns)
+          ? p.columns
+          : undefined);
       return {
         verb: "sort",
-        detail: `${selected} ${truthy(p.reverse) ? "↓" : "↑"}`,
+        detail: columns(raw),
+        order: truthy(p.reverse) ? "desc" : "asc",
+        ...(truthy(p.numeric) ? { numeric: true } : {}),
       };
     }
     case "groupby": {
@@ -234,35 +203,6 @@ export function describeSimpleStep(
       const tail = alias.split(" · ").slice(1).join(" · ");
       return { verb: "rename", detail: tail };
     }
-    case "map":
-    case "transform":
-      return fromMap(step);
-    case "slice": {
-      if (p.last !== undefined && p.last !== "")
-        return { verb: "slice", detail: `last ${text(p.last)}` };
-      if (p.len !== undefined && p.len !== "")
-        return {
-          verb: "slice",
-          detail: `${text(p.start) || "0"}..+${text(p.len)}`,
-        };
-      if (p.index !== undefined && p.index !== "")
-        return { verb: "slice", detail: `#${text(p.index)}` };
-      return {
-        verb: "slice",
-        detail: [text(p.start), text(p.end)].filter(Boolean).join(".."),
-      };
-    }
-    case "head":
-      return { verb: "slice", detail: `first ${text(p.limit)}` };
-    case "tail":
-      return { verb: "slice", detail: `last ${text(p.limit)}` };
-    case "top":
-      return {
-        verb: "slice",
-        detail: `${text(p.column)} ${truthy(p.reverse) ? "↑" : "↓"} ${text(
-          p.limit,
-        )}`,
-      };
     case "fill": {
       const selected = columns(p.select);
       const value = text(p.value);

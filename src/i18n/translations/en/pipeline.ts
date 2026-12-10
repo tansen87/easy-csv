@@ -409,6 +409,8 @@ export const enPipeline = {
   simpleShowing: "Showing the first {count} rows",
   simpleTotalRows: "{count} rows total",
   simpleStepUnit: "steps",
+  simpleSortAsc: "Ascending",
+  simpleSortDesc: "Descending",
   simpleSuggestFilter: "Search rows",
   simpleSuggestFilterEg: "For example amount > 1000",
   simpleSuggestSort: "Sort by column",

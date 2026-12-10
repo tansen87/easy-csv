@@ -54,7 +54,7 @@ describe("SimpleWorkspace (design 089)", () => {
 
     expect(screen.getByText("订单明细.csv")).toBeInTheDocument();
     expect(screen.getByText("金额 > 1000")).toBeInTheDocument();
-    expect(screen.getByText("金额 ↓")).toBeInTheDocument();
+    expect(screen.getByText("金额 · 降序")).toBeInTheDocument();
     expect(screen.getByText("数据预览")).toBeInTheDocument();
     expect(screen.getByText("上海")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "运行并导出" })).toBeEnabled();
@@ -304,6 +304,30 @@ describe("SimpleWorkspace (design 089)", () => {
 
     expect(screen.getByText(/运行中 · 2 步/)).toBeInTheDocument();
     expect(screen.getByRole("timer")).toBeInTheDocument();
+  });
+
+  it("shows the numeric sort flag in the step row", () => {
+    const numeric = [
+      makeStep("s1", "sort", { select: "金额", numeric: true }),
+    ];
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={numeric}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText("金额 · 升序 · 数字")).toBeInTheDocument();
   });
 
   it("edits on row click and deletes from the row action", () => {

@@ -398,6 +398,8 @@ export const zhPipeline = {
   simpleShowing: "显示前 {count} 行",
   simpleTotalRows: "共 {count} 行",
   simpleStepUnit: "步",
+  simpleSortAsc: "升序",
+  simpleSortDesc: "降序",
   simpleSuggestFilter: "搜索行",
   simpleSuggestFilterEg: "例如 金额 大于 1000",
   simpleSuggestSort: "按列排序",
