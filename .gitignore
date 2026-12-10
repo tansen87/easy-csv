@@ -47,7 +47,7 @@ coverage/
 *.local
 
 # ai agent
-/.mimocode/
 .box-agent
 .workbuddy
 .trae
+.qoder-input-images

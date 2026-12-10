@@ -2,7 +2,6 @@ import React, { useCallback, useMemo, useState } from "react";
 import {
   ArrowDownUp,
   ArrowRight,
-  FileText,
   Filter,
   Plus,
   Sigma,
@@ -100,8 +99,9 @@ function SuggestRow({
 /**
  * The simple-mode workspace (design 089).
  *
- * Left: one worksheet — file header, plain-language steps, add-step row.
- * Right: the opened file's input preview, pinned beside the steps.
+ * Top: one file bar spanning both panes — name and change file.
+ * Left: the opened file's input preview, with its meta line in the footer.
+ * Right: one worksheet — plain-language steps and the add-step row.
  * Bottom: status, run & export. Both panes render the same
  * `PipelineTab.pipeline`; nothing here owns pipeline state.
  */
@@ -185,225 +185,213 @@ export function SimpleWorkspace({
 
   return (
     <div className="absolute inset-0 flex flex-col bg-canvas-bg">
-      <div className="flex min-h-0 flex-1 gap-2 px-3 pb-2 pt-[78px]">
-        {/* Worksheet */}
-        <section className="flex h-full min-w-[420px] max-w-[600px] flex-none basis-[46%] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
-          <header className="flex h-14 flex-none items-center gap-3 border-b border-border px-4">
-            <span className="grid h-8 w-8 place-items-center text-muted-foreground">
-              <FileText className="h-4 w-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium leading-5 text-foreground">
-                {fileName}
-              </div>
-              <div className="truncate text-[10.5px] leading-4 text-muted-foreground">
-                {t.simpleColumnsCount.replace("{count}", String(headers.length))}
-                {" · "}
-                {t.simplePreviewRows.replace(
-                  "{count}",
-                  String(Math.min(rows.length, 16)),
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenFile}
-              className="shrink-0 rounded px-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {t.simpleChangeFile}
-            </button>
-          </header>
+      <div className="flex min-h-0 flex-1 flex-col px-3 pb-2 pt-[78px]">
+        {/* File bar: one strip across both columns. It is the sheet's header;
+            the two panels under it keep their own gutter, so the split stays
+            visible while the top edge reads as one piece. */}
+        <header className="flex h-[40px] flex-none items-center gap-3 rounded-t-xl border border-border bg-card px-4 shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
+          <div className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-foreground">
+            {fileName}
+          </div>
+          <button
+            type="button"
+            onClick={onOpenFile}
+            className="shrink-0 rounded px-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {t.simpleChangeFile}
+          </button>
+        </header>
 
-          {steps.length === 0 ? (
+        <div className="flex min-h-0 flex-1 gap-2">
+          {/* Input preview */}
+          <aside className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-b-xl border border-t-0 border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
             <ScrollArea
               type="auto"
               className="min-h-0 flex-1"
-              hideHorizontalScrollbar
               blockContent
-              viewportClassName="[&>div]:min-h-full"
+              viewportClassName="[&>div]:h-full"
             >
-            <div className="flex min-h-full flex-col justify-center px-6 pb-8">
-              <h2 className="text-[15px] font-medium leading-[22px] text-foreground mt-1">
-                {t.simpleEmptyTitle}
-              </h2>
-              <div className="border-t border-border-soft">
-                <SuggestRow
-                  icon={Filter}
-                  label={t.simpleSuggestFilter}
-                  example={t.simpleSuggestFilterEg}
-                  onClick={(event) => quickFromEvent("filter", event)}
-                />
-                <SuggestRow
-                  icon={ArrowDownUp}
-                  label={t.simpleSuggestSort}
-                  example={t.simpleSuggestSortEg}
-                  onClick={(event) => quickFromEvent("sort", event)}
-                />
-                <SuggestRow
-                  icon={Sigma}
-                  label={t.simpleSuggestGroup}
-                  example={t.simpleSuggestGroupEg}
-                  onClick={(event) => quickFromEvent("groupby", event)}
-                />
-              </div>
-              <button
-                type="button"
-                data-simple-add-step
-                onClick={(event) => openMenuAt(event.currentTarget)}
-                className="flex h-11 w-full items-center gap-2 text-[12px] font-medium text-foreground/70 transition-colors hover:text-foreground"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {t.simpleAddOther}
-              </button>
-            </div>
+              <SimpleTable
+                headers={headers}
+                rows={rows.slice(0, 16)}
+                emptyLabel={t.simpleNoData}
+              />
             </ScrollArea>
-          ) : (
-            <ScrollArea type="auto" className="min-h-0 flex-1" hideHorizontalScrollbar blockContent>
-              <div className="relative">
-                <span
-                  className="pointer-events-none absolute bottom-0 left-6 top-0 w-px bg-border"
-                  aria-hidden="true"
-                />
-                {steps.map((step, index) => {
-                  const desc = describeSimpleStep(step);
-                  const verbKey = VERB_LABEL[desc.verb];
-                  const verb = verbKey
-                    ? (t[verbKey as keyof typeof t] as string)
-                    : step.alias || step.command.name;
-                  const keepLabel =
-                    desc.keep === "last"
-                      ? t.dedupKeepLast
-                      : desc.keep === "duplicates"
-                        ? t.dedupKeepDuplicates
-                        : "";
-                  const detail = [
-                    desc.detail || (desc.all ? t.simpleAllColumns : ""),
-                    keepLabel,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <div
-                      key={step.id}
-                      role="button"
-                      tabIndex={0}
-                      data-simple-step={step.id}
-                      aria-label={t.simpleEditStep}
-                      onClick={(event) =>
-                        onEditStep(step, {
-                          x: event.clientX,
-                          y: event.clientY,
-                        })
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          const rect =
-                            event.currentTarget.getBoundingClientRect();
-                          onEditStep(step, {
-                            x: rect.left + 24,
-                            y: rect.top + rect.height / 2,
-                          });
-                        }
-                      }}
-                      className={cn(
-                        "group relative grid min-h-[76px] cursor-pointer grid-cols-[48px_minmax(0,1fr)_32px] items-center pr-5",
-                        "border-t border-border-soft first:border-t-0",
-                        "transition-colors hover:bg-foreground/[0.025]",
-                        step.error && "bg-destructive/[0.04]",
-                      )}
-                    >
-                      <div className="relative z-[1] flex items-center justify-center self-stretch">
-                        <span className="bg-card px-1.5 py-1 font-mono text-[10.5px] leading-3.5 tabular-nums text-muted-foreground">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                      </div>
-                      <div className="grid min-w-0 grid-cols-[56px_minmax(0,1fr)] items-baseline gap-2 py-1">
-                        <span className="truncate text-[10.5px] font-medium leading-[22px] text-muted-foreground">
-                          {verb}
-                        </span>
-                        <span
-                          className="truncate text-[13px] leading-[22px] text-foreground"
-                          title={detail}
-                        >
-                          {detail || "\u00a0"}
-                        </span>
-                      </div>
-                      <div className="justify-self-end">
-                        <Tooltip content={t.simpleDeleteStep} side="left">
-                          <button
-                            type="button"
-                            aria-label={t.simpleDeleteStep}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onDeleteStep(step.id);
-                            }}
-                            className="grid h-6 w-6 place-items-center rounded text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/5 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </Tooltip>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </ScrollArea>
-          )}
 
-          <footer className="flex h-9 flex-none items-center gap-2 border-t border-border px-4 text-[10px] text-muted-foreground">
-            <span className="truncate">{t.simpleFooterOrder}</span>
-            {steps.length > 0 ? (
-              <button
-                type="button"
-                data-simple-add-step
-                onClick={(event) => openMenuAt(event.currentTarget)}
-                className="ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-foreground/70 transition-colors hover:bg-foreground/5 hover:text-foreground"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {t.simpleAddStep}
-              </button>
-            ) : (
-              <span className="ml-auto hidden shrink-0 md:inline">
-                {t.simpleFooterAdvanced}
+            <footer className="flex h-9 flex-none items-center gap-2 border-t border-border-soft px-5 text-[10px] text-muted-foreground">
+              <span className="truncate text-[11px] font-medium text-foreground/70">
+                {t.simpleDataPreview}
               </span>
+              <span className="h-2.5 w-px flex-none bg-border" aria-hidden="true" />
+              <span className="truncate font-mono text-[10px] tabular-nums">{meta}</span>
+              <span className="h-2.5 w-px flex-none bg-border" aria-hidden="true" />
+              <span className="truncate">{footerLeft}</span>
+            </footer>
+          </aside>
+
+          {/* Worksheet */}
+          <section className="flex h-full min-w-[420px] max-w-[600px] flex-none basis-[46%] flex-col overflow-hidden rounded-b-xl border border-t-0 border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
+            {steps.length === 0 ? (
+              <ScrollArea
+                type="auto"
+                className="min-h-0 flex-1"
+                hideHorizontalScrollbar
+                blockContent
+                viewportClassName="[&>div]:min-h-full"
+              >
+              <div className="flex min-h-full flex-col justify-center px-6 pb-8 pt-5">
+                <h2 className="text-[15px] font-medium leading-[22px] text-foreground mt-1">
+                  {t.simpleEmptyTitle}
+                </h2>
+                <div className="border-t border-border-soft">
+                  <SuggestRow
+                    icon={Filter}
+                    label={t.simpleSuggestFilter}
+                    example={t.simpleSuggestFilterEg}
+                    onClick={(event) => quickFromEvent("filter", event)}
+                  />
+                  <SuggestRow
+                    icon={ArrowDownUp}
+                    label={t.simpleSuggestSort}
+                    example={t.simpleSuggestSortEg}
+                    onClick={(event) => quickFromEvent("sort", event)}
+                  />
+                  <SuggestRow
+                    icon={Sigma}
+                    label={t.simpleSuggestGroup}
+                    example={t.simpleSuggestGroupEg}
+                    onClick={(event) => quickFromEvent("groupby", event)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-simple-add-step
+                  onClick={(event) => openMenuAt(event.currentTarget)}
+                  className="flex h-11 w-full items-center gap-2 text-[12px] font-medium text-foreground/70 transition-colors hover:text-foreground"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t.simpleAddOther}
+                </button>
+              </div>
+              </ScrollArea>
+            ) : (
+              <ScrollArea type="auto" className="min-h-0 flex-1" hideHorizontalScrollbar blockContent>
+                <div className="relative">
+                  <span
+                    className="pointer-events-none absolute bottom-0 left-6 top-0 w-px bg-border"
+                    aria-hidden="true"
+                  />
+                  {steps.map((step, index) => {
+                    const desc = describeSimpleStep(step);
+                    const verbKey = VERB_LABEL[desc.verb];
+                    const verb = verbKey
+                      ? (t[verbKey as keyof typeof t] as string)
+                      : step.alias || step.command.name;
+                    const keepLabel =
+                      desc.keep === "last"
+                        ? t.dedupKeepLast
+                        : desc.keep === "duplicates"
+                          ? t.dedupKeepDuplicates
+                          : "";
+                    const detail = [
+                      desc.detail || (desc.all ? t.simpleAllColumns : ""),
+                      keepLabel,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <div
+                        key={step.id}
+                        role="button"
+                        tabIndex={0}
+                        data-simple-step={step.id}
+                        aria-label={t.simpleEditStep}
+                        onClick={(event) =>
+                          onEditStep(step, {
+                            x: event.clientX,
+                            y: event.clientY,
+                          })
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            const rect =
+                              event.currentTarget.getBoundingClientRect();
+                            onEditStep(step, {
+                              x: rect.left + 24,
+                              y: rect.top + rect.height / 2,
+                            });
+                          }
+                        }}
+                        className={cn(
+                          "group relative grid min-h-[52px] cursor-pointer grid-cols-[48px_minmax(0,1fr)_32px] items-center pr-4",
+                          "border-t border-border-soft first:border-t-0",
+                          "transition-colors hover:bg-foreground/[0.025]",
+                          step.error && "bg-destructive/[0.04]",
+                        )}
+                      >
+                        <div className="relative z-[1] flex items-center justify-center self-stretch">
+                          <span className="bg-card px-1.5 py-1 font-mono text-[10.5px] leading-3.5 tabular-nums text-muted-foreground">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                        </div>
+                        <div className="grid min-w-0 grid-cols-[56px_minmax(0,1fr)] items-baseline gap-2 py-1">
+                          <span className="truncate text-[10.5px] font-medium leading-[22px] text-muted-foreground">
+                            {verb}
+                          </span>
+                          <span
+                            className="truncate text-[13px] leading-[22px] text-foreground"
+                            title={detail}
+                          >
+                            {detail || "\u00a0"}
+                          </span>
+                        </div>
+                        <div className="justify-self-end">
+                          <Tooltip content={t.simpleDeleteStep} side="left">
+                            <button
+                              type="button"
+                              aria-label={t.simpleDeleteStep}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onDeleteStep(step.id);
+                              }}
+                              className="grid h-6 w-6 place-items-center rounded text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/5 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </Tooltip>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </ScrollArea>
             )}
-          </footer>
-        </section>
 
-        {/* Input preview */}
-        <aside className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
-          <header className="flex h-14 flex-none items-center gap-2.5 border-b border-border px-5">
-            <span className="text-[12.5px] font-medium text-foreground">
-              {t.simpleDataPreview}
-            </span>
-            <span className="h-3 w-px bg-border" aria-hidden="true" />
-            <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
-              {meta}
-            </span>
-          </header>
-
-          <ScrollArea
-            type="auto"
-            className="min-h-0 flex-1"
-            blockContent
-            viewportClassName="[&>div]:h-full"
-          >
-            <SimpleTable
-              headers={headers}
-              rows={rows.slice(0, 16)}
-              emptyLabel={t.simpleNoData}
-            />
-          </ScrollArea>
-
-          <footer className="flex h-9 flex-none items-center gap-2 border-t border-border-soft px-5 text-[10px] text-muted-foreground">
-            <span className="truncate">{footerLeft}</span>
-          </footer>
-        </aside>
+            <footer className="flex h-9 flex-none items-center gap-2 border-t border-border px-4 text-[10px] text-muted-foreground">
+              <span className="truncate">{t.simpleFooterOrder}</span>
+              {steps.length > 0 ? (
+                <button
+                  type="button"
+                  data-simple-add-step
+                  onClick={(event) => openMenuAt(event.currentTarget)}
+                  className="ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-foreground/70 transition-colors hover:bg-foreground/5 hover:text-foreground"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t.simpleAddStep}
+                </button>
+              ) : (
+                <span className="ml-auto hidden shrink-0 md:inline">
+                  {t.simpleFooterAdvanced}
+                </span>
+              )}
+            </footer>
+          </section>
+        </div>
       </div>
 
-      {/* Action dock: a third sheet on the desk, the width of the two columns
-          above it, so the run action lines up with the preview's right edge. */}
+      {/* Action dock: the last sheet on the desk, the width of the columns
+          above it, so the run action lines up with the sheet's right edge. */}
       <footer className="flex-none px-3 pb-3">
         <div className="flex h-[52px] items-center gap-3 rounded-xl border border-border bg-card pl-4 pr-2.5 shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
           <div className="flex min-w-0 items-center gap-2 text-[11px] text-foreground/80">
