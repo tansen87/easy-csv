@@ -171,9 +171,10 @@ export interface TopRowsDraft {
 
 export interface RenameColumnDraft {
   kind: "rename-column";
-  column: string;
-  newName: string;
+  /** Source headers, in input order. */
   headers: string[];
+  /** New names, aligned with `headers`; unchanged entries equal their source. */
+  names: string[];
 }
 
 /** `xan dedup`: which row of an identity survives, and how it is indexed. */

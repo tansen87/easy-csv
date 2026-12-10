@@ -311,4 +311,79 @@ describe("QuickActionDialog", () => {
       columns: ["age"],
     });
   });
+
+  it("renames several columns from one mapping table", () => {
+    const { onApply } = renderDialog({ kind: "rename-column" });
+
+    expect(screen.getByText("Source")).toBeTruthy();
+    expect(screen.getByText("New")).toBeTruthy();
+
+    fireEvent.change(screen.getByDisplayValue("name"), {
+      target: { value: "full_name" },
+    });
+    expect(screen.getByText("Changed")).toBeTruthy();
+
+    fireEvent.change(screen.getByDisplayValue("age"), {
+      target: { value: "years" },
+    });
+
+    fireEvent.click(screen.getByText("Add step"));
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "rename",
+      params: { columns: "full_name,years" },
+    });
+    expect(onApply.mock.calls[0][1]).toMatchObject({
+      kind: "rename-column",
+      headers: ["name", "age"],
+      names: ["full_name", "years"],
+    });
+  });
+
+  it("filters the rename table by source or new name", () => {
+    const { onApply } = renderDialog({ kind: "rename-column" });
+
+    fireEvent.change(screen.getByLabelText("New · age"), {
+      target: { value: "years" },
+    });
+
+    const search = screen.getByPlaceholderText("Search columns");
+
+    fireEvent.change(search, { target: { value: "year" } });
+    expect(screen.getByLabelText("New · age")).toBeTruthy();
+    expect(screen.queryByLabelText("New · name")).toBeNull();
+
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(screen.getByText("No matches")).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "name" } });
+    expect(screen.getByLabelText("New · name")).toBeTruthy();
+
+    // A hidden row keeps its edit and still lands in the step.
+    fireEvent.click(screen.getByText("Add step"));
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "rename",
+      params: { columns: "name,years" },
+    });
+  });
+
+  it("reopens a legacy single-column rename draft", () => {
+    const { onApply } = renderDialog({
+      kind: "rename-column",
+      stepId: "s1",
+      initialDraft: {
+        kind: "rename-column",
+        column: "age",
+        newName: "years",
+        headers: ["name", "age"],
+      },
+    });
+
+    expect(screen.getByDisplayValue("years")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Update step"));
+    expect(onApply.mock.calls[0][0]).toMatchObject({
+      type: "rename",
+      params: { columns: "name,years" },
+    });
+  });
 });

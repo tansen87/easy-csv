@@ -426,16 +426,18 @@ function buildRenameColumn(
   draft: Extract<QuickDraft, { kind: "rename-column" }>,
   labels: QuickAliasLabels,
 ): QuickBuildResult | null {
-  const newName = draft.newName.trim();
-  if (!draft.column || !newName || newName === draft.column) return null;
+  if (draft.headers.length === 0) return null;
+  const names = draft.headers.map((_, index) =>
+    (draft.names[index] ?? "").trim(),
+  );
+  // A comma would split the positional header list into two names.
+  if (names.some((name) => !name || name.includes(","))) return null;
+  if (new Set(names).size !== names.length) return null;
+  if (names.every((name, index) => name === draft.headers[index])) return null;
   return {
     type: "rename",
-    params: {
-      columns: draft.headers
-        .map((header) => (header === draft.column ? newName : header))
-        .join(","),
-    },
-    alias: `${labels.renameColumn} · ${draft.column}`,
+    params: { columns: names.join(",") },
+    alias: labels.renameColumn,
   };
 }
 

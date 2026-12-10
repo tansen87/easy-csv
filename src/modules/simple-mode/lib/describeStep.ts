@@ -211,6 +211,25 @@ export function describeSimpleStep(
       };
     }
     case "rename": {
+      const draft = step.simpleDraft as
+        | { headers?: unknown; names?: unknown }
+        | undefined;
+      const draftHeaders = Array.isArray(draft?.headers)
+        ? draft.headers.map(String)
+        : [];
+      const draftNames = Array.isArray(draft?.names)
+        ? draft.names.map(String)
+        : [];
+      const pairs = draftHeaders
+        .map((header, index) =>
+          draftNames[index] && draftNames[index] !== header
+            ? `${header} → ${draftNames[index]}`
+            : "",
+        )
+        .filter(Boolean);
+      if (pairs.length > 0) {
+        return { verb: "rename", detail: pairs.join(", ") };
+      }
       const tail = alias.split(" · ").slice(1).join(" · ");
       return { verb: "rename", detail: tail };
     }

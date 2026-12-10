@@ -477,33 +477,46 @@ describe("buildQuickCommand · column actions", () => {
     ).toBeNull();
   });
 
-  it("renames one column by rebuilding the header list", () => {
+  it("renames columns from the mapping table", () => {
     expect(
       buildQuickCommand(
         {
           kind: "rename-column",
-          column: "city",
-          newName: "区域",
           headers: ["phone", "city", "amount"],
+          names: ["phone", "区域", "amount"],
         },
         LABELS,
       ),
     ).toEqual({
       type: "rename",
       params: { columns: "phone,区域,amount" },
-      alias: "Rename · city",
+      alias: "Rename",
     });
 
     expect(
       buildQuickCommand(
         {
           kind: "rename-column",
-          column: "city",
-          newName: "city",
-          headers: ["phone", "city"],
+          headers: ["a", "b"],
+          names: ["A", "B"],
         },
         LABELS,
       ),
-    ).toBeNull();
+    ).toMatchObject({ params: { columns: "A,B" } });
+  });
+
+  it("rejects empty, duplicated and comma names, and no-op tables", () => {
+    const cases = [
+      { headers: ["city"], names: ["city"] },
+      { headers: ["a", "b"], names: ["x", "x"] },
+      { headers: ["a"], names: [""] },
+      { headers: ["a"], names: ["x,y"] },
+    ];
+
+    for (const draft of cases) {
+      expect(
+        buildQuickCommand({ kind: "rename-column", ...draft }, LABELS),
+      ).toBeNull();
+    }
   });
 });

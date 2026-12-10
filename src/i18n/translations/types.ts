@@ -1327,6 +1327,16 @@ export interface Translations {
   dropColumnsLabel: string;
   dropColumnsMissing: string;
 
+  // RenameDialog
+  renameSourceColumn: string;
+  renameTargetColumn: string;
+  renameChangedBadge: string;
+  renameBlockedNoChange: string;
+  renameBlockedInvalid: string;
+  renameErrorEmpty: string;
+  renameErrorDuplicate: string;
+  renameErrorComma: string;
+
   // SortDialog
   sortAction: string;
   sortSearchColumns: string;
