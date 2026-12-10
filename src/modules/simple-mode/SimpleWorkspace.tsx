@@ -184,7 +184,7 @@ export function SimpleWorkspace({
 
   return (
     <div className="absolute inset-0 flex flex-col bg-canvas-bg">
-      <div className="flex min-h-0 flex-1 gap-2.5 px-3 pb-3 pt-[78px]">
+      <div className="flex min-h-0 flex-1 gap-2.5 px-3 pb-2 pt-[78px]">
         {/* Worksheet */}
         <section className="flex h-full min-w-[420px] max-w-[600px] flex-none basis-[46%] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
           <header className="flex h-14 flex-none items-center gap-3 border-b border-border px-4">
@@ -222,12 +222,9 @@ export function SimpleWorkspace({
               viewportClassName="[&>div]:min-h-full"
             >
             <div className="flex min-h-full flex-col justify-center px-6 pb-8">
-              <h2 className="text-[15px] font-medium leading-[22px] text-foreground">
+              <h2 className="text-[15px] font-medium leading-[22px] text-foreground mt-1">
                 {t.simpleEmptyTitle}
               </h2>
-              <p className="mb-4 mt-1 text-[11.5px] leading-[17px] text-muted-foreground">
-                {t.simpleEmptyHint}
-              </p>
               <div className="border-t border-border-soft">
                 <SuggestRow
                   icon={Filter}
@@ -394,30 +391,33 @@ export function SimpleWorkspace({
         </aside>
       </div>
 
-      {/* Action bar */}
-      <footer className="flex h-14 flex-none items-center gap-3 border-t border-border bg-card px-3">
-        <div className="flex min-w-0 items-center gap-2 text-[11px] text-foreground/80">
-          <span
-            className={cn(
-              "h-1.5 w-1.5 flex-none rounded-full",
-              status.tone === "warning" && "bg-warning",
-              status.tone === "idle" && "bg-muted-foreground/40",
-            )}
-            aria-hidden="true"
-          />
-          <span className="truncate" title={status.text}>
-            {status.text}
-          </span>
-        </div>
-        <div className="ml-auto flex flex-none items-center gap-3">
-          <button
-            type="button"
-            disabled={!lastExecutable || isExecuting || !onRunAndExport}
-            onClick={() => lastExecutable && onRunAndExport && openExport()}
-            className="h-8 rounded-md bg-primary px-4 text-[11.5px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-40"
-          >
-            {t.simpleRunAndExport}
-          </button>
+      {/* Action dock: a third sheet on the desk, the width of the two columns
+          above it, so the run action lines up with the preview's right edge. */}
+      <footer className="flex-none px-3 pb-3">
+        <div className="flex h-[52px] items-center gap-3 rounded-xl border border-border bg-card pl-4 pr-2.5 shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
+          <div className="flex min-w-0 items-center gap-2 text-[11px] text-foreground/80">
+            <span
+              className={cn(
+                "h-1.5 w-1.5 flex-none rounded-full",
+                status.tone === "warning" && "bg-warning",
+                status.tone === "idle" && "bg-muted-foreground/40",
+              )}
+              aria-hidden="true"
+            />
+            <span className="truncate" title={status.text}>
+              {status.text}
+            </span>
+          </div>
+          <div className="ml-auto flex flex-none items-center">
+            <button
+              type="button"
+              disabled={!lastExecutable || isExecuting || !onRunAndExport}
+              onClick={() => lastExecutable && onRunAndExport && openExport()}
+              className="h-8 rounded-lg border border-transparent bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:border-border disabled:bg-transparent disabled:text-muted-foreground"
+            >
+              {t.simpleRunAndExport}
+            </button>
+          </div>
         </div>
       </footer>
 

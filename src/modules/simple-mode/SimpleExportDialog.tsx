@@ -85,9 +85,6 @@ export function SimpleExportDialog({
           >
             {t.simpleRunAndExport}
           </h3>
-          <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-            {t.simpleExportHint}
-          </p>
 
           <div className="mt-4 flex flex-col gap-1.5">
             <span className="text-[10.5px] font-medium text-muted-foreground">

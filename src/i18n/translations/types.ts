@@ -1398,7 +1398,6 @@ export interface Translations {
   simpleMode: string;
   advancedMode: string;
   simpleEmptyTitle: string;
-  simpleEmptyHint: string;
   simpleAddStep: string;
   simpleAddOther: string;
   simpleDataPreview: string;
@@ -1406,7 +1405,6 @@ export interface Translations {
   simpleCopyCsv: string;
   simpleExportCsv: string;
   simpleRunAndExport: string;
-  simpleExportHint: string;
   simpleExportFormat: string;
   simpleExportDelimiter: string;
   simpleExportPath: string;

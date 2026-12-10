@@ -103,7 +103,7 @@ export function SimpleAddStepMenu({
 
   if (!open || !anchor) return null;
 
-  const width = Math.min(560, window.innerWidth - 24);
+  const width = Math.min(420, window.innerWidth - 24);
   const left = Math.min(
     Math.max(12, anchor.left),
     Math.max(12, window.innerWidth - width - 12),
