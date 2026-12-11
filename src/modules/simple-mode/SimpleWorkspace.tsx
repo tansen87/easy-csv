@@ -196,7 +196,7 @@ export function SimpleWorkspace({
 
   return (
     <div className="absolute inset-0 flex flex-col bg-canvas-bg">
-      <div className="flex min-h-0 flex-1 flex-col px-3 pb-2 pt-[78px]">
+      <div className="flex min-h-0 flex-1 flex-col px-3 pb-1 pt-[78px]">
         {/* File bar: one strip across both columns. It is the sheet's header;
             the two panels under it keep their own gutter, so the split stays
             visible while the top edge reads as one piece. */}
@@ -213,7 +213,7 @@ export function SimpleWorkspace({
           </button>
         </header>
 
-        <div className="flex min-h-0 flex-1 gap-2">
+        <div className="flex min-h-0 flex-1 gap-1">
           {/* Input preview */}
           <aside className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-b-xl border border-t-0 border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
             <ScrollArea

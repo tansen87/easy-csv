@@ -492,12 +492,12 @@ AI 助手前端逻辑,RAG 检索与提示词构建(`services/ai/`):
 | `usePipelineTemplates.ts` | 管道模板库(F4) |
 | `useDataLineage.ts` | 数据血缘: 列类型推断、变换分析、schema 快照(`StepLineage[]`)与持久化。**groupby / agg 按聚合表达式解析出真正的输出列**(别名 + 来源列 + 表达式,见 `utils/lineageSchema.ts`),rename 步骤给输出列留 `previousName`,这样列级血缘才能跨步骤回溯;绘制与分组在 `pipeline/panels/lib/columnLineage.ts` |
 | `useExecutionHistory.ts` | 执行历史(F6) |
-| `useUpdater.ts` | 自动更新状态机: 静默/交互检查、下载进度、安装交接(`beforeInstall` 先落盘会话)、错误态;对话框可见性留在调用方(静默检查不得自己弹窗)。设计: `docs/design/022_github-auto-update-and-admin-free-install.md` |
+| `useUpdater.ts` | 自动更新状态机: 静默/交互检查、下载进度、安装交接(`beforeInstall` 先落盘会话)、错误态;对话框可见性留在调用方(静默检查不得自己弹窗,但**新版可用时由 `App.tsx` 发常驻 Toast**,2026-12-11)。设计: `docs/design/022_github-auto-update-and-admin-free-install.md` |
 | `usePluginCatalog.ts` | 插件清单状态: 加载/强制刷新、按插件名路由的安装进度、失败回读权威清单;另导出 `useRequiredPluginCheck`(启动延迟 1.2s 探测 xan,只对"确定缺失"返回 true)。设计: `docs/design/023_plugin-repository-and-in-app-install.md` |
 | `useAppSettings.ts` | 应用配置: 分隔符、无表头、通知、历史上限、托盘设置、日志保留天数/自动弹出日志(design 071) |
 | `useCsvProbe.ts` | 拆分对话框的文件探测(防抖 + 过期响应丢弃) |
 | `useOnboarding.ts` | 首次使用引导状态(027): localStorage `easy-csv-onboarding-v1` 单个标记 + 复位;读写均 try/catch 降级(存储不可用时视为「已看过」,避免每次打开都弹)。另导出 `useAutoDismissOnboarding`(用户自己加了第一个步骤即标记已看过) |
-| `useToast.ts` | Toast 通知;`showToast(msg, type, { action, duration })` 支持可选的**动作按钮**(027 §4.3 完成提示的「查看结果」) |
+| `useToast.ts` | Toast 通知;`showToast(msg, type, { action, duration, persistent })` 支持可选的**动作按钮**(027 §4.3 完成提示的「查看结果」)与**常驻**(`persistent: true` = 不自动关闭,只能点关闭按钮或动作按钮;更新提醒用) |
 | `useLogs.ts` | 执行日志(design 028/071): `addLog(type, message, tabId?, runId?)` —— 内存上限 500 行、逐行异步落盘(`append_log`,失败静默降级)、启动回填昨天+今天(`fromDisk` 只读)、`refreshRetention` 在保存设置后重读保留天数 |
 | `useUIState.ts` | UI 状态: 对话框/面板开关(含命令面板、CSV 对比、编码转换) |
 | `useViewMode.ts` | 简易/高级工作区偏好(设计 089): localStorage `easy-csv-view-mode`,`ViewMode = "simple" \| "advanced"`,默认 `advanced`; 只决定渲染哪套工作区, 不触碰管道数据 |
@@ -657,7 +657,7 @@ AI 助手前端逻辑,RAG 检索与提示词构建(`services/ai/`):
 | `setting/PluginEntryRow.tsx` | **一个插件 = 一行**(设计 030 §11.11): 标题=插件名,描述=一行状态(已安装 / 未安装 · 有新版 · 版本 · 体积;**不再显示「必需」徽标**,`entry.required` 仍有值但不上屏),控件=项目主页 / 打开目录 / 卸载 / 下载 / 更新(下载中改显取消 + 百分比);状态全部由后端字段决定 |
 | `setting/SettingsSearch.tsx` | **设置搜索框**(设计 030 §4.3 / 040): 清空用输入框内的 ✕(**刻意不用「清除」二字**);空查询时右侧显示 `/` **键帽**(快捷键早就绑了,界面以前没说);界面不显示任何计数,结果条数只走 `sr-only` 的 `aria-live` 播报 |
 | `setting/ShortcutsSection.tsx` | **快捷键组**(设计 083): 复用 `SettingsRow` 的一行一动作,右侧是 84×28 的等宽键帽;点击进入录制(窗口 **capture** 阶段 `preventDefault` + `stopPropagation`,录制期间不会触发全局快捷键),`Esc` 取消,裸键/仅 Shift 拒绝,与其他动作冲突则拒绑并在卡下提示「与『X』冲突」,改过任意一项才出现「全部恢复默认」 |
-| `setting/Toast.tsx` | Toast 通知系统 — 019 §2.1 计划迁往 `components/ui/` |
+| `setting/Toast.tsx` | Toast 通知系统(`ToastProps.persistent`: 不排 `setTimeout`,必须用户关闭) — 019 §2.1 计划迁往 `components/ui/` |
 | `help/HelpContent.ts` · `HelpContentCn.ts` | 英文/中文帮助内容(Markdown) |
 | `help/HelpDialog.tsx` | 帮助对话框,支持 Ctrl+F 搜索 |
 | `help/HelpMarkdown.tsx` | 自定义 Markdown 渲染器,支持搜索高亮 |
@@ -689,7 +689,7 @@ AI 助手前端逻辑,RAG 检索与提示词构建(`services/ai/`):
 | 修改按行拆分(按行数切成多份) | `src/modules/dialogs/file/SplitLinesDialog.tsx` + `src-tauri/src/csv.rs`(`split_lines`/`split_lines_stream`/`split_lines_to_files`)+ `src/utils/splitLinesHistory.ts` + `src/components/menu/MainMenu.tsx`(工具菜单入口)+ `src-tauri/src/storage.rs`(`reveal_paths`)。设计:`docs/design/021_split-lines-by-line-count.md` |
 | 修改 Excel 多文件合并(多工作簿/sheet 合成一张表) | `src/modules/dialogs/file/MergeExcelDialog.tsx` + `src-tauri/src/excel_merge.rs`(`scan_excel_sources`/`merge_excel_sources`/`read_excel_header`)+ `src/utils/excelMergeHistory.ts` + `src/components/menu/MainMenu.tsx`(工具菜单入口)+ `src/components/ui/Select.tsx`(可选 `ariaLabel`)。设计:`docs/design/025_excel-multi-file-merge.md` |
 | 修改会话保存/恢复 | `src/hooks/useSession.ts` + `src/utils/session.ts` + `src-tauri/src/session.rs` |
-| 修改自动更新 / 免提权安装 | `src-tauri/tauri.conf.json`(`bundle.targets`/`installMode`/`createUpdaterArtifacts`/`plugins.updater`)+ `src-tauri/src/update.rs`(`get_install_form`)+ `src-tauri/src/config.rs`(`get_resources_dir` 的就地布局、不可写回退与反向迁移)+ `src-tauri/nsis/hooks.nsh`(装入 `<用户选择路径>\EasyCsv` + 卸载时按「删除应用数据」勾选框删除该目录,配合 `bundle.windows.nsis.installerHooks`)+ `src/services/update/index.ts` + `src/hooks/useUpdater.ts` + `src/modules/dialogs/app/UpdateDialog.tsx` + `src/hooks/useSession.ts`(`flushSession`)+ `.github/workflows/release.yml`。设计:`docs/design/022_github-auto-update-and-admin-free-install.md` |
+| 修改自动更新 / 免提权安装 | `src-tauri/tauri.conf.json`(`bundle.targets`/`installMode`/`createUpdaterArtifacts`/`plugins.updater`)+ `src-tauri/src/update.rs`(`get_install_form`)+ `src-tauri/src/config.rs`(`get_resources_dir` 的就地布局、不可写回退与反向迁移)+ `src-tauri/nsis/hooks.nsh`(装入 `<用户选择路径>\EasyCsv` + 卸载时按「删除应用数据」勾选框删除该目录,配合 `bundle.windows.nsis.installerHooks`)+ `src/services/update/index.ts` + `src/hooks/useUpdater.ts` + `src/modules/dialogs/app/UpdateDialog.tsx` + `src/app/App.tsx`(`checkForUpdates`: 静默/手动检查发现新版本都发**常驻 Toast** + 「查看详情」)+ `src/hooks/useToast.ts`/`src/components/setting/Toast.tsx`(`persistent`)+ `src/hooks/useSession.ts`(`flushSession`)+ `.github/workflows/release.yml`。设计:`docs/design/022_github-auto-update-and-admin-free-install.md` |
 | 修改首次使用引导 / 示例数据(027 §4.1/§4.2, **P0 已实现**) | 后端: `src-tauri/src/samples.rs`(`ensure_sample_data`,幂等写入 `<数据目录>/samples/`)+ `src-tauri/samples/easy-csv-sample-sales.csv`(嵌入的示例数据,**LF 字节由 `.gitattributes` 钉住**)+ `src-tauri/src/lib.rs`(注册命令)。前端: `src/hooks/useOnboarding.ts` + `src/components/onboarding/FirstStepGuide.tsx`(画布空态引导卡 + 手势卡,覆盖层,`pointer-events-none`)+ `src/data/templates/builtin.ts`(「示例」演示管道,仅供「查看示例」/空状态卡使用,**不再进模板库**,文案走 i18n)+ `src/hooks/usePipelineTemplates.ts`(用户模板存储)+ `src/modules/data-preview/HomeView.tsx`(「看看示例」卡 + 三步流程条 + 渲染引导层)+ `src/app/App.tsx`(`handleLoadDemo` + 示例自动执行一次 + `showOnboardingGuide`)+ `src/components/menu/MainMenu.tsx`(置灰「执行」的 Tooltip、入口图标高亮、**帮助菜单第一行「查看示例」**)+ `src/components/setting/SettingsTabContent.tsx`(重新显示引导)。设计: `docs/design/027_first-run-onboarding.md` |
 | 修改执行完成提示(027 §4.3, **P1 已实现**) | `src/components/setting/Toast.tsx`(`ToastProps.action` + 关闭按钮 + `pointer-events-auto`)+ `src/hooks/useToast.ts`(透传 action/duration)+ `src/hooks/execution/runPipeline.ts`(`finally` 里按 `pipelineFailed`/`wasCancelled` 发成功/失败 Toast;**不改**既有的 `setShowLogPanel(true)` 与进度条行为)+ `src/hooks/execution/runPipelineDeps.ts`(labels)。**不做**结果节点高亮/fitView 定位/每步成功标记(失败红框是现状 `PipelineStepNode.tsx:265-280`) |
 | 修改菜单栏 / 子菜单 | `src/components/menu/MainMenu.tsx`(`MENU_PANEL` 外壳、`OPEN_UNDERLINE`、五个下拉的键盘 effect、`data-menu-trigger`)。设计与诊断: `docs/design/prototypes/054/01-menu-submenus.html` |

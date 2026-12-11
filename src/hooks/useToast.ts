@@ -8,6 +8,8 @@ export interface Toast {
   action?: ToastAction;
   actions?: ToastAction[];
   duration?: number;
+  /** Stays until the user dismisses it (update-available notice). */
+  persistent?: boolean;
 }
 
 export interface ToastOptions {
@@ -17,6 +19,8 @@ export interface ToastOptions {
   actions?: ToastAction[];
   /** Milliseconds before auto-dismiss (Toast's own default is 5000). */
   duration?: number;
+  /** Never auto-dismiss; requires a manual close or an action click. */
+  persistent?: boolean;
 }
 
 export function useToast() {
@@ -34,6 +38,7 @@ export function useToast() {
           action: options?.action,
           actions: options?.actions,
           duration: options?.duration,
+          persistent: options?.persistent,
         },
       ]);
     },

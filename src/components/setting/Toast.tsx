@@ -21,6 +21,12 @@ export interface ToastProps {
   action?: ToastAction;
   /** Multiple action buttons (071: 查看日志 / 打开目录). Rendered after `action`. */
   actions?: ToastAction[];
+  /**
+   * Never auto-dismiss. The update-available notice stays on screen until the
+   * user closes it or acts on it, so "a new version exists" cannot be missed
+   * because a timer ran out.
+   */
+  persistent?: boolean;
 }
 
 const iconMap = {
@@ -51,6 +57,7 @@ export function Toast({
   duration = 5000,
   action,
   actions,
+  persistent = false,
 }: ToastProps) {
   const { t } = useLanguage();
   const [isVisible, setIsVisible] = useState(false);
@@ -58,13 +65,17 @@ export function Toast({
   useEffect(() => {
     requestAnimationFrame(() => setIsVisible(true));
 
+    // Persistent toasts have no timer: only the close button or an action
+    // button takes them away.
+    if (persistent) return;
+
     const timer = setTimeout(() => {
       setIsVisible(false);
       setTimeout(onClose, 300);
     }, duration);
 
     return () => clearTimeout(timer);
-  }, [duration, onClose]);
+  }, [duration, onClose, persistent]);
 
   const Icon = iconMap[type];
 
@@ -118,6 +129,7 @@ export interface ToastContainerProps {
     action?: ToastAction;
     actions?: ToastAction[];
     duration?: number;
+    persistent?: boolean;
   }[];
   onRemove: (id: string) => void;
 }
@@ -133,6 +145,7 @@ export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
           action={toast.action}
           actions={toast.actions}
           duration={toast.duration}
+          persistent={toast.persistent}
           onClose={() => onRemove(toast.id)}
         />
       ))}

@@ -392,38 +392,40 @@ function AppContent() {
     setAIConfig(config);
   }, []);
 
-  // Check for updates. A manual check reports through a **toast** now (design
-  // 084 feedback): popping the whole dialog to say "no update" was a surface
-  // for a one-bit answer. An available update carries an action that opens the
-  // dialog — downloading/installing still lives there. The silent startup
-  // check stays silent and only lights the Help menu's dot.
+  // Check for updates. The result is reported through a **toast** (design 084
+  // feedback): popping the whole dialog to say "no update" was a surface for a
+  // one-bit answer. An available update carries an action that opens the
+  // dialog — downloading/installing still lives there.
+  //
+  // The availability toast is raised by the **silent startup check too**
+  // (2026-12-11): only lighting a dot in the Help menu meant a new release went
+  // unnoticed unless the user opened the menu on their own. It is persistent —
+  // it has no timer, so it cannot disappear before it is read; the user closes
+  // it or clicks "View details". Everything else about a silent check stays
+  // silent (no up-to-date toast, no error toast).
   const checkForUpdates = useCallback(
     async (options?: { silent?: boolean }) => {
       const result = await updater.check(options);
-      if (!options?.silent) {
-        if (result?.update) {
-          showToast(
-            t.updateAvailableToast.replace("{version}", result.version),
-            "info",
-            {
-              // Actionable toasts need more than the 5 s default: reading the
-              // message, deciding and reaching for the button takes a while.
-              duration: 8000,
-              action: {
-                label: t.updateViewDetails,
-                onClick: () => ui.setShowUpdateDialog(true),
-              },
+      if (result?.update) {
+        showToast(
+          t.updateAvailableToast.replace("{version}", result.version),
+          "info",
+          {
+            persistent: true,
+            action: {
+              label: t.updateViewDetails,
+              onClick: () => ui.setShowUpdateDialog(true),
             },
-          );
-        } else if (result) {
-          showToast(
-            t.updateUpToDate.replace(
-              "{version}",
-              result.currentVersion || updater.appVersion || "",
-            ),
-            "success",
-          );
-        }
+          },
+        );
+      } else if (result && !options?.silent) {
+        showToast(
+          t.updateUpToDate.replace(
+            "{version}",
+            result.currentVersion || updater.appVersion || "",
+          ),
+          "success",
+        );
       }
       return result;
     },
@@ -431,8 +433,10 @@ function AppContent() {
   );
 
   // Silent update check shortly after launch. Delayed so it
-  // never competes with session restore or the first paint, and it only ever
-  // flags availability - installing stays a user action.
+  // never competes with session restore or the first paint. "Silent" covers the
+  // check itself — no dialog, no error/up-to-date toast — but an available
+  // release does raise the persistent toast (see `checkForUpdates`); installing
+  // stays a user action.
   const checkForUpdatesRef = useRef(checkForUpdates);
   checkForUpdatesRef.current = checkForUpdates;
   const autoCheckStartedRef = useRef(false);

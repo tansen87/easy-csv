@@ -86,3 +86,50 @@ describe("Toast action button (design 027 §4.3)", () => {
     vi.useRealTimers();
   });
 });
+
+// The update-available notice must stay until the user deals with it: a new
+// release that silently vanishes after a few seconds is the same as no notice.
+describe("Toast persistent notice", () => {
+  it("never auto-dismisses, no matter how much time passes", () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    withProvider(
+      <Toast
+        message="Update available: 1.0.0"
+        type="info"
+        onClose={onClose}
+        persistent
+        action={{ label: "View details", onClick: vi.fn() }}
+      />,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(10 * 60 * 1000);
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("Update available: 1.0.0")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("closes on the close button and on its action", () => {
+    const onClose = vi.fn();
+    const onClick = vi.fn();
+    withProvider(
+      <Toast
+        message="Update available: 1.0.0"
+        type="info"
+        onClose={onClose}
+        persistent
+        action={{ label: "View details", onClick }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /^(close|关闭)$/i }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
