@@ -76,6 +76,7 @@ html[data-custom-chrome="true"][data-window-maximized="false"] .app-window {
 | 首帧/刷新后顶部一度不是圆角 | CSS 圆角只认 `[data-window-maximized="false"]`,而该属性由 `WindowControls` 异步 `isMaximized()` 写入,写入前整窗直角 | 渲染前同步写默认值 `"false"`,见 2.9 |
 | 双击标题栏后窗口变成「全宽 × 残高」的怪形状(首运/上次最大化时必现) | 对最大化窗口 `SetWindowPos` 钳制工作区时,Windows 记住的**还原矩形**被改写;双击走的是「取消最大化」,落到畸形矩形 | 钳制时快照并回写 `WINDOWPLACEMENT`,见 2.10 |
 | 首次打开,四角的圆角缺口里有**白色小块**(最大化→还原后才变圆) | WebView2 惰性合成:webview 层默认白底在首帧后被缓存,静态页面不重绘,`set_background_color` 事后才生效 | config 补 `backgroundColor` + 强制重合成(±1px 微调),见 2.11 |
+| 菜单栏/标题栏四角有白色小块或 1px 浅色弧,像多出一个直角 | CSS 圆角只裁 webview,窗口矩形仍是方的:缺口里透出桌面、Windows 10 的 1px 强调色边框(或 WebView2 底色) | 给窗口套原生圆角 region,见 2.13 |
 
 ---
 
@@ -319,6 +320,24 @@ if !guard.dragging { guard.dragging = true; } else { return; }   // ← 闩上
 | 还原后：再拖 | **(0,0)，永久失效** | 位移 (36,18) ✅ |
 | 连续 4 次双击后：再拖 | 视当次抖动而定，可能已死 | 位移 (36,18) ✅ |
 
+### 2.13 菜单栏四角的白块 / 浅色弧
+
+**现象**：标题栏左右上角（以及下方两角）的圆角缺口里有一小块白色或浅蓝色，像菜单栏多出来一个直角；在深色窗口 / 深色壁纸旁边最明显，最大化再还原有时会变好。
+
+**根因**：窗口是 `transparent: true`，圆角由 `.app-window` 的 CSS `border-radius` 画。CSS 只能裁 **webview 的内容**，窗口矩形本身仍是直角：四角那 8×8 的缺口依旧属于窗口，里面会画上
+
+- 桌面 / 后面的窗口（后面是浅色时，就是截图里的“白块”）；
+- Windows 10 在 `ColorPrevalence = 1`（“在标题栏和窗口边框上显示强调色”）时给窗口画的 1px 浅色边框；
+- WebView2 的默认底色（首帧缓存时）。
+
+2.5 的剥 frame 位和 2.11 的强制重合成只能去掉其中一部分；只要窗口本身是方的，CSS 层永远管不到缺口。
+
+**处理**：`apply_rounded_window_region()` 给窗口本身上一个 `SetWindowRgn` 的圆角区域 —— 半径 **6px** × 窗口缩放系数（CSS 圆角是 8px，region 故意小 2px：它只负责切掉 CSS 形状之外的窗口直角，不能切进 CSS 的抗锯齿边，否则圆角会变成 1px 台阶）；`CreateRoundRectRgn` 的直径 12px × 缩放系数。最大化时 `SetWindowRgn(hwnd, NULL)` 清空，还原 / 改变尺寸时重设。四角从此不属于窗口，没有东西可画；CSS 圆角继续负责内容裁切和抗锯齿。
+
+**代价 / 注意**：可见的圆角边缘仍然是 CSS 的 8px 抗锯齿边；region 的硬边落在它外侧 2px 的透明月牙里，两侧都透桌面，所以看不见。**不要把 region 半径改成 8px 或更大** —— 那会把 CSS 的 AA 像素切掉，四角立刻变成 1px 台阶。
+
+**实测**：还原态 region 类型 = 3（`COMPLEXREGION`），红角边缘仍是 CSS 的 2px 抗锯齿过渡（region 硬边落在 2px 透明月牙里，两侧都是背景色，看不见）；最大化 region 类型 = 0，窗口矩形 = 工作区 `0,0–1920,1040`；还原后又回到 3 且几何不变。
+
 ---
 
 ## 3. 排查手法
@@ -378,6 +397,7 @@ print("ours on top:", root == hwnd)   # 必须为 True 才继续
 | Win10 只能靠剥 style | 没有 `DWMWA_BORDER_COLOR` | 不要指望 DWM 属性，Win10 上必失败 |
 | frame 位全剥 | 留任意一个 DWM 都画边框 | 别再为了"保留 resize 语义"留 `WS_THICKFRAME`，tao 自己会处理 |
 | 最大化由钳制纠正 | 系统按显示器矩形最大化 | 想更优雅可拦 `WM_GETMINMAXINFO`，但要和 tao 的子类化抢消息，风险更高 |
+| region 半径必须比 CSS 小 | 同半径或更大都会切掉 CSS 的抗锯齿边，四角变 1px 台阶 | 保持 region 6px / CSS 8px，硬边藏在透明月牙里；不要改成 8px 或更大 |
 
 ---
 
@@ -386,7 +406,7 @@ print("ours on top:", root == hwnd)   # 必须为 True 才继续
 | 文件 | 做了什么 |
 |---|---|
 | `src-tauri/tauri.conf.json` | `decorations: false`、`transparent: true`、`shadow: false`、`visible: false` |
-| `src-tauri/src/main.rs` | `hide_system_frame()`（DWM 尝试 + 剥 frame 位）、`clamp_maximized_to_work_area()`、setup 时序(**flag 变更 → 剥 frame → show**,不再补调 `set_decorations`)、150ms 补调 |
+| `src-tauri/src/main.rs` | `hide_system_frame()`（DWM 尝试 + 剥 frame 位）、`clamp_maximized_to_work_area()`、`apply_rounded_window_region()`（窗口级 8px 圆角 region，最大化时清空）、setup 时序(**flag 变更 → 剥 frame → show**,不再补调 `set_decorations`)、150ms 补调 |
 | `src/main.tsx` / `src/lib/platform.ts` | Windows 上给 `<html>` 打 `data-custom-chrome="true"`;**渲染前同步写 `data-window-maximized="false"`** 保证首帧圆角 |
 | `src/components/titlebar/WindowResizeHandles.tsx` | 8 个缩放手柄，自己算 `setSize`/`setPosition`；最大化时卸载 |
 | `src-tauri/capabilities/default.json` | `set-size` / `set-position` / `outer-position` / `outer-size` / `scale-factor` |

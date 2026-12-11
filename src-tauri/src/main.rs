@@ -69,6 +69,111 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<tauri::tray::TrayIcon> {
     .build(app)
 }
 
+/// Clip the window itself to the same 8px rounded rectangle the CSS paints.
+///
+/// `transparent: true` + a CSS `border-radius` only clips the *webview*; the
+/// window rectangle underneath stays square. The four corner cut-outs are
+/// therefore still part of the window and show whatever the OS paints there —
+/// the desktop wallpaper, the 1px accent-coloured window border Windows 10
+/// draws when "show accent colour on title bars and window borders" is on, or
+/// the webview backing. Against a dark window behind, that reads as a small
+/// white square sticking out of the menu bar's rounded corner.
+///
+/// A native window region removes those corner pixels from the window, so
+/// there is nothing left to paint. The region radius is deliberately
+/// **smaller** than the CSS radius (6px vs 8px): the region only has to cut
+/// the square window corner that lies *outside* the webview shape. If it were
+/// the same size — or larger — it would clip the webview's antialiased 8px
+/// edge and replace it with a hard 1px staircase. The 2px crescent between
+/// the two arcs is transparent on both sides of the region edge, so the hard
+/// edge itself is invisible while the content corner stays smooth.
+///
+/// The radius has to track `index.css` (8px); `CreateRoundRectRgn` takes the
+/// ellipse's width/height (i.e. the diameter), and the +1 bounds keep the
+/// arc aligned at integer pixels. The region is dropped while maximised so
+/// the window still covers the work area edge to edge.
+#[cfg(target_os = "windows")]
+fn apply_rounded_window_region(hwnd: isize, scale_factor: f64) {
+  #[repr(C)]
+  #[derive(Default, Clone, Copy)]
+  struct Rect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+  }
+
+  #[link(name = "user32")]
+  unsafe extern "system" {
+    fn GetClientRect(hwnd: isize, rect: *mut Rect) -> i32;
+    fn IsZoomed(hwnd: isize) -> i32;
+    fn SetWindowRgn(hwnd: isize, region: isize, redraw: i32) -> i32;
+  }
+
+  #[link(name = "gdi32")]
+  unsafe extern "system" {
+    fn CreateRoundRectRgn(
+      left: i32,
+      top: i32,
+      right: i32,
+      bottom: i32,
+      width: i32,
+      height: i32,
+    ) -> isize;
+  }
+
+  // 8px is the CSS radius; the region is 2px smaller on purpose (see the
+  // doc comment above) so it never clips the webview's antialiased corner.
+  const REGION_RADIUS: f64 = 6.0;
+
+  // SAFETY: `hwnd` is a live window handle; `Rect` is a plain struct and is
+  // fully initialised before the calls touch it.
+  if unsafe { IsZoomed(hwnd) } != 0 {
+    // A region on a zoomed window would round the screen corners.
+    unsafe {
+      SetWindowRgn(hwnd, 0, 1);
+    }
+    return;
+  }
+
+  let mut rect = Rect::default();
+  if unsafe { GetClientRect(hwnd, &mut rect) } == 0 {
+    return;
+  }
+  let width = rect.right - rect.left;
+  let height = rect.bottom - rect.top;
+  if width <= 0 || height <= 0 {
+    return;
+  }
+
+  // The CSS radius is in logical pixels while a window region is in physical
+  // pixels, so the radius follows the window's scale factor. tao resolves
+  // per-monitor DPI dynamically (`GetDpiForWindow` is loaded at runtime for
+  // Windows 7/8.1 compatibility), so do not import that API statically here.
+  let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+    scale_factor
+  } else {
+    1.0
+  };
+  let diameter = (REGION_RADIUS * scale * 2.0).round().max(2.0) as i32;
+
+  let region = unsafe { CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter) };
+  if region == 0 {
+    return;
+  }
+  // `SetWindowRgn` takes ownership of `region` when it succeeds; on failure
+  // the region has to be deleted to avoid leaking a GDI object.
+  if unsafe { SetWindowRgn(hwnd, region, 1) } == 0 {
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+      fn DeleteObject(object: isize) -> i32;
+    }
+    unsafe {
+      DeleteObject(region);
+    }
+  }
+}
+
 /// Remove the 1px frame the desktop paints around every framed top-level
 /// window. Windows 11 draws it in the system accent colour and exposes
 /// `DWMWA_BORDER_COLOR` to switch it off; Windows 10 has no such attribute,
@@ -423,6 +528,9 @@ fn main() {
             let raw = hwnd.0 as isize;
             hide_system_frame(raw);
             clamp_maximized_to_work_area(raw);
+            // Clip the window to the CSS corner radius before it is revealed,
+            // so the first frame has no square corner notch to paint.
+            apply_rounded_window_region(raw, window.scale_factor().unwrap_or(1.0));
             // Belt and braces, not the fix for the corner arcs: the config's
             // `backgroundColor` only reaches the window layer, so the webview
             // layer gets a transparent colour here. It stops a white frame
@@ -436,6 +544,7 @@ fn main() {
             std::thread::spawn(move || {
               std::thread::sleep(std::time::Duration::from_millis(150));
               hide_system_frame(raw);
+              apply_rounded_window_region(raw, window_for_retry.scale_factor().unwrap_or(1.0));
               let _ = window_for_retry.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
               force_webview_recomposition(raw);
             });
@@ -449,6 +558,7 @@ fn main() {
           #[cfg(target_os = "windows")]
           if let Ok(hwnd) = window.hwnd() {
             hide_system_frame(hwnd.0 as isize);
+            apply_rounded_window_region(hwnd.0 as isize, window.scale_factor().unwrap_or(1.0));
           }
         }
         None => eprintln!("[EasyCsv] main window not found; nothing to reveal"),
@@ -463,6 +573,12 @@ fn main() {
         if let Ok(hwnd) = window.hwnd() {
           hide_system_frame(hwnd.0 as isize);
           clamp_maximized_to_work_area(hwnd.0 as isize);
+          // Only a size change needs a new region (maximise/restore, DPI
+          // change, drag-resize). Re-applying on focus would replace an
+          // identical region and repaint the whole window on every click.
+          if matches!(event, WindowEvent::Resized(_)) {
+            apply_rounded_window_region(hwnd.0 as isize, window.scale_factor().unwrap_or(1.0));
+          }
         }
       }
       if let WindowEvent::CloseRequested { api, .. } = event {

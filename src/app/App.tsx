@@ -1986,7 +1986,7 @@ function AppContent() {
               ref={headerRef}
               className={
                 usesCustomTitleBar
-                  ? "app-header app-titlebar absolute top-0 left-0 right-0 h-9 flex items-center pl-4 z-chrome"
+                  ? "app-header app-titlebar absolute top-0 left-0 right-0 h-9 flex items-center pl-3 z-chrome"
                   : "app-header absolute top-0 left-0 right-0 h-9 flex items-center px-4 gap-4 z-chrome"
               }
               onContextMenu={(e) => e.preventDefault()}
