@@ -48,7 +48,7 @@ interface SimpleWorkspaceProps {
 }
 
 const VERB_LABEL: Record<SimpleVerb, string | null> = {
-  filter: "simpleVerbFilter",
+  search: "simpleVerbSearch",
   dedup: "simpleVerbDedup",
   sort: "simpleVerbSort",
   group: "simpleVerbGroup",
@@ -257,8 +257,8 @@ export function SimpleWorkspace({
                 <div className="border-t border-border-soft">
                   <SuggestRow
                     icon={Filter}
-                    label={t.simpleSuggestFilter}
-                    example={t.simpleSuggestFilterEg}
+                    label={t.simpleSuggestSearch}
+                    example={t.simpleSuggestSearchEg}
                     onClick={(event) => quickFromEvent("filter", event)}
                   />
                   <SuggestRow
@@ -419,9 +419,12 @@ export function SimpleWorkspace({
               className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-foreground/80"
             >
               <span
-                className="h-1.5 w-1.5 flex-none rounded-full bg-warning"
+                className="relative grid h-3 w-3 flex-none place-items-center"
                 aria-hidden="true"
-              />
+              >
+                <span className="absolute inset-0 animate-spin rounded-full border border-warning/30 border-t-warning motion-reduce:animate-none" />
+                <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+              </span>
               <span className="truncate">
                 {t.simpleRunning} · {steps.length} {t.simpleStepUnit} ·
               </span>

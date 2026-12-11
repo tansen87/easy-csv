@@ -1460,14 +1460,14 @@ export interface Translations {
   simpleStepUnit: string;
   simpleSortAsc: string;
   simpleSortDesc: string;
-  simpleSuggestFilter: string;
-  simpleSuggestFilterEg: string;
+  simpleSuggestSearch: string;
+  simpleSuggestSearchEg: string;
   simpleSuggestSort: string;
   simpleSuggestSortEg: string;
   simpleSuggestPivot: string;
   simpleSuggestPivotEg: string;
-  simpleOpFilter: string;
-  simpleOpFilterDesc: string;
+  simpleOpSearch: string;
+  simpleOpSearchDesc: string;
   simpleOpDedup: string;
   simpleOpDedupDesc: string;
   simpleOpSort: string;
@@ -1508,7 +1508,7 @@ export interface Translations {
   simpleGroupContent: string;
   simpleGroupQuery: string;
   simpleNoData: string;
-  simpleVerbFilter: string;
+  simpleVerbSearch: string;
   simpleVerbDedup: string;
   simpleVerbSlice: string;
   simpleVerbSort: string;

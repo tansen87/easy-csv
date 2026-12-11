@@ -22,7 +22,7 @@ describe("describeSimpleStep", () => {
       describeSimpleStep(
         step("filter", { expression: 'col("金额") > 1000', parallel: false }),
       ),
-    ).toEqual({ verb: "filter", detail: "金额 > 1000" });
+    ).toEqual({ verb: "search", detail: "金额 > 1000" });
   });
 
   it("turns search flags into readable filter details", () => {
@@ -30,7 +30,7 @@ describe("describeSimpleStep", () => {
       describeSimpleStep(
         step("search", { select: "状态", empty: true }),
       ),
-    ).toEqual({ verb: "filter", detail: "状态 = ∅" });
+    ).toEqual({ verb: "search", detail: "状态 = ∅" });
     expect(
       describeSimpleStep(
         step("search", {
@@ -40,7 +40,7 @@ describe("describeSimpleStep", () => {
           "invert-match": true,
         }),
       ),
-    ).toEqual({ verb: "filter", detail: "城市 ≠ 上海" });
+    ).toEqual({ verb: "search", detail: "城市 ≠ 上海" });
   });
 
   it("keeps the sort columns and direction apart", () => {

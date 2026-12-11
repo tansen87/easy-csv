@@ -18,7 +18,7 @@ export type SimpleOperation = {
   id: string;
   group: SimpleOperationGroup;
   labelKey:
-    | "simpleOpFilter"
+    | "simpleOpSearch"
     | "simpleOpDedup"
     | "simpleOpSort"
     | "simpleOpPivot"
@@ -34,7 +34,7 @@ export type SimpleOperation = {
     | "simpleOpDuckdb"
     | "simpleOpFill";
   descKey:
-    | "simpleOpFilterDesc"
+    | "simpleOpSearchDesc"
     | "simpleOpDedupDesc"
     | "simpleOpSortDesc"
     | "simpleOpPivotDesc"
@@ -54,10 +54,12 @@ export type SimpleOperation = {
 
 export const SIMPLE_OPERATIONS: SimpleOperation[] = [
   {
-    id: "filter",
+    id: "search",
     group: "rows",
-    labelKey: "simpleOpFilter",
-    descKey: "simpleOpFilterDesc",
+    labelKey: "simpleOpSearch",
+    descKey: "simpleOpSearchDesc",
+    // The guided form is still the shared quick-action "filter" form; only
+    // the simple-mode operation is named after what the user is doing.
     action: { kind: "quick", quick: "filter" },
   },
   {

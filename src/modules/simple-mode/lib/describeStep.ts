@@ -10,7 +10,7 @@ import type { PipelineStep } from "@/types/xan";
  * works in both UI languages (`金额 > 1000`, `城市, 金额`).
  */
 export type SimpleVerb =
-  | "filter"
+  | "search"
   | "dedup"
   | "sort"
   | "group"
@@ -89,7 +89,7 @@ export function describeSimpleStep(
         /col\("([^"]+)"\)\s*(==|!=|>=|<=|>|<)\s*(.+)$/,
       );
       return {
-        verb: "filter",
+        verb: "search",
         detail: match
           ? `${match[1]} ${match[2]} ${match[3]
               .trim()
@@ -99,16 +99,16 @@ export function describeSimpleStep(
     }
     case "search": {
       const selected = columns(p.select);
-      if (truthy(p.empty)) return { verb: "filter", detail: `${selected} = ∅` };
+      if (truthy(p.empty)) return { verb: "search", detail: `${selected} = ∅` };
       if (truthy(p["non-empty"]))
-        return { verb: "filter", detail: `${selected} ≠ ∅` };
+        return { verb: "search", detail: `${selected} ≠ ∅` };
       const pattern = text(p.pattern);
       const extra = Array.isArray(p["add-pattern"])
         ? p["add-pattern"].length
         : 0;
       const operator = truthy(p["invert-match"]) ? "≠" : "=";
       return {
-        verb: "filter",
+        verb: "search",
         detail: `${selected} ${operator} ${pattern}${
           extra > 0 ? ` +${extra}` : ""
         }`,

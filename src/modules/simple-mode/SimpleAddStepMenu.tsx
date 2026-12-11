@@ -31,7 +31,7 @@ import {
 } from "@/modules/simple-mode/lib/simpleOperations";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  filter: Filter,
+  search: Filter,
   dedup: Trash,
   sort: ArrowDownUp,
   group: Group,
