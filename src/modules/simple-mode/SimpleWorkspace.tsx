@@ -4,7 +4,7 @@ import {
   ArrowRight,
   Filter,
   Plus,
-  Sigma,
+  Table2,
   Trash2,
 } from "lucide-react";
 
@@ -268,10 +268,10 @@ export function SimpleWorkspace({
                     onClick={(event) => quickFromEvent("sort", event)}
                   />
                   <SuggestRow
-                    icon={Sigma}
-                    label={t.simpleSuggestGroup}
-                    example={t.simpleSuggestGroupEg}
-                    onClick={(event) => quickFromEvent("groupby", event)}
+                    icon={Table2}
+                    label={t.simpleSuggestPivot}
+                    example={t.simpleSuggestPivotEg}
+                    onClick={(event) => quickFromEvent("pivot", event)}
                   />
                 </div>
                 <button

@@ -22,7 +22,7 @@
 
 ```
 01  筛选      金额 > 1000
-02  分组汇总  城市 · 订单数
+02  透视      地区 · 品类
 03  排序      金额合计 · 降序
 ```
 
@@ -30,12 +30,12 @@
 
 新增/删除步骤会自动维护这条单链：首步接输入表，后续步骤接上一步；删除中间步骤会跨过它重连。进入简易模式时，旧的未连线或只连了一半的简易管道会自动补齐；高级画布上本来就有分支的图不会被改写。运行因此只有一条分支。
 
-「添加步骤」固定在右栏页脚右侧；空间不足时下拉框向上展开，靠近底部也不会被裁掉。它是 460px 宽、最高 364px 的**可滚动下拉框**，16 个操作分五组：
+「添加步骤」固定在右栏页脚右侧；空间不足时下拉框向上展开，靠近底部也不会被裁掉。它是 460px 宽、最高 364px 的**可滚动下拉框**，15 个操作分五组：
 
 | 组 | 操作 |
 |---|---|
 | 挑选行 | 搜索行、删除重复行 |
-| 排列与汇总 | 按列排序、分组汇总、透视、窗口计算 |
+| 排列与汇总 | 按列排序、透视、窗口计算 |
 | 整理列 | 选择列、删除列、重命名列 |
 | 修改内容 | 替换文字、整理文字、处理日期、调整数值、补齐位数、填充空值 |
 | 查询 | DuckDB |
@@ -49,7 +49,7 @@
 | `src/hooks/useViewMode.ts` | `simple`/`advanced` 偏好，localStorage `easy-csv-view-mode`；默认 `advanced` |
 | `src/components/menu/ViewModeSwitch.tsx` | 标题栏最左侧的简易/高级切换；滑动滑块，动画同设置里的语言切换 |
 | `src/modules/simple-mode/SimpleWorkspace.tsx` | 文件条 + 两栏布局、空状态、步骤行、输入预览、操作栏 |
-| `src/modules/simple-mode/SimpleAddStepMenu.tsx` | 带滚动条的 16 操作下拉框（portal 定位） |
+| `src/modules/simple-mode/SimpleAddStepMenu.tsx` | 带滚动条的 15 操作下拉框（portal 定位） |
 | `src/modules/simple-mode/SimpleExportDialog.tsx` | 运行并导出：CSV/Excel、仅 CSV 显示分隔符、自动保存位置只读展示 |
 | `src/modules/simple-mode/lib/simpleExport.ts` | 导出请求类型（步骤、格式、分隔符、自动路径）与 `buildExportPath`（源目录 + 源文件名 + `_easycsv_` + 时间戳） |
 | `src/hooks/execution/useSaveIntermediate.ts` | 运行前缀并写出 CSV/XLSX；同次运行刷新预览 |
@@ -57,7 +57,7 @@
 | `src/modules/simple-mode/lib/describeStep.ts` | 命令 + 参数 → 短动词与参数摘要（纯函数） |
 | `src/modules/simple-mode/lib/draftFromStep.ts` | 旧步骤 → 引导式草稿（search/filter/sort/groupby/dedup/select/drop），用于行点击回填 |
 | `src/modules/dialogs/quick/lib/initialDraft.ts` | 从 `QuickActionRequest.initialDraft` 取对应表单的初始值 |
-| `src/modules/simple-mode/lib/simpleOperations.ts` | 16 个操作 → quick kind / command |
+| `src/modules/simple-mode/lib/simpleOperations.ts` | 15 个操作 → quick kind / command |
 | `src/modules/simple-mode/lib/simpleEdges.ts` | 简易单链的连边、完整性/前缀判定（纯函数） |
 | `src/components/menu/MainMenu.tsx` | 标题栏切换；简易模式隐藏高级入口 |
 | `src/app/App.tsx` | 简易模式隐藏 CommandBar / 底部停靠 / 右侧停靠 / AI / 图表 |
@@ -76,8 +76,7 @@
 
 1. **每步行数差未做**。原型 `12,408 → 3,412` 需要后端在步骤之间计数；当前后端把整条分支作为一条进程链执行，只返回最终结果。要做需在 `pipeline_seq` / 管道 tee 上增加可选计数，属于独立改动。
 2. **行内编辑仍不是内联控件**。原型 04 的「只看 [金额] [大于] [1000] 的行」是内联控件；现在引导式操作复用快速浮窗（行点击回填），
-3. **分组汇总一次一个聚合**。引导式 `GroupAggregateQuickForm` 只有一组 aggregate/target；原型的一步多聚合需要在简易模式内新做编辑器，或扩展该表单。
-4. 标题栏切换默认 **高级**，避免升级后现有用户失去画布；如需默认简易，只改 `useViewMode` 的默认值。
+3. 标题栏切换默认 **高级**，避免升级后现有用户失去画布；如需默认简易，只改 `useViewMode` 的默认值。
 
 ## 7. 验证
 

@@ -112,7 +112,7 @@ describe("SimpleWorkspace (design 089)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /添加步骤/ }));
 
-    expect(document.querySelectorAll("[data-simple-op]").length).toBe(16);
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(15);
     fireEvent.click(document.querySelector('[data-simple-op="filter"]')!);
     expect(onAddQuick).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "filter", headers }),
@@ -377,6 +377,8 @@ describe("SimpleWorkspace (design 089)", () => {
 
     expect(screen.getByText("数据预览")).toBeInTheDocument();
     expect(screen.getByText("还没有步骤")).toBeInTheDocument();
+    expect(screen.getByText("透视")).toBeInTheDocument();
+    expect(screen.queryByText("分组汇总")).toBeNull();
     expect(screen.getByText("上海")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "运行并导出" }),

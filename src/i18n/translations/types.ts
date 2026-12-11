@@ -1464,16 +1464,14 @@ export interface Translations {
   simpleSuggestFilterEg: string;
   simpleSuggestSort: string;
   simpleSuggestSortEg: string;
-  simpleSuggestGroup: string;
-  simpleSuggestGroupEg: string;
+  simpleSuggestPivot: string;
+  simpleSuggestPivotEg: string;
   simpleOpFilter: string;
   simpleOpFilterDesc: string;
   simpleOpDedup: string;
   simpleOpDedupDesc: string;
   simpleOpSort: string;
   simpleOpSortDesc: string;
-  simpleOpGroup: string;
-  simpleOpGroupDesc: string;
   simpleOpPivot: string;
   simpleOpPivotDesc: string;
   simpleOpWindow: string;
