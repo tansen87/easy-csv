@@ -8,12 +8,12 @@ import { useQuickAliasLabels } from "@/modules/dialogs/quick/lib/labels";
 import {
   DATE_FORMATS,
   DATE_INPUT_DEFAULT,
-  DATE_OUTPUT_COLUMN_DEFAULT,
   DATE_OUTPUT_DEFAULT,
-} from "@/modules/dialogs/quick/lib/dateFormats";
+  dateFormatLabel,
+} from "@/utils/dateFormats";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
 import type { DateDraft, QuickFormProps } from "@/modules/dialogs/quick/types";
-import { Field, QuickInput } from "./_shared";
+import { Field } from "./_shared";
 
 export function DateQuickForm({
   request,
@@ -36,16 +36,12 @@ export function DateQuickForm({
   const [outputFormat, setOutputFormat] = useState(
     initial?.outputFormat ?? DATE_OUTPUT_DEFAULT,
   );
-  const [outputColumn, setOutputColumn] = useState(
-    initial?.outputColumn ?? DATE_OUTPUT_COLUMN_DEFAULT,
-  );
 
   const draft: DateDraft = {
     kind: "date",
     column,
     inputFormat,
     outputFormat,
-    outputColumn,
   };
   const result = buildQuickCommand(draft, labels);
 
@@ -57,7 +53,10 @@ export function DateQuickForm({
       width={288}
       summary={
         result
-          ? { command: result.type, detail: `${column} → ${outputFormat}` }
+          ? {
+              command: result.type,
+              detail: `${column} · ${dateFormatLabel(inputFormat)} → ${dateFormatLabel(outputFormat)}`,
+            }
           : undefined
       }
       blocked={!result ? t.filterColumn : undefined}
@@ -100,14 +99,6 @@ export function DateQuickForm({
           ariaLabel={t.outputFormat}
           portal
           height="h-7"
-        />
-      </Field>
-
-      <Field label={t.dateTransformAlias}>
-        <QuickInput
-          value={outputColumn}
-          onChange={(e) => setOutputColumn(e.target.value)}
-          placeholder={t.dateTransformAliasPlaceholder}
         />
       </Field>
     </QuickActionShell>

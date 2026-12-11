@@ -411,8 +411,6 @@ export const enDialog = {
   outputFormat: "Output Format",
   dateTransformSearchInputFormat: "Search input format",
   dateTransformSearchOutputFormat: "Search output format",
-  dateTransformAlias: "Alias",
-  dateTransformAliasPlaceholder: "Leave blank to keep original",
   dateTransformAliasName: "Date Transform",
   windowAction: "Window Aggregation",
   windowGroupBy: "Group by",

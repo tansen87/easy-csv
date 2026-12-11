@@ -1188,8 +1188,6 @@ export interface Translations {
   outputFormat: string;
   dateTransformSearchInputFormat: string;
   dateTransformSearchOutputFormat: string;
-  dateTransformAlias: string;
-  dateTransformAliasPlaceholder: string;
   dateTransformAliasName: string;
 
   // WindowDialog

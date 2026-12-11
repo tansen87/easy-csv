@@ -47,4 +47,8 @@ export const DATE_FORMATS = [
 
 export const DATE_INPUT_DEFAULT = "%Y%m%d";
 export const DATE_OUTPUT_DEFAULT = "%d/%m/%Y";
-export const DATE_OUTPUT_COLUMN_DEFAULT = "new_date";
+
+/** `%Y-%m-%d` → `YYYY-MM-DD`; unknown patterns pass through unchanged. */
+export function dateFormatLabel(value: string): string {
+  return DATE_FORMATS.find((format) => format.value === value)?.label ?? value;
+}

@@ -1,4 +1,5 @@
 import type { PipelineStep } from "@/types/xan";
+import { dateFormatLabel } from "@/utils/dateFormats";
 
 /**
  * Human labels for the simple-mode step list (design 089).
@@ -42,6 +43,15 @@ export interface SimpleStepDescription {
   order?: "asc" | "desc";
   /** Sort only: the guided form's numeric comparison flag. */
   numeric?: boolean;
+}
+
+/** The guided forms that compile to xan's `map` command. */
+interface MapDraftShape {
+  kind?: string;
+  column?: string;
+  columns?: unknown;
+  inputFormat?: string;
+  outputFormat?: string;
 }
 
 function text(value: unknown): string {
@@ -210,6 +220,49 @@ export function describeSimpleStep(
         verb: "fill",
         detail: value ? `${selected} = ${value}` : selected,
       };
+    }
+    // `map` is not a simple-mode operation, but it is the xan command behind
+    // the guided date / text / number / pad / replace forms. Read the stored
+    // draft first; old steps fall back to the expression.
+    case "map": {
+      const draft = step.simpleDraft as MapDraftShape | undefined;
+      if (draft?.kind === "date" && draft.column) {
+        return {
+          verb: "date",
+          detail: `${draft.column} · ${dateFormatLabel(
+            draft.inputFormat ?? "",
+          )} → ${dateFormatLabel(draft.outputFormat ?? "")}`,
+        };
+      }
+      if (
+        (draft?.kind === "text-transform" ||
+          draft?.kind === "number-transform") &&
+        Array.isArray(draft.columns)
+      ) {
+        return {
+          verb: draft.kind === "text-transform" ? "text" : "number",
+          detail: draft.columns.map(String).join(", "),
+        };
+      }
+      if (draft?.kind === "pad" && draft.column) {
+        return { verb: "pad", detail: draft.column };
+      }
+      if (draft?.kind === "replace" && draft.column) {
+        return { verb: "replace", detail: draft.column };
+      }
+      const expression = text(p.expression);
+      const date = expression.match(
+        /datetime\s*\(\s*col\("([^"]+)"\)\s*,\s*"([^"]+)"\s*\)\s*,\s*"([^"]+)"/,
+      );
+      if (date) {
+        return {
+          verb: "date",
+          detail: `${date[1]} · ${dateFormatLabel(date[2])} → ${dateFormatLabel(
+            date[3],
+          )}`,
+        };
+      }
+      return { verb: "other", detail: shortExpression(expression) };
     }
     case "output":
       return { verb: "output", detail: text(p.path) };

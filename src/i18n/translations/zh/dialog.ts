@@ -396,8 +396,6 @@ export const zhDialog = {
   outputFormat: "输出格式",
   dateTransformSearchInputFormat: "搜索输入格式",
   dateTransformSearchOutputFormat: "搜索输出格式",
-  dateTransformAlias: "别名",
-  dateTransformAliasPlaceholder: "留空则保留原值",
   dateTransformAliasName: "日期转换",
   windowAction: "窗口聚合",
   windowGroupBy: "分组依据",

@@ -185,7 +185,7 @@ describe("buildQuickCommand · sort / replace / date / transforms", () => {
     );
   });
 
-  it("marks the date overwrite only when the alias matches the source", () => {
+  it("overwrites the date column without an alias", () => {
     expect(
       buildQuickCommand(
         {
@@ -193,27 +193,13 @@ describe("buildQuickCommand · sort / replace / date / transforms", () => {
           column: "d",
           inputFormat: "%Y%m%d",
           outputFormat: "%d/%m/%Y",
-          outputColumn: "new_date",
         },
         LABELS,
       )?.params,
     ).toMatchObject({
-      expression: 'strftime(datetime(col("d"), "%Y%m%d"), "%d/%m/%Y") as "new_date"',
-      overwrite: false,
+      expression: 'strftime(datetime(col("d"), "%Y%m%d"), "%d/%m/%Y")',
+      overwrite: true,
     });
-
-    expect(
-      buildQuickCommand(
-        {
-          kind: "date",
-          column: "d",
-          inputFormat: "%Y%m%d",
-          outputFormat: "%d/%m/%Y",
-          outputColumn: "d",
-        },
-        LABELS,
-      )?.params.overwrite,
-    ).toBe(true);
   });
 
   it("escapes control characters in the strip transform", () => {

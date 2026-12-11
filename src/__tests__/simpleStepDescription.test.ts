@@ -99,6 +99,25 @@ describe("describeSimpleStep", () => {
     ).toEqual({ verb: "fill", detail: "city = n/a" });
   });
 
+  it("reads the date column and both formats from a guided date step", () => {
+    const dateStep: PipelineStep = {
+      ...step("map", {
+        expression: 'strftime(datetime(col("date"), "%Y%m%d"), "%d/%m/%Y")',
+      }),
+      simpleDraft: {
+        kind: "date",
+        column: "date",
+        inputFormat: "%Y%m%d",
+        outputFormat: "%d/%m/%Y",
+      },
+    };
+
+    expect(describeSimpleStep(dateStep)).toEqual({
+      verb: "date",
+      detail: "date · YYYYMMDD → DD/MM/YYYY",
+    });
+  });
+
   it("falls back to the alias for an unknown command", () => {
     expect(describeSimpleStep(step("join", {}, "合并订单表"))).toEqual({
       verb: "other",

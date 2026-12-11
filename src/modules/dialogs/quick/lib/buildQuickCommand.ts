@@ -176,14 +176,14 @@ function buildDate(
   labels: QuickAliasLabels,
 ): QuickBuildResult | null {
   if (!draft.column || !draft.inputFormat || !draft.outputFormat) return null;
-  const outputName = draft.outputColumn.trim();
   const expression = `strftime(datetime(col("${draft.column}"), "${draft.inputFormat}"), "${draft.outputFormat}")`;
   return {
     type: "map",
     params: {
-      expression: outputName ? `${expression} as "${outputName}"` : expression,
+      expression,
       output: "",
-      overwrite: outputName === draft.column,
+      // Date transform always replaces the source column; no `as "…"` alias.
+      overwrite: true,
     },
     alias: labels.date,
   };

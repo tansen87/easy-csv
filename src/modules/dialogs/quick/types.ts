@@ -97,7 +97,6 @@ export interface DateDraft {
   column: string;
   inputFormat: string;
   outputFormat: string;
-  outputColumn: string;
 }
 
 export interface TextTransformDraft {
