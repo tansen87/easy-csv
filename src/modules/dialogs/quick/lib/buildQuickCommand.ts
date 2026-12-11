@@ -175,16 +175,21 @@ function buildDate(
   draft: Extract<QuickDraft, { kind: "date" }>,
   labels: QuickAliasLabels,
 ): QuickBuildResult | null {
-  if (!draft.column || !draft.inputFormat || !draft.outputFormat) return null;
-  const expression = `strftime(datetime(col("${draft.column}"), "${draft.inputFormat}"), "${draft.outputFormat}")`;
+  const columns = draft.columns.filter(
+    (item) => item.column && item.inputFormat && item.outputFormat,
+  );
+  if (columns.length === 0) return null;
+  // Named after each source column so `--overwrite` replaces it in place.
+  // These are not new columns: the output keeps the original headers.
+  const expression = columns
+    .map(
+      (item) =>
+        `strftime(datetime(col("${item.column}"), "${item.inputFormat}"), "${item.outputFormat}") as "${item.column}"`,
+    )
+    .join(", ");
   return {
     type: "map",
-    params: {
-      expression,
-      output: "",
-      // Date transform always replaces the source column; no `as "…"` alias.
-      overwrite: true,
-    },
+    params: { expression, output: "", overwrite: true },
     alias: labels.date,
   };
 }

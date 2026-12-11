@@ -185,19 +185,29 @@ describe("buildQuickCommand · sort / replace / date / transforms", () => {
     );
   });
 
-  it("overwrites the date column without an alias", () => {
+  it("overwrites every selected date column with its own formats", () => {
     expect(
       buildQuickCommand(
         {
           kind: "date",
-          column: "d",
-          inputFormat: "%Y%m%d",
-          outputFormat: "%d/%m/%Y",
+          columns: [
+            {
+              column: "d",
+              inputFormat: "%Y%m%d",
+              outputFormat: "%d/%m/%Y",
+            },
+            {
+              column: "e",
+              inputFormat: "%d/%m/%Y",
+              outputFormat: "%Y-%m-%d",
+            },
+          ],
         },
         LABELS,
       )?.params,
     ).toMatchObject({
-      expression: 'strftime(datetime(col("d"), "%Y%m%d"), "%d/%m/%Y")',
+      expression:
+        'strftime(datetime(col("d"), "%Y%m%d"), "%d/%m/%Y") as "d", strftime(datetime(col("e"), "%d/%m/%Y"), "%Y-%m-%d") as "e"',
       overwrite: true,
     });
   });

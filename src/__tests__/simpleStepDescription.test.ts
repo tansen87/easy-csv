@@ -99,22 +99,33 @@ describe("describeSimpleStep", () => {
     ).toEqual({ verb: "fill", detail: "city = n/a" });
   });
 
-  it("reads the date column and both formats from a guided date step", () => {
+  it("reads each date column with its own formats", () => {
     const dateStep: PipelineStep = {
       ...step("map", {
-        expression: 'strftime(datetime(col("date"), "%Y%m%d"), "%d/%m/%Y")',
+        expression:
+          'strftime(datetime(col("date"), "%Y%m%d"), "%d/%m/%Y") as "date", strftime(datetime(col("amount"), "%d/%m/%Y"), "%Y-%m-%d") as "amount"',
       }),
       simpleDraft: {
         kind: "date",
-        column: "date",
-        inputFormat: "%Y%m%d",
-        outputFormat: "%d/%m/%Y",
+        columns: [
+          {
+            column: "date",
+            inputFormat: "%Y%m%d",
+            outputFormat: "%d/%m/%Y",
+          },
+          {
+            column: "amount",
+            inputFormat: "%d/%m/%Y",
+            outputFormat: "%Y-%m-%d",
+          },
+        ],
       },
     };
 
     expect(describeSimpleStep(dateStep)).toEqual({
       verb: "date",
-      detail: "date · YYYYMMDD → DD/MM/YYYY",
+      detail:
+        "date · YYYYMMDD → DD/MM/YYYY; amount · DD/MM/YYYY → YYYY-MM-DD",
     });
   });
 

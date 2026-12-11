@@ -55,7 +55,7 @@ v0.6.0 的前端重构(design 019)把输入数据表格右键的 11 个专用浮
 | 筛选·数值 | `filter` | `col("X") <op> N` |
 | 排序 | `sort` | `select` 多列逗号连接、`reverse`、`numeric` |
 | 替换 | `map` | 嵌套 `replace(...)`,regex 写成 `/pattern/flags`,末带别名 |
-| 日期 | `map` | `strftime(datetime(...))`;`overwrite = 别名 === 源列` |
+| 日期 | `map` | 多列，每列独立一对输入/输出格式，各自 `strftime(datetime(...)) as "源列"` 逗号连接；`overwrite` 恒为 true，原地覆盖源列（不生成新列） |
 | 文本/数值变换 | `map` | 多列表达式逗号连接 |
 | 切片/分裂 | `map` | `[:n]` / `[-n:]` / `[a:b]` / `split(...)` + 索引拼接 |
 | 补位 | `map` | `lpad/rpad(col, width[, char])` |

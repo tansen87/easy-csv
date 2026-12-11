@@ -226,6 +226,31 @@ export function describeSimpleStep(
     // draft first; old steps fall back to the expression.
     case "map": {
       const draft = step.simpleDraft as MapDraftShape | undefined;
+      if (draft?.kind === "date" && Array.isArray(draft.columns)) {
+        // New drafts hold one {column, inputFormat, outputFormat} per column;
+        // the previous version stored strings plus one shared format pair.
+        const parts = draft.columns
+          .map((item) => {
+            if (typeof item === "string") {
+              return `${item} · ${dateFormatLabel(
+                draft.inputFormat ?? "",
+              )} → ${dateFormatLabel(draft.outputFormat ?? "")}`;
+            }
+            const row = item as {
+              column?: string;
+              inputFormat?: string;
+              outputFormat?: string;
+            };
+            if (!row.column) return "";
+            return `${row.column} · ${dateFormatLabel(
+              row.inputFormat ?? "",
+            )} → ${dateFormatLabel(row.outputFormat ?? "")}`;
+          })
+          .filter(Boolean);
+        if (parts.length > 0) {
+          return { verb: "date", detail: parts.join("; ") };
+        }
+      }
       if (draft?.kind === "date" && draft.column) {
         return {
           verb: "date",
@@ -251,16 +276,16 @@ export function describeSimpleStep(
         return { verb: "replace", detail: draft.column };
       }
       const expression = text(p.expression);
-      const date = expression.match(
-        /datetime\s*\(\s*col\("([^"]+)"\)\s*,\s*"([^"]+)"\s*\)\s*,\s*"([^"]+)"/,
-      );
-      if (date) {
-        return {
-          verb: "date",
-          detail: `${date[1]} · ${dateFormatLabel(date[2])} → ${dateFormatLabel(
-            date[3],
+      const datePattern =
+        /datetime\s*\(\s*col\("([^"]+)"\)\s*,\s*"([^"]+)"\s*\)\s*,\s*"([^"]+)"/g;
+      const dateParts = [...expression.matchAll(datePattern)].map(
+        (match) =>
+          `${match[1]} · ${dateFormatLabel(match[2])} → ${dateFormatLabel(
+            match[3],
           )}`,
-        };
+      );
+      if (dateParts.length > 0) {
+        return { verb: "date", detail: dateParts.join("; ") };
       }
       return { verb: "other", detail: shortExpression(expression) };
     }

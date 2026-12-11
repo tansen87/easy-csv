@@ -12,8 +12,50 @@ import {
   dateFormatLabel,
 } from "@/utils/dateFormats";
 import { quickScope } from "@/modules/dialogs/quick/lib/scope";
-import type { DateDraft, QuickFormProps } from "@/modules/dialogs/quick/types";
-import { Field } from "./_shared";
+import type {
+  DateColumnDraft,
+  DateDraft,
+  QuickFormProps,
+} from "@/modules/dialogs/quick/types";
+import { ColumnPicker } from "./_shared";
+
+/** Accepts the current draft, the previous shared-format draft and the legacy
+ * single-column draft. Older steps must reopen with usable rows. */
+function migrateColumns(
+  initial:
+    | {
+        columns?: unknown;
+        column?: string;
+        inputFormat?: string;
+        outputFormat?: string;
+      }
+    | undefined,
+  fallbackColumn: string | undefined,
+): DateColumnDraft[] {
+  const sharedInput = initial?.inputFormat ?? DATE_INPUT_DEFAULT;
+  const sharedOutput = initial?.outputFormat ?? DATE_OUTPUT_DEFAULT;
+  const shared = (column: string): DateColumnDraft => ({
+    column,
+    inputFormat: sharedInput,
+    outputFormat: sharedOutput,
+  });
+
+  if (Array.isArray(initial?.columns)) {
+    return initial.columns
+      .map((item) => {
+        if (typeof item === "string") return shared(item);
+        const row = item as Partial<DateColumnDraft>;
+        return {
+          column: row.column ?? "",
+          inputFormat: row.inputFormat ?? sharedInput,
+          outputFormat: row.outputFormat ?? sharedOutput,
+        };
+      })
+      .filter((row) => row.column);
+  }
+  if (initial?.column) return [shared(initial.column)];
+  return fallbackColumn ? [shared(fallbackColumn)] : [];
+}
 
 export function DateQuickForm({
   request,
@@ -23,42 +65,61 @@ export function DateQuickForm({
 }: QuickFormProps) {
   const { t } = useLanguage();
   const labels = useQuickAliasLabels();
-  const initial = initialDraftFor(request, "date");
-  const [column, setColumn] = useState(
-    initial?.column ??
-      (request.col !== undefined
-        ? request.headers[request.col] || ""
-        : request.headers[0] || ""),
-  );
-  const [inputFormat, setInputFormat] = useState(
-    initial?.inputFormat ?? DATE_INPUT_DEFAULT,
-  );
-  const [outputFormat, setOutputFormat] = useState(
-    initial?.outputFormat ?? DATE_OUTPUT_DEFAULT,
+  const initial = initialDraftFor(request, "date") as
+    | {
+        columns?: unknown;
+        column?: string;
+        inputFormat?: string;
+        outputFormat?: string;
+      }
+    | undefined;
+  const clicked =
+    request.col !== undefined ? request.headers[request.col] : undefined;
+  const [rows, setRows] = useState<DateColumnDraft[]>(() =>
+    migrateColumns(initial, clicked ?? request.headers[0]),
   );
 
-  const draft: DateDraft = {
-    kind: "date",
-    column,
-    inputFormat,
-    outputFormat,
+  const toggleColumn = (column: string) => {
+    setRows((prev) => {
+      if (prev.some((row) => row.column === column)) {
+        return prev.filter((row) => row.column !== column);
+      }
+      const last = prev[prev.length - 1];
+      return [
+        ...prev,
+        {
+          column,
+          inputFormat: last?.inputFormat ?? DATE_INPUT_DEFAULT,
+          outputFormat: last?.outputFormat ?? DATE_OUTPUT_DEFAULT,
+        },
+      ];
+    });
   };
+
+  const updateRow = (column: string, patch: Partial<DateColumnDraft>) => {
+    setRows((prev) =>
+      prev.map((row) => (row.column === column ? { ...row, ...patch } : row)),
+    );
+  };
+
+  const draft: DateDraft = { kind: "date", columns: rows };
   const result = buildQuickCommand(draft, labels);
+  const detail = rows
+    .map(
+      (row) =>
+        `${row.column} · ${dateFormatLabel(
+          row.inputFormat,
+        )} → ${dateFormatLabel(row.outputFormat)}`,
+    )
+    .join("; ");
 
   return (
     <QuickActionShell
       title={t.dateAction}
-      scope={quickScope(request, column)}
+      scope={quickScope(request, rows[0]?.column)}
       anchor={request}
-      width={288}
-      summary={
-        result
-          ? {
-              command: result.type,
-              detail: `${column} · ${dateFormatLabel(inputFormat)} → ${dateFormatLabel(outputFormat)}`,
-            }
-          : undefined
-      }
+      width={420}
+      summary={result ? { command: result.type, detail } : undefined}
       blocked={!result ? t.filterColumn : undefined}
       canApply={!!result}
       editing={!!request.stepId}
@@ -66,41 +127,71 @@ export function DateQuickForm({
       onAdvanced={() => result && onAdvanced(result)}
       onClose={onClose}
     >
-      <Field label={t.filterColumn}>
-        <Select
-          value={column}
-          onChange={setColumn}
-          options={request.headers.map((h) => ({ label: h, value: h }))}
-          placeholder={t.dateTransformSearchColumn}
-          ariaLabel={t.filterColumn}
-          portal
-          height="h-7"
-        />
-      </Field>
+      <ColumnPicker
+        label={t.filterColumn}
+        meta={`${t.quickSelected} ${rows.length}`}
+        columns={request.headers}
+        selected={rows.map((row) => row.column)}
+        onToggle={toggleColumn}
+        searchPlaceholder={t.dateTransformSearchColumn}
+        noMatches={t.sortNoMatches}
+      />
 
-      <Field label={t.inputFormat}>
-        <Select
-          value={inputFormat}
-          onChange={setInputFormat}
-          options={DATE_FORMATS}
-          placeholder={t.dateTransformSearchInputFormat}
-          ariaLabel={t.inputFormat}
-          portal
-          height="h-7"
-        />
-      </Field>
-
-      <Field label={t.outputFormat}>
-        <Select
-          value={outputFormat}
-          onChange={setOutputFormat}
-          options={DATE_FORMATS}
-          placeholder={t.dateTransformSearchOutputFormat}
-          ariaLabel={t.outputFormat}
-          portal
-          height="h-7"
-        />
-      </Field>
+      {rows.length > 0 && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-[72px_minmax(0,1fr)_12px_minmax(0,1fr)] items-center gap-2">
+            <span />
+            <span className="text-[10.5px] text-muted-foreground">
+              {t.inputFormat}
+            </span>
+            <span />
+            <span className="text-[10.5px] text-muted-foreground">
+              {t.outputFormat}
+            </span>
+          </div>
+          {rows.map((row) => (
+            <div
+              key={row.column}
+              className="grid grid-cols-[72px_minmax(0,1fr)_12px_minmax(0,1fr)] items-center gap-2"
+            >
+              <span
+                className="truncate text-[11.5px] text-foreground"
+                title={row.column}
+              >
+                {row.column}
+              </span>
+              <Select
+                value={row.inputFormat}
+                onChange={(value) =>
+                  updateRow(row.column, { inputFormat: value })
+                }
+                options={DATE_FORMATS}
+                placeholder={t.dateTransformSearchInputFormat}
+                ariaLabel={`${t.inputFormat} · ${row.column}`}
+                portal
+                height="h-7"
+              />
+              <span
+                className="text-center text-[11px] text-muted-foreground"
+                aria-hidden="true"
+              >
+                →
+              </span>
+              <Select
+                value={row.outputFormat}
+                onChange={(value) =>
+                  updateRow(row.column, { outputFormat: value })
+                }
+                options={DATE_FORMATS}
+                placeholder={t.dateTransformSearchOutputFormat}
+                ariaLabel={`${t.outputFormat} · ${row.column}`}
+                portal
+                height="h-7"
+              />
+            </div>
+          ))}
+        </div>
+      )}
     </QuickActionShell>
   );
 }

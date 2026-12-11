@@ -92,11 +92,15 @@ export interface PivotDraft {
   columnSep: string;
 }
 
-export interface DateDraft {
-  kind: "date";
+export interface DateColumnDraft {
   column: string;
   inputFormat: string;
   outputFormat: string;
+}
+
+export interface DateDraft {
+  kind: "date";
+  columns: DateColumnDraft[];
 }
 
 export interface TextTransformDraft {
