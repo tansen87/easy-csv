@@ -15,7 +15,7 @@ export const pluginsCommands: XanCommand[] = [
         type: "string",
         description:
           "Columns to convert, as names or 0-based indices (comma-separated)",
-        descriptionCn: "要转换的列(列名或 0 起点索引,逗号分隔)",
+        descriptionCn: "要转换的列 (列名或 0 起点索引, 逗号分隔)",
         required: true,
       },
       {
@@ -23,7 +23,7 @@ export const pluginsCommands: XanCommand[] = [
         type: "select",
         description:
           "Pinyin style: plain (capitalized initial per Chinese character), upper or lower",
-        descriptionCn: "拼音风格:plain(每字拼音首字母大写)/ upper / lower",
+        descriptionCn: "拼音风格: plain(每字拼音首字母大写)/ upper / lower",
         required: false,
         options: ["plain", "upper", "lower"],
         default: "upper",
@@ -33,7 +33,7 @@ export const pluginsCommands: XanCommand[] = [
         type: "string",
         description:
           "Append new columns named <col><SUFFIX> instead of replacing in place",
-        descriptionCn: "保留原列,追加 <列名><后缀> 的新列;不填则原位替换",
+        descriptionCn: "保留原列, 追加 <列名><后缀> 的新列; 不填则原位替换",
         required: false,
       },
     ],

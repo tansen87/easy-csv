@@ -45,8 +45,8 @@ export const scriptingCommands: XanCommand[] = [
       {
         name: "expr",
         type: "string",
-        description: "Expression to evaluate",
-        descriptionCn: "要评估的表达式",
+        description: "Expression",
+        descriptionCn: "表达式",
         required: true,
         isPositional: true,
       },
@@ -62,7 +62,7 @@ export const scriptingCommands: XanCommand[] = [
         name: "headers",
         type: "string",
         description: "Pretend headers, separated by commas, to consider",
-        descriptionCn: "假装要考虑的表头,用逗号分隔",
+        descriptionCn: "假装要考虑的表头, 用逗号分隔",
         required: false,
       },
       {

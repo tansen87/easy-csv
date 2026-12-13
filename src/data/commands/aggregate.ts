@@ -12,8 +12,8 @@ export const aggregateCommands: XanCommand[] = [
       {
         name: "select",
         type: "string",
-        description: "Select a subset of columns to compute frequencies for",
-        descriptionCn: "选择要计算频率的列子集",
+        description: "Select the columns to compute frequencies for",
+        descriptionCn: "选择要计算频率的列",
         required: false,
       },
       {
@@ -28,8 +28,8 @@ export const aggregateCommands: XanCommand[] = [
         name: "groupby",
         type: "string",
         description:
-          "If given, will compute frequency tables per group as defined by the given columns",
-        descriptionCn: "如果提供,将按给定列定义的每个组计算频率表",
+          "Compute frequency tables per group as defined by the given columns",
+        descriptionCn: "按给定列定义的每个组计算频率表",
         required: false,
       },
       {
@@ -51,9 +51,8 @@ export const aggregateCommands: XanCommand[] = [
       {
         name: "approx",
         type: "flag",
-        description:
-          "If set, return the items most likely having the top counts",
-        descriptionCn: "如果设置,返回最有可能具有最高计数的项目",
+        description: "Return the items most likely having the top counts",
+        descriptionCn: "返回最有可能具有最高计数的项目",
         required: false,
         default: false,
       },
@@ -110,7 +109,7 @@ export const aggregateCommands: XanCommand[] = [
         type: "string",
         description:
           "Keep this selection of columns, in addition to the ones representing groups, in the output",
-        descriptionCn: "在输出中保留此列选择,以及表示组的列",
+        descriptionCn: "在输出中保留此列选择, 以及表示组的列",
         required: false,
       },
       {
@@ -119,7 +118,7 @@ export const aggregateCommands: XanCommand[] = [
         description:
           "Perform a single aggregation over all of selected columns and create a column per group with the result in the output",
         descriptionCn:
-          "对所有选定列执行单个聚合,并为每个组创建一列,结果在输出中",
+          "对所有选定列执行单个聚合, 并为每个组创建一列, 结果在输出中",
         required: false,
       },
       {
@@ -136,7 +135,7 @@ export const aggregateCommands: XanCommand[] = [
         description:
           "Run an aggregation over the whole file in the same pass over the data and add the resulting columns at the end of each group's result",
         descriptionCn:
-          "在数据的同一次遍历中对整个文件运行聚合,并将结果列添加到每个组结果的末尾",
+          "在数据的同一次遍历中对整个文件运行聚合, 并将结果列添加到每个组结果的末尾",
         required: false,
       },
       {
@@ -175,16 +174,16 @@ export const aggregateCommands: XanCommand[] = [
       {
         name: "select",
         type: "string",
-        description: "Select a subset of columns to compute stats for",
-        descriptionCn: "选择要计算统计信息的列子集",
+        description: "Select the columns to compute stats for",
+        descriptionCn: "选择要计算统计信息的列",
         required: false,
       },
       {
         name: "groupby",
         type: "string",
         description:
-          "If given, will compute stats per group as defined by the given column selection",
-        descriptionCn: "如果提供,将按给定列选择定义的每个组计算统计信息",
+          "Compute stats per group as defined by the given column selection",
+        descriptionCn: "按给定列选择定义的每个组计算统计信息",
         required: false,
       },
       {
@@ -265,7 +264,7 @@ export const aggregateCommands: XanCommand[] = [
         type: "string",
         description:
           "Aggregate a selection of columns for each row instead of the whole file",
-        descriptionCn: "为每行聚合选定的列,而不是整个文件",
+        descriptionCn: "为每行聚合选定的列, 而不是整个文件",
         required: false,
       },
       {
@@ -273,7 +272,7 @@ export const aggregateCommands: XanCommand[] = [
         type: "string",
         description:
           "Aggregate a selection of columns the same way and return an aggregated column with same name in the output",
-        descriptionCn: "以相同方式聚合选定的列,并在输出中返回同名的聚合列",
+        descriptionCn: "以相同方式聚合选定的列, 并在输出中返回同名的聚合列",
         required: false,
       },
       {
@@ -384,7 +383,7 @@ export const aggregateCommands: XanCommand[] = [
         type: "flag",
         description:
           "Don't include, empty cells, nans and out of bounds counts",
-        descriptionCn: "不包括空单元格、NaN和超出范围的计数",
+        descriptionCn: "不包括空单元格, NaN和超出范围的计数",
         required: false,
         default: false,
       },
@@ -409,8 +408,8 @@ export const aggregateCommands: XanCommand[] = [
         name: "groupby",
         type: "string",
         description:
-          "If given, runs the aggregation per group symbolized by given column selection.",
-        descriptionCn: "如果提供,将按给定列选择表示的每个组运行聚合",
+          "Runs the aggregation per group symbolized by given column selection",
+        descriptionCn: "按给定列选择表示的每个组运行聚合",
         required: false,
       },
       {

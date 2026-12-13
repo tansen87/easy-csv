@@ -33,7 +33,7 @@ export const combineCommands: XanCommand[] = [
         description:
           "When concatenating columns, this flag will cause all records to appear. It will pad each row if other CSV data isn't long enough.",
         descriptionCn:
-          "拼接列时,此标志将使所有记录出现.如果其他CSV数据不够长,将填充每行",
+          "拼接列时, 此标志将使所有记录出现. 如果其他CSV数据不够长, 将填充每行",
         required: false,
         default: false,
       },
@@ -43,7 +43,7 @@ export const combineCommands: XanCommand[] = [
         description:
           "Compute the intersection of headers of all concatenated files and reorder columns accordingly. Incompatible with --union, preprocessing and --no-headers.",
         descriptionCn:
-          "计算所有拼接文件头的交集并相应地重新排列列.与--union、preprocessing和--no-headers不兼容",
+          "计算所有拼接文件头的交集并相应地重新排列列. 与--union、preprocessing和--no-headers不兼容",
         required: false,
         default: false,
       },
@@ -53,7 +53,7 @@ export const combineCommands: XanCommand[] = [
         description:
           "Compute the union of headers of all concatenated files and reorder columns accordingly. Incompatible with --intersection, preprocessing and --no-headers.",
         descriptionCn:
-          "计算所有拼接文件头的并集并相应地重新排列列.与--intersection、preprocessing和--no-headers不兼容",
+          "计算所有拼接文件头的并集并相应地重新排列列. 与--intersection、preprocessing和--no-headers不兼容",
         required: false,
         default: false,
       },
@@ -63,7 +63,7 @@ export const combineCommands: XanCommand[] = [
         description:
           'When concatenating rows, give a text file (use "-" for stdin) containing one path of CSV file to concatenate per line',
         descriptionCn:
-          '拼接行时,提供一个文本文件(使用"-"表示stdin),每行包含一个要拼接的CSV文件路径',
+          '拼接行时, 提供一个文本文件(使用"-"表示stdin), 每行包含一个要拼接的CSV文件路径',
         required: false,
       },
       {
@@ -72,7 +72,7 @@ export const combineCommands: XanCommand[] = [
         description:
           "When given a column name, --paths will be considered as CSV, and paths to CSV files to concatenate will be extracted from the selected column",
         descriptionCn:
-          "给定列名时,--paths将被视为CSV,要拼接的CSV文件路径将从选定的列中提取",
+          "给定列名时, --paths将被视为CSV, 要拼接的CSV文件路径将从选定的列中提取",
         required: false,
       },
       {
@@ -87,7 +87,7 @@ export const combineCommands: XanCommand[] = [
         type: "string",
         description:
           "Name of a column to prepend in the output of 'cat rows' indicating the path to source file",
-        descriptionCn: "在'cat rows'输出中添加的列名,指示源文件路径",
+        descriptionCn: "在'cat rows'输出中添加的列名, 指示源文件路径",
         required: false,
       },
       {
@@ -96,7 +96,7 @@ export const combineCommands: XanCommand[] = [
         description:
           "Preprocessing using only xan subcommands. See xan parallel -h for more information about preprocessing.",
         descriptionCn:
-          "仅使用xan子命令进行预处理.有关预处理的更多信息,请参阅xan parallel -h",
+          "仅使用xan子命令进行预处理. 有关预处理的更多信息, 请参阅xan parallel -h",
         required: false,
       },
       {
@@ -105,7 +105,7 @@ export const combineCommands: XanCommand[] = [
         description:
           "Run xan script at given path as preprocessing. See xan run -h for more information.",
         descriptionCn:
-          "运行给定路径的xan脚本作为预处理.有关更多信息,请参阅xan run -h",
+          "运行给定路径的xan脚本作为预处理. 有关更多信息, 请参阅xan run -h",
         required: false,
       },
       {
@@ -114,16 +114,16 @@ export const combineCommands: XanCommand[] = [
         description:
           "Preprocessing commands that will run directly in your own shell using the -c flag. See xan parallel -h for more information about preprocessing.",
         descriptionCn:
-          "将直接在您的shell中使用-c标志运行的预处理命令.有关预处理的更多信息,请参阅xan parallel -h",
+          "将直接在您的shell中使用-c标志运行的预处理命令. 有关预处理的更多信息, 请参阅xan parallel -h",
         required: false,
       },
       {
         name: "raw",
         type: "flag",
         description:
-          "Concatenate files as fast as possible, while skipping subsequent files' headers. Will not normalize the CSV stream at all while doing so, nor verify columns alignment. Only use for performance, and if you know what you are doing.",
+          "Concatenate files as fast as possible, while skipping subsequent files' headers. Will not normalize the CSV stream at all while doing so, nor verify columns alignment.",
         descriptionCn:
-          "尽可能快地拼接文件,同时跳过后续文件的头.这样做时不会规范化CSV流,也不会验证列对齐.仅用于性能,且如果您知道自己在做什么",
+          "尽可能快地拼接文件, 同时跳过后续文件的头. 这样做时不会规范化CSV流, 也不会验证列对齐.",
         required: false,
         default: false,
       },
@@ -215,16 +215,16 @@ export const combineCommands: XanCommand[] = [
       {
         name: "ignore-case",
         type: "flag",
-        description: "When set, joins are done case insensitively",
-        descriptionCn: "设置时,连接不区分大小写",
+        description: "Joins are done case insensitively",
+        descriptionCn: "连接不区分大小写",
         required: false,
         default: false,
       },
       {
         name: "nulls",
         type: "flag",
-        description: "When set, joins will work on empty fields",
-        descriptionCn: "设置时,连接将适用于空字段",
+        description: "Joins will work on empty fields",
+        descriptionCn: "连接将适用于空字段",
         required: false,
         default: false,
       },
@@ -285,7 +285,7 @@ export const combineCommands: XanCommand[] = [
         type: "flag",
         description:
           "When using --url-prefix, drop irrelevant parts of the urls to facilitate matches",
-        descriptionCn: "使用--url-prefix时,删除URL的不相关部分以方便匹配",
+        descriptionCn: "使用--url-prefix时, 删除URL的不相关部分以方便匹配",
         required: false,
         default: false,
       },
@@ -348,8 +348,8 @@ export const combineCommands: XanCommand[] = [
         name: "uniq",
         type: "flag",
         description:
-          "When set, identical consecutive lines will be dropped to keep only one line per sorted value",
-        descriptionCn: "设置时,将删除相同的连续行,仅保留每个排序值的一行",
+          "Identical consecutive lines will be dropped to keep only one line per sorted value",
+        descriptionCn: "删除相同的连续行, 仅保留每个排序值的一行",
         required: false,
         default: false,
       },
@@ -358,7 +358,7 @@ export const combineCommands: XanCommand[] = [
         type: "string",
         description:
           "Name of a column to prepend in the output of the command indicating the path to source file",
-        descriptionCn: "在命令输出中添加的列名,指示源文件路径",
+        descriptionCn: "在命令输出中添加的列名, 指示源文件路径",
         required: false,
       },
       {
@@ -366,7 +366,7 @@ export const combineCommands: XanCommand[] = [
         type: "string",
         description:
           "Give a text file containing one path of CSV file to concatenate per line",
-        descriptionCn: "提供一个文本文件,每行包含一个要拼接的CSV文件路径",
+        descriptionCn: "提供一个文本文件, 每行包含一个要拼接的CSV文件路径",
         required: false,
       },
       {
@@ -375,7 +375,7 @@ export const combineCommands: XanCommand[] = [
         description:
           "When given a column name, --paths will be considered as CSV, and paths to CSV files to merge will be extracted from the selected column",
         descriptionCn:
-          "给定列名时,--paths将被视为CSV,要合并的CSV文件路径将从选定的列中提取",
+          "给定列名时, --paths将被视为CSV, 要合并的CSV文件路径将从选定的列中提取",
         required: false,
       },
     ],

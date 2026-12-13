@@ -2,7 +2,7 @@ import { XanCommand } from "@/types/xan";
 
 /** Sort & deduplicate. */
 export const sortDedupCommands: XanCommand[] = [
-{
+  {
     id: "sort",
     name: "sort",
     description: "Sort CSV data",
@@ -12,16 +12,16 @@ export const sortDedupCommands: XanCommand[] = [
       {
         name: "select",
         type: "string",
-        description: "Select a subset of columns to sort by",
-        descriptionCn: "选择要排序的列子集",
+        description: "Select the columns to sort by",
+        descriptionCn: "选择要排序的列",
         required: true,
         isPositional: false,
       },
       {
         name: "reverse",
         type: "flag",
-        description: "Reverse sort order, i.e. descending order",
-        descriptionCn: "反转排序顺序,即降序",
+        description: "Descending order",
+        descriptionCn: "降序顺序",
         required: false,
         default: false,
       },
@@ -59,8 +59,8 @@ export const sortDedupCommands: XanCommand[] = [
       {
         name: "unstable",
         type: "flag",
-        description: "Unstable sort. Can improve performance",
-        descriptionCn: "不稳定排序,可以提高性能",
+        description: "Unstable sort",
+        descriptionCn: "不稳定排序",
         required: false,
         default: false,
       },
@@ -82,9 +82,8 @@ export const sortDedupCommands: XanCommand[] = [
       {
         name: "external",
         type: "flag",
-        description:
-          "Whether to use external sorting if you cannot fit the whole file in memory",
-        descriptionCn: "如果无法将整个文件放入内存,是否使用外部排序",
+        description: "External sorting",
+        descriptionCn: "外部排序",
         required: false,
         default: false,
       },
@@ -108,7 +107,7 @@ export const sortDedupCommands: XanCommand[] = [
         name: "compress",
         type: "flag",
         description: "When using --external, compress temporary chunks on disk",
-        descriptionCn: "使用--external时,压缩磁盘上的临时块",
+        descriptionCn: "使用--external时, 压缩磁盘上的临时块",
         required: false,
         default: false,
       },
@@ -124,13 +123,13 @@ export const sortDedupCommands: XanCommand[] = [
         name: "cells",
         type: "flag",
         description: "Sort the selected cell values instead of the file itself",
-        descriptionCn: "排序选定的单元格值,而不是文件本身",
+        descriptionCn: "排序选定的单元格值, 而不是文件本身",
         required: false,
         default: false,
       },
     ],
   },
-{
+  {
     id: "dedup",
     name: "dedup",
     description: "Deduplicate a CSV file",
@@ -140,8 +139,8 @@ export const sortDedupCommands: XanCommand[] = [
       {
         name: "select",
         type: "string",
-        description: "Select a subset of columns to on which to deduplicate",
-        descriptionCn: "选择要去重的列子集",
+        description: "Select the columns to on which to deduplicate",
+        descriptionCn: "选择要去重的列",
         required: false,
       },
       {
@@ -155,27 +154,24 @@ export const sortDedupCommands: XanCommand[] = [
       {
         name: "sorted",
         type: "flag",
-        description:
-          "Use if you know your file is already sorted on the deduplication selection",
-        descriptionCn: "如果您知道文件已按去重选择排序,请使用此选项",
+        description: "Files sorted",
+        descriptionCn: "文件已排序",
         required: false,
         default: false,
       },
       {
         name: "keep-last",
         type: "flag",
-        description:
-          "Keep the last row having a specific identity, rather than the first one",
-        descriptionCn: "保留具有特定身份的最后一行,而不是第一行",
+        description: "Keep the last row",
+        descriptionCn: "保留最后一行",
         required: false,
         default: false,
       },
       {
         name: "external",
         type: "flag",
-        description:
-          "Use an external btree index to keep the index on disk and avoid overflowing RAM",
-        descriptionCn: "使用外部B树索引将索引保留在磁盘上,避免内存溢出",
+        description: "Use an external btree index to keep the index on disk",
+        descriptionCn: "使用外部B树索引将索引保留在磁盘上",
         required: false,
         default: false,
       },
@@ -193,7 +189,7 @@ export const sortDedupCommands: XanCommand[] = [
         description:
           "Evaluate an expression to decide whether to keep a newly seen row. Column names are prefixed with current_ and new_",
         descriptionCn:
-          "评估表达式以决定是否保留新看到的行.列名以current_和new_为前缀",
+          "评估表达式以决定是否保留新看到的行. 列名以current_和new_为前缀",
         required: false,
       },
       {
@@ -201,12 +197,12 @@ export const sortDedupCommands: XanCommand[] = [
         type: "string",
         description:
           "Add a column with given name indicating whether a row is duplicated",
-        descriptionCn: "添加一个给定名称的列,指示行是否重复",
+        descriptionCn: "添加一个给定名称的列, 指示行是否重复",
         required: false,
       },
     ],
   },
-{
+  {
     id: "shuffle",
     name: "shuffle",
     description: "Shuffle CSV data",
@@ -226,7 +222,7 @@ export const sortDedupCommands: XanCommand[] = [
         description:
           "Shuffle the file without buffering it into memory. Only works if target is seekable (no stdin etc.)",
         descriptionCn:
-          "在不将文件缓冲到内存的情况下打乱文件.仅在目标可寻址时有效(不支持stdin等)",
+          "在不将文件缓冲到内存的情况下打乱文件. 仅在目标可寻址时有效(不支持stdin等)",
         required: false,
         default: false,
       },

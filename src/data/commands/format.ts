@@ -21,7 +21,7 @@ export const formatCommands: XanCommand[] = [
         type: "string",
         description:
           "Column mappings or pattern and replacement when using --replace",
-        descriptionCn: "列映射,或使用--replace时的模式和替换",
+        descriptionCn: "列映射, 或使用--replace时的模式和替换",
         required: false,
         isPositional: true,
       },
@@ -44,7 +44,7 @@ export const formatCommands: XanCommand[] = [
         type: "flag",
         description:
           "Transform the column name so that they are safe to be used as identifiers",
-        descriptionCn: "转换列名,使其可安全用作标识符",
+        descriptionCn: "转换列名, 使其可安全用作标识符",
         required: false,
         default: false,
       },
@@ -138,7 +138,7 @@ export const formatCommands: XanCommand[] = [
         type: "string",
         description:
           "Evaluate an expression to split cells instead of using a simple separator",
-        descriptionCn: "评估表达式以拆分单元格,而不是使用简单的分隔符",
+        descriptionCn: "评估表达式以拆分单元格, 而不是使用简单的分隔符",
         required: false,
       },
       {
@@ -162,7 +162,7 @@ export const formatCommands: XanCommand[] = [
         type: "string",
         description:
           "New names for the exploded columns. Must be written in CSV format if exploding multiple columns",
-        descriptionCn: "展开列的新名称.如果展开多列,必须以CSV格式写入",
+        descriptionCn: "展开列的新名称. 如果展开多列, 必须以CSV格式写入",
         required: false,
       },
       {
@@ -186,7 +186,7 @@ export const formatCommands: XanCommand[] = [
         type: "flag",
         description:
           "When exploding multiple columns at once, pad shorter splits to align them with the longest one instead of erroring",
-        descriptionCn: "一次展开多列时,填充较短的拆分以与最长的对齐,而不是报错",
+        descriptionCn: "一次展开多列时, 填充较短的拆分以与最长的对齐,而不是报错",
         required: false,
         default: false,
       },
@@ -222,7 +222,7 @@ export const formatCommands: XanCommand[] = [
         description:
           "Pluralize (supporting only very simple English-centric cases) the imploded column names. Does not work with -r, --rename.",
         descriptionCn:
-          "复数化合并的列名(仅支持非常简单的以英语为中心的情况).不适用于-r, --rename",
+          "复数化合并的列名(仅支持非常简单的以英语为中心的情况). 不适用于-r, --rename",
         required: false,
         default: false,
       },
@@ -231,7 +231,7 @@ export const formatCommands: XanCommand[] = [
         type: "string",
         description:
           "New name for the diverging column. Does not work with -P, --pluralize.",
-        descriptionCn: "差异列的新名称.不适用于-P, --pluralize",
+        descriptionCn: "差异列的新名称. 不适用于-P, --pluralize",
         required: false,
       },
       {
@@ -465,7 +465,7 @@ export const formatCommands: XanCommand[] = [
         name: "encoding",
         type: "string",
         description: "Encoding to read on disk. Will default to utf-8",
-        descriptionCn: "磁盘上读取的编码.默认为utf-8",
+        descriptionCn: "磁盘上读取的编码. 默认为utf-8",
         required: false,
         default: "utf-8",
       },
@@ -528,7 +528,7 @@ export const formatCommands: XanCommand[] = [
         type: "flag",
         description:
           "Write the result in a temporary file and replace input file with it when finished",
-        descriptionCn: "将结果写入临时文件,完成后用其替换输入文件",
+        descriptionCn: "将结果写入临时文件, 完成后用其替换输入文件",
         required: false,
         default: false,
       },
@@ -692,7 +692,7 @@ export const formatCommands: XanCommand[] = [
         type: "select",
         description:
           "Input format (will be inferred from file extension if not given)",
-        descriptionCn: "输入格式 (如果未给出,将从文件扩展名推断)",
+        descriptionCn: "输入格式 (如果未给出, 将从文件扩展名推断)",
         required: false,
         options: [
           "ods",
@@ -791,7 +791,7 @@ export const formatCommands: XanCommand[] = [
         name: "column",
         type: "string",
         description: "Name of the column to create (text lines)",
-        descriptionCn: "要创建的列的名称)",
+        descriptionCn: "要创建的列的名称",
         required: false,
       },
       {

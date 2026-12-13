@@ -5,7 +5,7 @@ export const transformCommands: XanCommand[] = [
 {
     id: "select",
     name: "select",
-    description: "Select columns from a CSV file",
+    description: "Select the columns from a CSV file",
     descriptionCn: "从 CSV 文件中选择列",
     category: "Add, transform, drop and move columns",
     parameters: [
@@ -181,7 +181,7 @@ export const transformCommands: XanCommand[] = [
         description:
           "Similar to -B/--byte-offset but will accumulate the written offset size in bytes",
         descriptionCn:
-          "类似于-B/--byte-offset,但将累加写入的偏移量大小(以字节为单位)",
+          "类似于-B/--byte-offset, 但将累加写入的偏移量大小(以字节为单位)",
         required: false,
         default: false,
       },
@@ -206,7 +206,7 @@ export const transformCommands: XanCommand[] = [
         type: "string",
         description:
           "Fill empty cells using provided value instead of using last non-empty value",
-        descriptionCn: "使用提供的值填充空单元格,而不是使用最后一个非空值",
+        descriptionCn: "使用提供的值填充空单元格, 而不是使用最后一个非空值",
         required: false,
       },
     ],
@@ -275,7 +275,7 @@ export const transformCommands: XanCommand[] = [
       {
         name: "groupby",
         type: "string",
-        description: "Select columns to group by",
+        description: "Select the columns to group by",
         descriptionCn: "选择分组列",
         required: false,
       },

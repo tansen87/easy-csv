@@ -2,7 +2,7 @@ import { XanCommand } from "@/types/xan";
 
 /** Split a CSV file into multiple. */
 export const partitionCommands: XanCommand[] = [
-{
+  {
     id: "split",
     name: "split",
     description: "Split CSV data into chunks",
@@ -14,7 +14,7 @@ export const partitionCommands: XanCommand[] = [
         type: "string",
         description:
           "Where to write the chunks. Defaults to current working directory",
-        descriptionCn: "写入分块的目录,默认为当前工作目录",
+        descriptionCn: "写入分块的目录, 默认为当前工作目录",
         required: false,
       },
       {
@@ -31,7 +31,7 @@ export const partitionCommands: XanCommand[] = [
         description:
           "Divide the file into at most <n> chunks having roughly the same number of records",
         descriptionCn:
-          "将文件分割为最多 <n> 个分块,每个分块包含大致相同数量的行数",
+          "将文件分割为最多 <n> 个分块, 每个分块包含大致相同数量的行数",
         required: false,
       },
       {
@@ -39,7 +39,7 @@ export const partitionCommands: XanCommand[] = [
         type: "flag",
         description:
           "When used with -c/--chunks, output the byte offsets of found segments instead",
-        descriptionCn: "与 -c/--chunks 一起使用时,输出找到的分段的字节偏移量",
+        descriptionCn: "与 -c/--chunks 一起使用时, 输出找到的分段的字节偏移量",
         required: false,
         default: false,
       },
@@ -54,7 +54,7 @@ export const partitionCommands: XanCommand[] = [
       },
     ],
   },
-{
+  {
     id: "partition",
     name: "partition",
     description: "Partition CSV data based on a column value",
@@ -90,15 +90,14 @@ export const partitionCommands: XanCommand[] = [
         type: "number",
         description:
           "Truncate the partition column after the specified number of bytes when creating the output file",
-        descriptionCn: "创建输出文件时,将分区列截断为指定的字节数",
+        descriptionCn: "创建输出文件时, 将分区列截断为指定的字节数",
         required: false,
       },
       {
         name: "sorted",
         type: "flag",
-        description:
-          "Use this flag if you know the file is sorted on the partition column in advance",
-        descriptionCn: "如果文件已按分区列排序,请使用此标志",
+        description: "Files sorted",
+        descriptionCn: "文件已排序",
         required: false,
         default: false,
       },
