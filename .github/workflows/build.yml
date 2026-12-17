@@ -1,11 +1,9 @@
 name: Build
 
 on:
-  # Automatic runs are release/tag only; pushes to main and pull requests no
-  # longer start GitHub Actions. Use "Run workflow" for a manual build.
-  push:
-    tags:
-      - "*"
+  # Manual builds only: pushing a tag (or anything else) must not start this
+  # workflow — tags are handled exclusively by release.yml. Use "Run workflow"
+  # from the Actions tab when a standalone build gate is needed.
   workflow_dispatch:
 
 jobs:
