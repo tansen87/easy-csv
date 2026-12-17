@@ -1,0 +1,24 @@
+name: Perm Probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Show token permissions and try creating a draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "--- GET release by tag ---"
+          curl -s -o /dev/null -w "status=%{http_code}\n" -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/releases/tags/v0.8.8"
+          echo "--- POST create draft release probe-temp ---"
+          curl -s -w "\nstatus=%{http_code}\n" -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/releases" \
+            -d '{"tag_name":"probe-temp","name":"probe-temp","draft":true}'
