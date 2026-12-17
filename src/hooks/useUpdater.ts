@@ -111,7 +111,9 @@ export function useUpdater({
 
   const install = useCallback(async () => {
     const session = updateInfo;
-    if (!session?.update) return;
+    // Gitee sessions carry the installer URL instead of a plugin handle, so
+    // availability (not `update`) is the gate.
+    if (!session?.available) return;
 
     setIsInstalling(true);
     setError(null);

@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { UpdateSource } from "@/services/update";
 
 export function useAppSettings(
   showToastRef: React.RefObject<
@@ -13,6 +14,8 @@ export function useAppSettings(
   const [minimizeToTray, setMinimizeToTray] = useState(true);
   const [doubleClickFitView, setDoubleClickFitView] = useState(true);
   const [autoCheckUpdate, setAutoCheckUpdate] = useState(true);
+  /** Single source for app updates and plugins: GitHub (default) or Gitee. */
+  const [updateSource, setUpdateSource] = useState<UpdateSource>("github");
   /** Parallel run limit; the backend clamps to 1..=16. */
   const [maxConcurrentRuns, setMaxConcurrentRuns] = useState(4);
   /** Log file retention in days; 0 = memory only. */
@@ -104,6 +107,18 @@ export function useAppSettings(
     }
   }, [showToastRef]);
 
+  const loadUpdateSource = useCallback(async () => {
+    try {
+      const saved = await invoke<string | null>("get_update_source");
+      if (saved === "github" || saved === "gitee") setUpdateSource(saved);
+    } catch (error) {
+      showToastRef.current(
+        `Failed to load update source setting: ${error}`,
+        "error",
+      );
+    }
+  }, [showToastRef]);
+
   const loadMaxConcurrentRuns = useCallback(async () => {
     try {
       const saved = await invoke<number | null>("get_max_concurrent_runs");
@@ -149,6 +164,7 @@ export function useAppSettings(
       loadMinimizeToTray(),
       loadDoubleClickFitView(),
       loadAutoCheckUpdate(),
+      loadUpdateSource(),
       loadMaxConcurrentRuns(),
       loadLogRetentionDays(),
       loadAutoShowLogPanel(),
@@ -161,6 +177,7 @@ export function useAppSettings(
     loadMinimizeToTray,
     loadDoubleClickFitView,
     loadAutoCheckUpdate,
+    loadUpdateSource,
     loadMaxConcurrentRuns,
     loadLogRetentionDays,
     loadAutoShowLogPanel,
@@ -181,6 +198,8 @@ export function useAppSettings(
     setDoubleClickFitView,
     autoCheckUpdate,
     setAutoCheckUpdate,
+    updateSource,
+    setUpdateSource,
     maxConcurrentRuns,
     setMaxConcurrentRuns,
     logRetentionDays,

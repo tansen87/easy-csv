@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::get_resources_dir;
 use crate::plugins::{self, PLATFORM_DIR};
 
-/// Where the catalog comes from, tried in order.
+/// Default catalog sources, tried in order.
 ///
 /// Unlike updater `endpoints`, this list is safe to extend because
 /// the fallback here is written by us and triggers on *any* failure, timeouts
@@ -28,20 +28,54 @@ use crate::plugins::{self, PLATFORM_DIR};
 /// considerably more often. Integrity does not depend on which source answers:
 /// both serve the same signed manifest, and the manifest pins every asset by
 /// size and sha256.
-const CATALOG_URLS: [&str; 2] = [
+const GITHUB_CATALOG_URLS: [&str; 2] = [
   "https://github.com/tansen87/easy-csv-plugins/releases/latest/download/catalog.json",
   "https://cdn.jsdelivr.net/gh/tansen87/easy-csv-plugins@main/catalog.json",
 ];
 
+/// The Gitee mirror of the plugin repository. The catalog is committed to
+/// `main` by the same workflow that publishes the GitHub release, and Gitee's
+/// raw endpoint redirects to `raw.giteeusercontent.com` (both allowed below).
+const GITEE_CATALOG_URL: &str =
+  "https://gitee.com/tansen87/easy-csv-plugins/raw/main/catalog.json";
+
+/// The Gitee mirror's repository slug, used to rewrite GitHub release asset
+/// URLs to their Gitee equivalents when the Gitee plugin source is selected.
+pub const GITEE_PLUGIN_REPO: &str = "https://gitee.com/tansen87/easy-csv-plugins";
+/// The GitHub plugin repository slug that `GITEE_PLUGIN_REPO` mirrors.
+pub const GITHUB_PLUGIN_REPO: &str = "https://github.com/tansen87/easy-csv-plugins";
+
+/// Catalog URLs for the chosen plugin source.
+///
+/// Gitee is tried first for the Gitee source, with the GitHub-hosted signed
+/// manifest kept as a fallback: reaching Gitee can fail too, and the signature
+/// check makes either host equally safe. Integrity never depends on the host.
+pub fn catalog_urls_for(source: &str) -> Vec<&'static str> {
+  if source == "gitee" {
+    vec![
+      GITEE_CATALOG_URL,
+      GITHUB_CATALOG_URLS[0],
+      GITHUB_CATALOG_URLS[1],
+    ]
+  } else {
+    GITHUB_CATALOG_URLS.to_vec()
+  }
+}
+
 /// Hosts the app will download from. Integrity does not depend on the host (see
 /// the module comment), but a compromised catalog must not be able to point the
 /// app at arbitrary hosts — or at something listening on localhost.
-const ALLOWED_HOSTS: [&str; 5] = [
+const ALLOWED_HOSTS: [&str; 8] = [
   "github.com",
   "objects.githubusercontent.com",
   "release-assets.githubusercontent.com",
   "raw.githubusercontent.com",
   "cdn.jsdelivr.net",
+  // Gitee plugin source: the web host redirects raw files to the first host
+  // and release attachments to the second.
+  "gitee.com",
+  "raw.giteeusercontent.com",
+  "foruda.gitee.com",
 ];
 
 /// How long a cached catalog is used without asking GitHub again.
@@ -104,6 +138,10 @@ pub struct Catalog {
 struct CachedCatalog {
   fetched_at: u64,
   catalog: Catalog,
+  /// Which plugin source produced this cache entry. Missing in cache files
+  /// written before the setting existed, which makes them refetch once.
+  #[serde(default)]
+  source: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -419,7 +457,7 @@ async fn fetch_one(client: &reqwest::Client, base: &str) -> Result<Catalog, Stri
 /// Failures are kept per source and joined, because "could not connect" on its
 /// own gives the user nothing to act on — naming which of the two sources was
 /// tried is what makes the message worth showing.
-async fn fetch_catalog() -> Result<Catalog, String> {
+async fn fetch_catalog(source: &str) -> Result<Catalog, String> {
   let client = reqwest::Client::builder()
     .connect_timeout(CONNECT_TIMEOUT)
     .read_timeout(READ_TIMEOUT)
@@ -427,7 +465,7 @@ async fn fetch_catalog() -> Result<Catalog, String> {
     .map_err(|error| format!("could not create the HTTP client: {error}"))?;
 
   let mut failures: Vec<String> = Vec::new();
-  for base in CATALOG_URLS {
+  for base in catalog_urls_for(source) {
     match fetch_one(&client, base).await {
       Ok(catalog) => return Ok(catalog),
       Err(error) => failures.push(format!("{}: {error}", source_label(base))),
@@ -448,7 +486,9 @@ async fn fetch_catalog() -> Result<Catalog, String> {
 /// Deliberately hand-written rather than derived from the URL: the user needs to
 /// know "GitHub" or "the mirror", not a hostname they cannot do anything about.
 fn source_label(base: &str) -> &'static str {
-  if base.contains("github.com") {
+  if base.contains("gitee.com") {
+    "Gitee"
+  } else if base.contains("github.com") {
     "GitHub"
   } else if base.contains("jsdelivr.net") {
     "the mirror"
@@ -473,13 +513,15 @@ pub struct ResolvedCatalog {
 /// verified and cached. Falls back to a stale cache when the network is down, so
 /// being offline degrades the settings page instead of breaking it.
 pub async fn current_catalog(refresh: bool) -> Result<ResolvedCatalog, String> {
+  let source = crate::config::update_source();
   let cached = load_cache();
   // A `refresh` forces a network round trip; the TTL is what makes opening the
-  // settings tab cheap.
+  // settings tab cheap. A cache entry from another source is not fresh: the
+  // source setting decides which host should answer.
   let fresh_enough = !refresh
-    && cached
-      .as_ref()
-      .is_some_and(|entry| now_secs().saturating_sub(entry.fetched_at) < CACHE_TTL_SECS);
+    && cached.as_ref().is_some_and(|entry| {
+      entry.source == source && now_secs().saturating_sub(entry.fetched_at) < CACHE_TTL_SECS
+    });
 
   if fresh_enough {
     let entry = cached.expect("checked above");
@@ -490,7 +532,7 @@ pub async fn current_catalog(refresh: bool) -> Result<ResolvedCatalog, String> {
     });
   }
 
-  match fetch_catalog().await {
+  match fetch_catalog(&source).await {
     Ok(catalog) => {
       // Rollback guard: refusing an older catalog stops a replay of an older
       // (but validly signed) manifest. The trade-off is that a re-published
@@ -507,6 +549,7 @@ pub async fn current_catalog(refresh: bool) -> Result<ResolvedCatalog, String> {
       save_cache(&CachedCatalog {
         fetched_at,
         catalog: catalog.clone(),
+        source: source.clone(),
       });
       Ok(ResolvedCatalog {
         catalog,
@@ -810,7 +853,10 @@ mod tests {
   fn every_catalog_source_is_reachable_through_the_allowlist() {
     // A source that the allowlist rejects can never be fetched, so it would not
     // be a fallback — it would just be a longer wait followed by the same error.
-    for base in CATALOG_URLS {
+    for base in catalog_urls_for("github")
+      .into_iter()
+      .chain(catalog_urls_for("gitee"))
+    {
       assert!(
         allowed_url(base, false),
         "{base} is not allowed by the host allowlist, so it can never be used"
@@ -823,11 +869,22 @@ mod tests {
   }
 
   #[test]
+  fn gitee_plugin_source_prefers_the_gitee_catalog() {
+    let gitee = catalog_urls_for("gitee");
+    assert_eq!(gitee[0], GITEE_CATALOG_URL);
+    assert!(gitee.iter().any(|url| url.contains("github.com")));
+    // GitHub stays untouched: Gitee is only tried when explicitly selected.
+    let github = catalog_urls_for("github");
+    assert!(github.iter().all(|url| !url.contains("gitee.com")));
+    assert_eq!(github.len(), GITHUB_CATALOG_URLS.len());
+  }
+
+  #[test]
   fn the_mirror_points_at_main_not_at_a_release() {
     // The whole reason the mirror works is that the release workflow commits the
     // catalog back to `main`. Pointing it at `/releases/...` would make it a
     // duplicate of the primary source rather than a fallback.
-    let mirror = CATALOG_URLS
+    let mirror = GITHUB_CATALOG_URLS
       .iter()
       .find(|url| url.contains("jsdelivr.net"))
       .expect("a mirror must be configured");
@@ -839,18 +896,37 @@ mod tests {
       !mirror.contains("/releases/"),
       "the mirror must not use a release asset: {mirror}"
     );
+    assert!(GITEE_CATALOG_URL.contains("/raw/main/"));
   }
 
   #[test]
   fn failures_name_the_source_that_failed() {
-    // Both sources must be distinguishable in the message; otherwise a user
-    // cannot tell whether GitHub or the mirror is the one being blocked.
-    assert_eq!(source_label(CATALOG_URLS[0]), "GitHub");
-    assert_eq!(source_label(CATALOG_URLS[1]), "the mirror");
+    // Sources must be distinguishable in the message; otherwise a user cannot
+    // tell which host is the one being blocked.
+    assert_eq!(source_label(GITHUB_CATALOG_URLS[0]), "GitHub");
+    assert_eq!(source_label(GITHUB_CATALOG_URLS[1]), "the mirror");
+    assert_eq!(source_label(GITEE_CATALOG_URL), "Gitee");
     assert_eq!(
       source_label("https://example.test/catalog.json"),
       "a catalog source"
     );
+  }
+
+  #[test]
+  fn gitee_redirect_hosts_are_allowed() {
+    assert!(allowed_url(
+      "https://gitee.com/tansen87/easy-csv-plugins/releases/download/xan-v0.61.0/xan.exe",
+      false
+    ));
+    assert!(allowed_url(
+      "https://raw.giteeusercontent.com/tansen87/easy-csv-plugins/raw/main/catalog.json?signature=x",
+      false
+    ));
+    assert!(allowed_url(
+      "https://foruda.gitee.com/attach_file/1/xan.exe?token=x",
+      false
+    ));
+    assert!(!allowed_url("https://gitee.com.evil.example/x", false));
   }
 
   #[test]

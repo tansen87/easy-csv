@@ -55,6 +55,8 @@ function renderDialog(overrides: Record<string, unknown> = {}) {
     onDoubleClickFitViewChange: vi.fn(),
     autoCheckUpdate: true,
     onAutoCheckUpdateChange: vi.fn(),
+    updateSource: "github",
+    onUpdateSourceChange: vi.fn(),
     maxConcurrentRuns: 4,
     onMaxConcurrentRunsChange: vi.fn(),
     logRetentionDays: 7,

@@ -388,6 +388,8 @@ export interface Translations {
   updateSection: string;
   settingsAutoCheckUpdate: string;
   settingsAutoCheckUpdateDesc: string;
+  settingsUpdateSource: string;
+  settingsUpdateSourceDesc: string;
 
   // HelpDialog
   searchPlaceholder: string;

@@ -6,6 +6,7 @@ import { useLanguage } from "@/i18n";
 import { useTheme } from "@/components/setting/ThemeProvider";
 import { useScrollSpy } from "@/hooks/useScrollSpy";
 import { AIConfig } from "@/services/ai/types";
+import type { UpdateSource } from "@/services/update";
 import type { DelimiterMode } from "@/types/xan";
 import type { ShortcutActionId, ShortcutMap } from "@/lib/shortcuts";
 import { countMatches, filterSettings } from "@/utils/settingsSearch";
@@ -51,6 +52,10 @@ interface SettingsDialogProps {
   onDoubleClickFitViewChange: (value: boolean) => void;
   autoCheckUpdate: boolean;
   onAutoCheckUpdateChange: (value: boolean) => void;
+  updateSource: UpdateSource;
+  onUpdateSourceChange: (value: UpdateSource) => void;
+  /** Bumped after saving so the plugin list reloads from the new source. */
+  catalogRevision?: number;
   /** Parallel run limit. */
   maxConcurrentRuns: number;
   onMaxConcurrentRunsChange: (value: number) => void;
@@ -105,6 +110,9 @@ export function SettingsDialog({
   onDoubleClickFitViewChange,
   autoCheckUpdate,
   onAutoCheckUpdateChange,
+  updateSource,
+  onUpdateSourceChange,
+  catalogRevision,
   maxConcurrentRuns,
   onMaxConcurrentRunsChange,
   logRetentionDays,
@@ -313,6 +321,9 @@ export function SettingsDialog({
               onDoubleClickFitViewChange={onDoubleClickFitViewChange}
               autoCheckUpdate={autoCheckUpdate}
               onAutoCheckUpdateChange={onAutoCheckUpdateChange}
+              updateSource={updateSource}
+              onUpdateSourceChange={onUpdateSourceChange}
+              catalogRevision={catalogRevision}
               maxConcurrentRuns={maxConcurrentRuns}
               onMaxConcurrentRunsChange={onMaxConcurrentRunsChange}
               logRetentionDays={logRetentionDays}

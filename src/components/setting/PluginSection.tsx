@@ -22,6 +22,8 @@ interface PluginSectionProps {
   name: string;
   /** Position in `SETTINGS_GROUPS`; the heading's `01`…`09`. */
   index: number;
+  /** Bumped when settings are saved so the catalog reloads for a new source. */
+  catalogRevision?: number;
   showToast: (
     message: string,
     type?: "info" | "success" | "warning" | "error",
@@ -46,6 +48,7 @@ export function PluginSection({
   sectionId,
   name,
   index,
+  catalogRevision,
   showToast,
 }: PluginSectionProps) {
   const { t } = useLanguage();
@@ -65,7 +68,11 @@ export function PluginSection({
     refresh,
     reload,
     dismissError,
-  } = usePluginCatalog({ showToast, auto: true });
+  } = usePluginCatalog({
+    showToast,
+    auto: true,
+    reloadKey: catalogRevision,
+  });
 
   const [pendingUninstall, setPendingUninstall] = useState<CatalogEntry | null>(
     null,

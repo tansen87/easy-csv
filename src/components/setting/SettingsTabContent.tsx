@@ -30,6 +30,7 @@ import {
 } from "@/services/ai/types";
 import { loadProviderApiKey } from "@/services/ai";
 import type { DelimiterMode } from "@/types/xan";
+import type { UpdateSource } from "@/services/update";
 import type { ShortcutActionId, ShortcutMap } from "@/lib/shortcuts";
 import { SettingsRow } from "./SettingsRow";
 import { ACCENTS, type Accent } from "./ThemeProvider";
@@ -67,6 +68,11 @@ interface SettingsTabContentProps {
   onDoubleClickFitViewChange: (value: boolean) => void;
   autoCheckUpdate: boolean;
   onAutoCheckUpdateChange: (value: boolean) => void;
+  /** Single source for app updates and plugins: GitHub (default) or Gitee. */
+  updateSource: UpdateSource;
+  onUpdateSourceChange: (value: UpdateSource) => void;
+  /** Bumped after settings are saved so the plugin list reloads from the new source. */
+  catalogRevision?: number;
   /** Parallel run limit; backend clamps to 1..=16. */
   maxConcurrentRuns: number;
   onMaxConcurrentRunsChange: (value: number) => void;
@@ -249,6 +255,9 @@ export function SettingsTabContent({
   onDoubleClickFitViewChange,
   autoCheckUpdate,
   onAutoCheckUpdateChange,
+  updateSource,
+  onUpdateSourceChange,
+  catalogRevision,
   maxConcurrentRuns,
   onMaxConcurrentRunsChange,
   logRetentionDays,
@@ -509,6 +518,20 @@ export function SettingsTabContent({
           />
         );
 
+      case "updateSource":
+        return (
+          <SegmentChoice
+            ariaLabel={row.title}
+            value={updateSource}
+            onChange={onUpdateSourceChange}
+            options={[
+              { label: "GitHub", value: "github" as const },
+              { label: "Gitee", value: "gitee" as const },
+            ]}
+            width={200}
+          />
+        );
+
       case "action":
         if (row.id === "open-logs-dir") {
           return (
@@ -736,6 +759,7 @@ export function SettingsTabContent({
       case "language":
       case "theme":
       case "accent":
+      case "updateSource":
         return undefined;
       default: {
         const unhandled: never = row.control;
@@ -789,6 +813,7 @@ export function SettingsTabContent({
                     sectionId={sectionElementId(group.id)}
                     name={group.name}
                     index={group.index}
+                    catalogRevision={catalogRevision}
                     showToast={showToast}
                   />
                 </section>

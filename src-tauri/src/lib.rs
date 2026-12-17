@@ -46,6 +46,8 @@ pub fn invoke_handler() -> Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync>
     config::set_double_click_fit_view,
     config::get_auto_check_update,
     config::set_auto_check_update,
+    config::get_update_source,
+    config::set_update_source,
     config::get_max_concurrent_runs,
     config::set_max_concurrent_runs,
     config::get_plugin_download_prefix,
@@ -111,6 +113,8 @@ pub fn invoke_handler() -> Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync>
     config::set_auto_show_log_panel,
     config::get_shortcuts,
     config::set_shortcuts,
-    update::get_install_form
+    update::get_install_form,
+    update::check_gitee_update,
+    update::install_gitee_update
   ])
 }

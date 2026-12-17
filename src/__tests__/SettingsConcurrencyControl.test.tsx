@@ -55,6 +55,8 @@ function renderSettings(maxConcurrentRuns: number) {
         onDoubleClickFitViewChange={vi.fn()}
         autoCheckUpdate={true}
         onAutoCheckUpdateChange={vi.fn()}
+        updateSource="github"
+        onUpdateSourceChange={vi.fn()}
         maxConcurrentRuns={maxConcurrentRuns}
         onMaxConcurrentRunsChange={onMaxConcurrentRunsChange}
         logRetentionDays={7}

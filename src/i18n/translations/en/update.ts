@@ -31,6 +31,9 @@ export const enUpdate = {
     "The installation type could not be detected - download the update manually",
 
   updateSection: "Check for updates",
+  settingsUpdateSource: "Update source",
+  settingsUpdateSourceDesc:
+    "Where app updates and the plugin catalog / plugin downloads come from",
   settingsAutoCheckUpdate: "Auto-check for updates",
   settingsAutoCheckUpdateDesc: "When enabled, silently check for updates",
 };

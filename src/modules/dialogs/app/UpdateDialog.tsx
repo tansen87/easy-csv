@@ -85,16 +85,31 @@ export function UpdateDialog({
   if (!isOpen) return null;
 
   const handleOpenRelease = () => {
-    openUrl(RELEASES_PAGE_URL);
+    openUrl(updateInfo?.releasePageUrl || RELEASES_PAGE_URL);
     onClose();
   };
 
   // The updater cannot write to a deb / unpacked install, nor to an app bundle
   // in a system directory, so the one-click path is withheld there and the
-  // manual download is promoted instead.
-  const canSelfUpdate = installForm?.canSelfUpdate ?? true;
+  // manual download is promoted instead. A Gitee check carries its own
+  // capability flag: only Windows has an in-app installer path.
+  const isGitee = updateInfo?.source === "gitee";
+  const layoutCanSelfUpdate = installForm?.canSelfUpdate ?? true;
+  const giteeCanSelfUpdate = isGitee
+    ? (updateInfo?.giteeDownload?.canSelfUpdate ?? false)
+    : true;
+  const canSelfUpdate = layoutCanSelfUpdate && giteeCanSelfUpdate;
   const formLabel = installFormLabel(t, installForm);
-  const blockedReason = canSelfUpdate ? null : formLabel;
+  const blockedReason = canSelfUpdate
+    ? null
+    : isGitee
+      ? t.updateManualDownloadHint
+      : formLabel;
+  const sourceLabel = isGitee ? "Gitee Releases" : "GitHub Releases";
+  // GitHub sessions hold a plugin handle; Gitee sessions an installer URL.
+  const hasInstaller = isGitee
+    ? !!updateInfo?.giteeDownload
+    : !!updateInfo?.update;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -163,7 +178,7 @@ export function UpdateDialog({
                   onClick={handleOpenRelease}
                   className="text-primary underline hover:text-primary/80"
                 >
-                  GitHub Releases
+                  {sourceLabel}
                 </button>
                 {updateInfo.date && (
                   <span className="ml-3">
@@ -311,7 +326,7 @@ export function UpdateDialog({
               <Button
                 size="sm"
                 onClick={onInstall}
-                disabled={isInstalling || !canSelfUpdate || !updateInfo.update}
+                disabled={isInstalling || !canSelfUpdate || !hasInstaller}
                 title={blockedReason ?? undefined}
               >
                 {isInstalling ? t.updateInstalling : t.updateDownloadAndInstall}

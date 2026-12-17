@@ -23,6 +23,12 @@ pub struct AppConfig {
   /// Master switch for the silent update check that runs shortly after launch.
   /// Checking never installs anything by itself.
   pub auto_check_update: Option<bool>,
+  /// The single source host for app updates, the plugin catalog and plugin
+/// downloads: `"github"` (default) or `"gitee"`. GitHub app updates go through
+/// `tauri-plugin-updater`; Gitee app updates are served by the commands in
+/// `update.rs` (public API, no credential stored). Plugins follow the same value
+/// (`plugin_catalog.rs` / `plugin_install.rs`).
+  pub update_source: Option<String>,
   /// Optional URL prefix prepended to plugin download URLs, for users behind a
   /// slow or blocked route to GitHub. Purely a transport hint:
   /// every download is still checked against the size and sha256 pinned in the
@@ -54,6 +60,7 @@ impl Default for AppConfig {
       minimize_to_tray: None,
       double_click_fit_view: Some(true),
       auto_check_update: Some(true),
+      update_source: Some("github".to_string()),
       plugin_download_prefix: None,
       max_concurrent_runs: None,
       log_retention_days: None,
@@ -532,6 +539,7 @@ pub fn load_config() -> Result<AppConfig, String> {
   let double_click_fit_view =
     get_config_string("double_click_fit_view").and_then(|v| v.parse().ok());
   let auto_check_update = get_config_string("auto_check_update").and_then(|v| v.parse().ok());
+  let update_source = get_config_string("update_source");
   let plugin_download_prefix = get_config_string("plugin_download_prefix");
   let max_concurrent_runs = get_config_string("max_concurrent_runs").and_then(|v| v.parse().ok());
   let log_retention_days = get_config_string("log_retention_days").and_then(|v| v.parse().ok());
@@ -547,6 +555,7 @@ pub fn load_config() -> Result<AppConfig, String> {
     minimize_to_tray: minimize_to_tray.or(default.minimize_to_tray),
     double_click_fit_view: double_click_fit_view.or(default.double_click_fit_view),
     auto_check_update: auto_check_update.or(default.auto_check_update),
+    update_source: update_source.or(default.update_source),
     plugin_download_prefix: plugin_download_prefix.or(default.plugin_download_prefix),
     max_concurrent_runs: max_concurrent_runs.or(default.max_concurrent_runs),
     log_retention_days: log_retention_days.or(default.log_retention_days),
@@ -576,6 +585,9 @@ pub fn save_config(config: &AppConfig) -> Result<(), String> {
   }
   if let Some(v) = config.auto_check_update {
     set_config_string("auto_check_update", &v.to_string())?;
+  }
+  if let Some(ref v) = config.update_source {
+    set_config_string("update_source", v)?;
   }
   if let Some(ref v) = config.plugin_download_prefix {
     // An empty value clears the setting rather than storing an empty prefix.
@@ -862,6 +874,42 @@ pub async fn set_auto_check_update(enabled: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.auto_check_update = Some(enabled);
   save_config(&config)
+}
+
+/// The single source host (`"github"` or `"gitee"`), normalised.
+#[tauri::command]
+pub async fn get_update_source() -> Option<String> {
+  Some(update_source())
+}
+
+/// Persists the single source (update + plugins). Only the two known values are
+/// accepted so a typo can never silently fall back to a different host than the
+/// one the settings page shows as selected.
+#[tauri::command]
+pub async fn set_update_source(source: String) -> Result<(), String> {
+  let normalized = source.trim().to_ascii_lowercase();
+  if normalized != "github" && normalized != "gitee" {
+    return Err(format!("unknown update source: {source}"));
+  }
+  let mut config = load_config()?;
+  config.update_source = Some(normalized);
+  save_config(&config)
+}
+
+/// The single source host, read outside a command context (catalog fetch and
+/// plugin download both run there).
+///
+/// Anything unrecognised falls back to `"github"` so a hand-edited database
+/// cannot leave the app with no source at all.
+pub fn update_source() -> String {
+  normalize_source(load_config().unwrap_or_default().update_source.as_deref())
+}
+
+fn normalize_source(value: Option<&str>) -> String {
+  match value.map(str::trim) {
+    Some(value) if value.eq_ignore_ascii_case("gitee") => "gitee".to_string(),
+    _ => "github".to_string(),
+  }
 }
 
 /// The proxy prefix applied to plugin downloads, or `None` when unset.

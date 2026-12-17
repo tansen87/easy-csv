@@ -367,6 +367,8 @@ function AppContent() {
   /** One-shot tools still running; the Tools menu shows their elapsed time. */
   const toolRuns = useToolRuns();
   const [showAbout, setShowAbout] = useState(false);
+  /** Bumped after settings save so the mounted plugin list reloads its catalog. */
+  const [pluginCatalogRevision, setPluginCatalogRevision] = useState(0);
 
   // Pipeline save status tracking
   const [pipelineSavedAt, setPipelineSavedAt] = useState<number>(Date.now());
@@ -406,7 +408,7 @@ function AppContent() {
   const checkForUpdates = useCallback(
     async (options?: { silent?: boolean }) => {
       const result = await updater.check(options);
-      if (result?.update) {
+      if (result?.available) {
         showToast(
           t.updateAvailableToast.replace("{version}", result.version),
           "info",
@@ -1826,6 +1828,7 @@ function AppContent() {
       await invoke("set_auto_check_update", {
         enabled: settings.autoCheckUpdate,
       });
+      await invoke("set_update_source", { source: settings.updateSource });
       await invoke("set_max_concurrent_runs", {
         value: settings.maxConcurrentRuns,
       });
@@ -1836,6 +1839,9 @@ function AppContent() {
         enabled: settings.autoShowLogPanel,
       });
       await refreshRetention();
+      // The plugin group is already mounted while the dialog is open; nudge it
+      // so a changed plugin source takes effect without reopening settings.
+      setPluginCatalogRevision((revision) => revision + 1);
     } catch (error) {
       showToastRef.current(`Failed to save settings: ${error}`, "error");
     }
@@ -2416,6 +2422,9 @@ function AppContent() {
               onDoubleClickFitViewChange={settings.setDoubleClickFitView}
               autoCheckUpdate={settings.autoCheckUpdate}
               onAutoCheckUpdateChange={settings.setAutoCheckUpdate}
+              updateSource={settings.updateSource}
+              onUpdateSourceChange={settings.setUpdateSource}
+              catalogRevision={pluginCatalogRevision}
               maxConcurrentRuns={settings.maxConcurrentRuns}
               onMaxConcurrentRunsChange={settings.setMaxConcurrentRuns}
               logRetentionDays={settings.logRetentionDays}

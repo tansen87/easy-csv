@@ -33,6 +33,12 @@ interface UsePluginCatalogOptions {
    * plugins tab does not hit the network just by existing.
    */
   auto?: boolean;
+  /**
+   * Changes whenever settings are saved. A new value re-reads the catalog:
+   * after a plugin-source change the cached entry belongs to the old source,
+   * so the backend refetches from the new one.
+   */
+  reloadKey?: number;
 }
 
 /**
@@ -52,6 +58,7 @@ interface UsePluginCatalogOptions {
 export function usePluginCatalog({
   showToast,
   auto = false,
+  reloadKey = 0,
 }: UsePluginCatalogOptions = {}) {
   const [view, setView] = useState<CatalogView | null>(null);
   const [statuses, setStatuses] = useState<PluginStatus[]>([]);
@@ -99,7 +106,7 @@ export function usePluginCatalog({
 
   useEffect(() => {
     if (auto) void load(false);
-  }, [auto, load]);
+  }, [auto, load, reloadKey]);
 
   // One subscription for the whole page: progress events carry the plugin name,
   // so each one is routed to its own row.

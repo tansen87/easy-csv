@@ -15,6 +15,8 @@ const SESSION: UpdateSession = {
   notes: "## What changed\n\n- every single line of it",
   date: "2026-09-27T10:20:30Z",
   update: null,
+  source: "github",
+  releasePageUrl: "https://github.com/tansen87/easy-csv/releases/latest",
 };
 
 /** 12 of 40 MiB → a stable 30% to assert on. */

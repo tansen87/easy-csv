@@ -31,6 +31,7 @@ export type SettingsControl =
   | "provider"
   | "model"
   | "apiKey"
+  | "updateSource"
   | "danger";
 
 export interface SettingsRowDef {
@@ -373,6 +374,28 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
     id: "update",
     nameKey: "settingsGroupUpdate",
     rows: [
+      {
+        id: "update-source",
+        titleKey: "settingsUpdateSource",
+        descKey: "settingsUpdateSourceDesc",
+        control: "updateSource",
+        keywords: [
+          "update",
+          "source",
+          "channel",
+          "mirror",
+          "github",
+          "gitee",
+          "plugin",
+          "plugins",
+          "更新源",
+          "更新渠道",
+          "镜像",
+          "下载源",
+          "插件",
+          "插件源",
+        ],
+      },
       {
         id: "auto-check-update",
         // Names what happens on its own, not the menu command.

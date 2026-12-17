@@ -250,7 +250,8 @@ async fn download(
   // The user's proxy prefix is tried before the direct URL for each asset, and
   // only as an *extra* candidate — the direct URL stays in the list, so a proxy
   // that is down or rejects the host costs one attempt rather than the install.
-  let candidates = download_candidates(asset, allow_loopback);
+  let source = crate::config::update_source();
+  let candidates = download_candidates(asset, allow_loopback, &source);
 
   let mut last_error = String::new();
   for url in &candidates {
@@ -275,26 +276,59 @@ async fn download(
   })
 }
 
+/// Maps a GitHub plugin-repository release asset URL to its Gitee mirror.
+///
+/// The catalog is signed and currently lists GitHub release URLs; when the
+/// Gitee plugin source is selected the same release path is tried on Gitee
+/// first (Gitee mirrors release attachments under the identical
+/// `/releases/download/<tag>/<file>` layout). The original URL stays as the
+/// next candidate, so this is a preference and never a hard dependency.
+fn gitee_mirror_url(url: &str) -> Option<String> {
+  let prefix = format!("{}/", plugin_catalog::GITHUB_PLUGIN_REPO);
+  let rest = url.strip_prefix(&prefix)?;
+  if !rest.starts_with("releases/download/") {
+    return None;
+  }
+  Some(format!("{}/{rest}", plugin_catalog::GITEE_PLUGIN_REPO))
+}
+
 /// Expands an asset's URLs into the full list of URLs to try, in order.
 ///
 /// Split out from `download` so the ordering is testable without a network: the
 /// rule that matters is that a proxy appearing in two of the three slots is not
 /// the same as it appearing before the direct URL, and the direct URL must never
 /// be dropped.
-fn download_candidates(asset: &CatalogAsset, allow_loopback: bool) -> Vec<String> {
+fn download_candidates(asset: &CatalogAsset, allow_loopback: bool, source: &str) -> Vec<String> {
   let prefix = crate::config::plugin_download_prefix();
 
   let mut candidates: Vec<String> = Vec::new();
-  for url in &asset.urls {
-    // The prefixed form is tried first, and is *not* checked against the host
-    // allowlist: that list exists to constrain what the catalog may point at,
-    // while a proxy host is the user's own choice. The scheme and host shape are
-    // still validated in `apply_prefix`.
-    if let Some(prefixed) = prefix.as_ref().and_then(|prefix| apply_prefix(prefix, url)) {
-      candidates.push(prefixed);
+  let mut push_unique = |candidate: String| {
+    if !candidates.contains(&candidate) {
+      candidates.push(candidate);
     }
-    if plugin_catalog::allowed_url(url, allow_loopback) {
-      candidates.push(url.clone());
+  };
+  for url in &asset.urls {
+    // For the Gitee source the mirrored URL leads, followed by the URL the
+    // catalog named. Both are still verified against the signed size/sha256.
+    let ordered: Vec<String> = if source == "gitee" {
+      gitee_mirror_url(url)
+        .into_iter()
+        .chain(std::iter::once(url.clone()))
+        .collect()
+    } else {
+      vec![url.clone()]
+    };
+    for candidate in &ordered {
+      // The prefixed form is tried first, and is *not* checked against the host
+      // allowlist: that list exists to constrain what the catalog may point at,
+      // while a proxy host is the user's own choice. The scheme and host shape are
+      // still validated in `apply_prefix`.
+      if let Some(prefixed) = prefix.as_ref().and_then(|prefix| apply_prefix(prefix, candidate)) {
+        push_unique(prefixed);
+      }
+      if plugin_catalog::allowed_url(candidate, allow_loopback) {
+        push_unique(candidate.clone());
+      }
     }
   }
   candidates
@@ -493,7 +527,7 @@ mod tests {
   #[test]
   fn without_a_prefix_only_the_catalog_urls_are_tried() {
     // `download_candidates` reads the stored setting, which is unset in tests.
-    let candidates = download_candidates(&asset(&[DIRECT]), false);
+    let candidates = download_candidates(&asset(&[DIRECT]), false, "github");
     assert_eq!(candidates, vec![DIRECT.to_string()]);
   }
 
@@ -501,11 +535,40 @@ mod tests {
   fn a_url_outside_the_allowlist_is_never_tried_directly() {
     // The allowlist constrains the *catalog*; a catalog pointing somewhere odd
     // must yield no direct candidate at all.
-    let candidates = download_candidates(&asset(&["https://evil.example/xan"]), false);
+    let candidates = download_candidates(&asset(&["https://evil.example/xan"]), false, "github");
     assert!(
       candidates.is_empty(),
       "unexpected candidates: {candidates:?}"
     );
+  }
+
+  #[test]
+  fn gitee_source_tries_the_gitee_release_first_then_the_catalog_url() {
+    let mirrored = DIRECT.replace(
+      "https://github.com/tansen87/easy-csv-plugins",
+      "https://gitee.com/tansen87/easy-csv-plugins",
+    );
+    let candidates = download_candidates(&asset(&[DIRECT]), false, "gitee");
+    assert_eq!(candidates, vec![mirrored, DIRECT.to_string()]);
+  }
+
+  #[test]
+  fn gitee_source_leaves_non_release_urls_untouched() {
+    let other = "https://cdn.jsdelivr.net/gh/tansen87/easy-csv-plugins@main/xan.exe";
+    let candidates = download_candidates(&asset(&[other]), false, "gitee");
+    assert_eq!(candidates, vec![other.to_string()]);
+    assert!(gitee_mirror_url(other).is_none());
+    assert!(gitee_mirror_url("https://gitee.com/tansen87/easy-csv-plugins/releases/download/x/y").is_none());
+  }
+
+  #[test]
+  fn gitee_source_keeps_an_already_gitee_url_once() {
+    let gitee = DIRECT.replace(
+      "https://github.com/tansen87/easy-csv-plugins",
+      "https://gitee.com/tansen87/easy-csv-plugins",
+    );
+    let candidates = download_candidates(&asset(&[&gitee]), false, "gitee");
+    assert_eq!(candidates, vec![gitee]);
   }
 
   #[test]
