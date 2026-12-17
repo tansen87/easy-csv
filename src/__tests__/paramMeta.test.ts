@@ -89,7 +89,7 @@ describe("paramLabel", () => {
       "连接列",
     );
     expect(paramLabel(command("dedup"), param({ name: "select" }), "zh")).toBe(
-      "去重的列",
+      "选择要去重的列",
     );
   });
 

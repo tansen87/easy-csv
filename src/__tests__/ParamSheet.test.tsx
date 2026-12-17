@@ -117,7 +117,7 @@ describe("ParamSheet · dedup", () => {
   it("offers the tab's headers for a column parameter", () => {
     renderSheet({ type: "dedup", params: {} }, ["地区", "客户", "金额"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "参数 去重的列" }));
+    fireEvent.click(screen.getByRole("button", { name: "参数 选择要去重的列" }));
 
     const chip = screen.getByRole("button", { name: "客户" });
     expect(chip).toHaveAttribute("aria-pressed", "false");
@@ -125,7 +125,7 @@ describe("ParamSheet · dedup", () => {
 
     const pressed = screen.getByRole("button", { name: "客户" });
     expect(pressed).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("去重的列")).toHaveValue("客户");
+    expect(screen.getByLabelText("选择要去重的列")).toHaveValue("客户");
   });
 
   it("has no required fields, so copy is live from the start", () => {
@@ -137,7 +137,7 @@ describe("ParamSheet · dedup", () => {
   it("puts a flag on the command with one click", () => {
     renderSheet({ type: "dedup", params: {} });
 
-    fireEvent.click(screen.getByRole("button", { name: "参数 只验证不输出" }));
+    fireEvent.click(screen.getByRole("button", { name: "参数 验证选定项是否有重复" }));
 
     expect(screen.getByText("--check")).toBeInTheDocument();
   });
@@ -146,15 +146,15 @@ describe("ParamSheet · dedup", () => {
     renderSheet({ type: "dedup", params: {} });
 
     // Adding a flag puts it on the command straight away, so it opens on.
-    fireEvent.click(screen.getByRole("button", { name: "参数 只验证不输出" }));
+    fireEvent.click(screen.getByRole("button", { name: "参数 验证选定项是否有重复" }));
     expect(screen.getByText("--check")).toBeInTheDocument();
 
-    const toggle = screen.getByRole("switch", { name: "只验证不输出" });
+    const toggle = screen.getByRole("switch", { name: "验证选定项是否有重复" });
     expect(toggle).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(toggle);
     expect(
-      screen.getByRole("switch", { name: "只验证不输出" }),
+      screen.getByRole("switch", { name: "验证选定项是否有重复" }),
     ).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByText("--check")).not.toBeInTheDocument();
   });
@@ -189,7 +189,7 @@ describe("ParamSheet · a command without curated labels", () => {
     renderSheet({ type: "sort", params: {} });
     // The row is named by its description, which is what the sheet shows.
     expect(
-      screen.getByRole("button", { name: "参数 选择要排序的列子集" }),
+      screen.getByRole("button", { name: "参数 选择要排序的列" }),
     ).toBeInTheDocument();
   });
 });
