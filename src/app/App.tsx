@@ -108,6 +108,10 @@ import { useRequiredPluginCheck } from "@/hooks/usePluginCatalog";
 const AUTO_UPDATE_CHECK_DELAY_MS = 5000;
 import { formatDateTime } from "@/utils/format";
 import {
+  hasCheckedUpdateToday,
+  markUpdateChecked,
+} from "@/utils/autoUpdateSchedule";
+import {
   delimiterModeFromSettings,
   settingsPatchForMode,
 } from "@/utils/delimiterMode";
@@ -396,6 +400,10 @@ function AppContent() {
   // silent (no up-to-date toast, no error toast).
   const checkForUpdates = useCallback(
     async (options?: { silent?: boolean }) => {
+      // Any check (silent startup or manual) counts as today's check, so the
+      // daily throttle does not fire a redundant startup check after a manual
+      // one (design 092).
+      markUpdateChecked();
       const result = await updater.check(options);
       if (result?.available) {
         showToast(
@@ -428,6 +436,11 @@ function AppContent() {
   // check itself — no dialog, no error/up-to-date toast — but an available
   // release does raise the persistent toast (see `checkForUpdates`); installing
   // stays a user action.
+  //
+  // Throttled to once per local calendar day (design 092): relaunching the app
+  // later the same day skips the check; the next day's first launch runs it.
+  // The delay timer is armed only when a check is actually due, and the
+  // callback re-checks in case a manual check ran during the delay.
   const checkForUpdatesRef = useRef(checkForUpdates);
   checkForUpdatesRef.current = checkForUpdates;
   const autoCheckStartedRef = useRef(false);
@@ -441,7 +454,9 @@ function AppContent() {
       // default and a user who turned the check off would be ignored.
       const enabled = await invoke<boolean | null>("get_auto_check_update");
       if (enabled === false) return;
+      if (hasCheckedUpdateToday()) return;
       timer = window.setTimeout(() => {
+        if (hasCheckedUpdateToday()) return;
         void checkForUpdatesRef.current({ silent: true });
       }, AUTO_UPDATE_CHECK_DELAY_MS);
     })();
