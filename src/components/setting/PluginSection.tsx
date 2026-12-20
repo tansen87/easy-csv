@@ -22,7 +22,7 @@ interface PluginSectionProps {
   name: string;
   /** Position in `SETTINGS_GROUPS`; the heading's `01`…`09`. */
   index: number;
-  /** Bumped when settings are saved so the catalog reloads for a new source. */
+  /** Bumped when the update source changes so the catalog reloads. */
   catalogRevision?: number;
   showToast: (
     message: string,

@@ -132,6 +132,7 @@ import {
 } from "@/types/xan";
 import { AIConfig, DEFAULT_AI_CONFIG } from "@/services/ai/types";
 import { loadAIConfig, saveAIConfig, setAIConfig } from "@/services/ai/index";
+import type { UpdateSource } from "@/services/update";
 
 function App() {
   return <AppContent />;
@@ -237,30 +238,18 @@ function AppContent() {
     settings.defaultDelimiter,
   );
 
+  const { setDefaultDelimiter, setAutoDetectDelimiter } = settings;
   const onDelimiterModeChange = useCallback(
     (mode: DelimiterMode) => {
       const patch = settingsPatchForMode(mode);
+      // The setters persist on change, so a mode picked outside the settings
+      // dialog (the input node's badge) survives a restart the same way.
       if (patch.delimiter !== undefined) {
-        settings.setDefaultDelimiter(patch.delimiter);
+        void setDefaultDelimiter(patch.delimiter);
       }
-      settings.setAutoDetectDelimiter(patch.autoDetectDelimiter);
-      // Persist right away: the change also reloads the open tabs, so it must
-      // survive a restart even when it was made outside the settings dialog.
-      invoke("set_auto_detect_delimiter", {
-        enabled: patch.autoDetectDelimiter,
-      }).catch((error) =>
-        showToastRef.current(
-          `Failed to save delimiter setting: ${error}`,
-          "error",
-        ),
-      );
-      if (patch.delimiter !== undefined) {
-        invoke("set_default_delimiter", { delimiter: patch.delimiter }).catch(
-          () => {},
-        );
-      }
+      void setAutoDetectDelimiter(patch.autoDetectDelimiter);
     },
-    [settings.setDefaultDelimiter, settings.setAutoDetectDelimiter],
+    [setDefaultDelimiter, setAutoDetectDelimiter],
   );
 
   // Pipeline state (undo/redo + updateTabPipeline)
@@ -1806,46 +1795,25 @@ function AppContent() {
     [runTab],
   );
 
-  // Settings save
-  const handleSaveSettings = useCallback(async () => {
-    try {
-      await invoke("set_default_delimiter", {
-        delimiter: settings.defaultDelimiter,
-      });
-      await invoke("set_auto_detect_delimiter", {
-        enabled: settings.autoDetectDelimiter,
-      });
-      await invoke("set_no_headers", { noHeaders: settings.noHeaders });
-      await invoke("set_system_notification", {
-        show: settings.systemNotification,
-      });
-      await invoke("set_minimize_to_tray", {
-        minimize: settings.minimizeToTray,
-      });
-      await invoke("set_double_click_fit_view", {
-        enabled: settings.doubleClickFitView,
-      });
-      await invoke("set_auto_check_update", {
-        enabled: settings.autoCheckUpdate,
-      });
-      await invoke("set_update_source", { source: settings.updateSource });
-      await invoke("set_max_concurrent_runs", {
-        value: settings.maxConcurrentRuns,
-      });
-      await invoke("set_log_retention_days", {
-        value: settings.logRetentionDays,
-      });
-      await invoke("set_auto_show_log_panel", {
-        enabled: settings.autoShowLogPanel,
-      });
-      await refreshRetention();
+  // Settings save themselves on change (useAppSettings). Two of them have
+  // follow-up work that has to wait until the write has landed.
+  const handleUpdateSourceChange = useCallback(
+    async (value: UpdateSource) => {
+      await settings.setUpdateSource(value);
       // The plugin group is already mounted while the dialog is open; nudge it
       // so a changed plugin source takes effect without reopening settings.
       setPluginCatalogRevision((revision) => revision + 1);
-    } catch (error) {
-      showToastRef.current(`Failed to save settings: ${error}`, "error");
-    }
-  }, [settings, showToastRef, refreshRetention]);
+    },
+    [settings.setUpdateSource],
+  );
+
+  const handleLogRetentionDaysChange = useCallback(
+    async (value: number) => {
+      await settings.setLogRetentionDays(value);
+      await refreshRetention();
+    },
+    [settings.setLogRetentionDays, refreshRetention],
+  );
 
   const hasInputFile = !!tabsHook.getCurrentTab()?.inputFile;
 
@@ -2409,7 +2377,12 @@ function AppContent() {
 
             <SettingsDialog
               isOpen={ui.showSettingsDialog}
-              onClose={() => ui.setShowSettingsDialog(false)}
+              onClose={() => {
+                // Write anything still sitting in the 300ms save debounce
+                // before the controls unmount (design 091).
+                settings.flushPending();
+                ui.setShowSettingsDialog(false);
+              }}
               delimiterMode={delimiterMode}
               onDelimiterModeChange={onDelimiterModeChange}
               noHeaders={settings.noHeaders}
@@ -2423,12 +2396,12 @@ function AppContent() {
               autoCheckUpdate={settings.autoCheckUpdate}
               onAutoCheckUpdateChange={settings.setAutoCheckUpdate}
               updateSource={settings.updateSource}
-              onUpdateSourceChange={settings.setUpdateSource}
+              onUpdateSourceChange={handleUpdateSourceChange}
               catalogRevision={pluginCatalogRevision}
               maxConcurrentRuns={settings.maxConcurrentRuns}
               onMaxConcurrentRunsChange={settings.setMaxConcurrentRuns}
               logRetentionDays={settings.logRetentionDays}
-              onLogRetentionDaysChange={settings.setLogRetentionDays}
+              onLogRetentionDaysChange={handleLogRetentionDaysChange}
               autoShowLogPanel={settings.autoShowLogPanel}
               onAutoShowLogPanelChange={settings.setAutoShowLogPanel}
               onOpenLogsDir={handleOpenLogsDir}
@@ -2436,7 +2409,6 @@ function AppContent() {
               shortcuts={shortcutsUi.shortcuts}
               onShortcutChange={shortcutsUi.setShortcut}
               onResetShortcuts={shortcutsUi.resetShortcuts}
-              onSave={handleSaveSettings}
               aiConfig={aiConfig}
               onAIConfigChange={handleAIConfigChange}
               showToast={showToast}

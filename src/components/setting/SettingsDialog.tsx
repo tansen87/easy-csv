@@ -26,12 +26,15 @@ import {
  * ```
  * ┌ title ────────────────────────────────── ✕ ┐
  * │ directory   │ search                        │
- * │ (7 groups)  │ sticky group heading          │
+ * │ (10 groups) │ sticky group heading          │
  * │             │ one row per setting           │
  * ├─────────────┴───────────────────────────────┤
- * │                    [reset] [save]           │
+ * │ auto-save note              [reset]         │
  * └─────────────────────────────────────────────┘
  * ```
+ *
+ * Every control writes its value through immediately (no manual save step);
+ * the footer only explains that and offers "reset to defaults".
  *
  * The dialog owns the search query and the layout; the directory answers "where
  * else can I go", the search answers "where is the one I want".
@@ -54,7 +57,7 @@ interface SettingsDialogProps {
   onAutoCheckUpdateChange: (value: boolean) => void;
   updateSource: UpdateSource;
   onUpdateSourceChange: (value: UpdateSource) => void;
-  /** Bumped after saving so the plugin list reloads from the new source. */
+  /** Bumped after the update source changes so the plugin list reloads. */
   catalogRevision?: number;
   /** Parallel run limit. */
   maxConcurrentRuns: number;
@@ -73,7 +76,6 @@ interface SettingsDialogProps {
   shortcuts: ShortcutMap;
   onShortcutChange: (id: ShortcutActionId, combo: string) => void;
   onResetShortcuts: () => void;
-  onSave: () => void;
   aiConfig: AIConfig;
   onAIConfigChange: (config: AIConfig) => void;
   /** Forwarded to the plugins tab, which reports install/remove outcomes. */
@@ -124,7 +126,6 @@ export function SettingsDialog({
   shortcuts,
   onShortcutChange,
   onResetShortcuts,
-  onSave,
   aiConfig,
   onAIConfigChange,
   showToast,
@@ -132,12 +133,10 @@ export function SettingsDialog({
   const { t } = useLanguage();
   const { theme, setTheme, accent, setAccent } = useTheme();
   const [query, setQuery] = useState("");
-  const [isSaveClicked, setIsSaveClicked] = useState(false);
   const [isResetClicked, setIsResetClicked] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const scrollRootRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const model = useMemo(() => buildSettingsModel(t), [t]);
@@ -194,13 +193,6 @@ export function SettingsDialog({
     onDoubleClickFitViewChange,
   ]);
 
-  const handleSave = useCallback(() => {
-    onSave();
-    setIsSaveClicked(true);
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => setIsSaveClicked(false), 3000);
-  }, [onSave]);
-
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -245,7 +237,6 @@ export function SettingsDialog({
 
   useEffect(
     () => () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
     },
     [],
@@ -344,8 +335,9 @@ export function SettingsDialog({
 
         {/* A real footer band, not buttons floating over the list: rows used
             to scroll underneath the old overlay, which read as a
-            rendering bug. The left side states when a change takes effect -
-            appearance applies live, everything else is written on save. */}
+            rendering bug. There is no Save button - every change writes itself
+            through immediately - so the left side states that and the right
+            side keeps only the reset action. */}
         <div className="flex h-14 flex-none items-center justify-between gap-4 border-t border-border px-5">
           <span className="flex min-w-0 items-center gap-1.5 truncate text-[11.5px] text-muted-foreground">
             {t.settingsLiveNote}
@@ -354,10 +346,6 @@ export function SettingsDialog({
             <Button variant="secondary" onClick={handleReset}>
               {isResetClicked && <Check className="h-4 w-4" />}
               {t.resetToDefaults}
-            </Button>
-            <Button onClick={handleSave}>
-              {isSaveClicked && <Check className="h-4 w-4" />}
-              {t.saveSettings}
             </Button>
           </div>
         </div>

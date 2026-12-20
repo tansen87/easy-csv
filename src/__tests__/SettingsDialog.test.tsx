@@ -68,7 +68,6 @@ function renderDialog(overrides: Record<string, unknown> = {}) {
     shortcuts: { ...DEFAULT_SHORTCUTS },
     onShortcutChange: vi.fn(),
     onResetShortcuts: vi.fn(),
-    onSave: vi.fn(),
     aiConfig,
     onAIConfigChange: vi.fn(),
     showToast: vi.fn(),
@@ -454,12 +453,22 @@ describe("settings dialog — directory and footer", () => {
     expect(props.onDoubleClickFitViewChange).toHaveBeenCalledWith(true);
   });
 
-  it("saves through the footer", () => {
-    const { props } = renderDialog();
+  it("has no manual save button — changes save themselves", () => {
+    const { container, props } = renderDialog();
 
-    fireEvent.click(screen.getByRole("button", { name: /Save Settings/i }));
+    // Every control receives its change callback directly and the data layer
+    // persists it; there is no footer action to wait for.
+    expect(
+      screen.queryByRole("button", { name: /Save Settings/i }),
+    ).toBeNull();
+    expect(container.textContent).toMatch(/saved automatically/i);
 
-    expect(props.onSave).toHaveBeenCalledTimes(1);
+    fireEvent.click(
+      container.querySelector(
+        '[data-settings-row="no-headers"] [role="switch"]',
+      ) as HTMLElement,
+    );
+    expect(props.onNoHeadersChange).toHaveBeenCalledWith(true);
   });
 
   it("renders nothing while closed", () => {

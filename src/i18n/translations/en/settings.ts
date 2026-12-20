@@ -21,7 +21,6 @@ export const enSettings = {
   doubleClickFitViewDesc:
     "When enabled, double-clicking an empty area of the canvas fits the view",
   resetToDefaults: "Reset to Defaults",
-  saveSettings: "Save Settings",
   selectDelimiter: "Select delimiter",
   delimiterDesc: "The field delimiter for reading CSV data",
   language: "Language",
@@ -67,8 +66,7 @@ export const enSettings = {
   accentPurple: "Violet",
   accentOlive: "Olive",
   accentIndigo: "Indigo",
-  settingsLiveNote:
-    "Changes take effect and are written to the local configuration after saving",
+  settingsLiveNote: "Changes take effect and are saved automatically",
   settingsDecrease: "Decrease",
   settingsIncrease: "Increase",
   settingsShowKey: "Show key",

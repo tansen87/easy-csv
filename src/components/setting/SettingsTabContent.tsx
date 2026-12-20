@@ -71,7 +71,7 @@ interface SettingsTabContentProps {
   /** Single source for app updates and plugins: GitHub (default) or Gitee. */
   updateSource: UpdateSource;
   onUpdateSourceChange: (value: UpdateSource) => void;
-  /** Bumped after settings are saved so the plugin list reloads from the new source. */
+  /** Bumped after the update source changes so the plugin list reloads. */
   catalogRevision?: number;
   /** Parallel run limit; backend clamps to 1..=16. */
   maxConcurrentRuns: number;

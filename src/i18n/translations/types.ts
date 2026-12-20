@@ -230,7 +230,6 @@ export interface Translations {
   doubleClickFitView: string;
   doubleClickFitViewDesc: string;
   resetToDefaults: string;
-  saveSettings: string;
   selectDelimiter: string;
   delimiterDesc: string;
   language: string;
