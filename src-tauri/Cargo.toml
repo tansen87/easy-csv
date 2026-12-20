@@ -22,19 +22,19 @@ codegen-units = 1
 panic = "abort"
 
 [dependencies]
-tauri = { version = "^2", features = ["devtools", "tray-icon"] }
-tauri-plugin-shell = "^2"
-tauri-plugin-opener = "^2"
-tauri-plugin-dialog = "^2"
-tauri-plugin-fs = "^2"
-tauri-plugin-window-state = "^2"
-tauri-plugin-notification = "^2"
-tauri-plugin-http = { version = "^2", features = ["default"] }
+tauri = { version = "^2.13.1", features = ["devtools", "tray-icon"] }
+tauri-plugin-shell = "^2.6.0"
+tauri-plugin-opener = "^2.7.3"
+tauri-plugin-dialog = "^2.9.0"
+tauri-plugin-fs = "^2.8.0"
+tauri-plugin-window-state = "^2.5.1"
+tauri-plugin-notification = "^2.8.1"
+tauri-plugin-http = { version = "^2.10.0", features = ["default"] }
 # In-app updates (design 022). `createUpdaterArtifacts` is enabled in
 # tauri.conf.json, so release builds REQUIRE a signing key in the environment:
 #   TAURI_SIGNING_PRIVATE_KEY (or _PATH) + optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-tauri-plugin-updater = "^2"
-tauri-plugin-process = "^2"
+tauri-plugin-updater = "^2.14.1"
+tauri-plugin-process = "^2.4.0"
 # NOTE: tauri-plugin-prevent-default only exposes the `platform-windows`
 # feature (no platform-linux/macos feature exists as of 6.0.1), so the macOS/
 # Linux interception ideas from design 012 W4 are not applicable.
@@ -42,31 +42,31 @@ tauri-plugin-process = "^2"
 # same COM types tauri 2.12 links against. v5 (webview2-com 0.38 / windows 0.61)
 # fails to compile next to tauri >= 2.12: `settings.cast::<ICoreWebView2Settings3>()`
 # resolves `cast` from windows-core 0.61 while the interface is a 0.62 type.
-tauri-plugin-prevent-default = { version = "^6", features = ["platform-windows"] }
+tauri-plugin-prevent-default = { version = "^6.0.2", features = ["platform-windows"] }
 aes-gcm = "^0.11.0"
-sha2 = "^0.11.0"
+sha2 = "^0.11.3"
 hex = "^0.4"
 rand = "0.8"
 hostname = "^0.4"
 whoami = "^2.1.2"
 dirs = "^6"
-chrono = "^0.4.45"
+chrono = "^0.4.46"
 csv = "^1.4"
-similar = "^3"
+similar = "^3.3.0"
 encoding_rs = "^0.8"
 serde = { version = "^1", features = ["derive"] }
 serde_json = "^1"
-tokio = { version = "^1.54.1", features = ["rt", "process", "fs", "io-util"] }
+tokio = { version = "^1.54.2", features = ["rt", "process", "fs", "io-util"] }
 reqwest = { version = "^0.13.5", features = ["json", "stream"] }
-rusqlite = { version = "^0.43.0", features = ["bundled"] }
-rust_xlsxwriter = "0.102.0"
+rusqlite = { version = "^0.44.0", features = ["bundled"] }
+rust_xlsxwriter = "0.106.0"
 futures-util = "0.3"
 # Plugin catalog verification. Both are already in Cargo.lock via
 # tauri-plugin-updater, so promoting them to direct dependencies adds no new
 # code to the build:
 #   minisign-verify - the same crate the updater uses to check `.sig` assets
 #   semver          - comparing an installed plugin version with the catalog's
-minisign-verify = "0.2"
+minisign-verify = "0.3.2"
 semver = "1"
 
 # Windows registry read for the About dialog's OS row (design 084 colophon).
