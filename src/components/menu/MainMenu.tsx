@@ -117,6 +117,7 @@ interface MainMenuProps {
   onOpenCleanChars: () => void;
   onOpenSplitLines: () => void;
   onOpenEnumerateByGroup: () => void;
+  onOpenConvertFormat: () => void;
   onOpenCsvToExcel: () => void;
   onOpenMergeExcel: () => void;
   isExecuting: boolean;
@@ -206,6 +207,7 @@ export const MainMenu = React.memo(function MainMenu({
   onOpenCleanChars,
   onOpenSplitLines,
   onOpenEnumerateByGroup,
+  onOpenConvertFormat,
   onOpenCsvToExcel,
   onOpenMergeExcel,
   isExecuting,
@@ -956,6 +958,21 @@ export const MainMenu = React.memo(function MainMenu({
               {/* Tools split in two: six one-file utilities, then the format
                   and merge jobs that read or write more than one file. */}
               <div className="mx-2.5 my-1.5 border-t border-foreground/15" />
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onOpenConvertFormat();
+                  setActiveMenu(null);
+                }}
+                className="group flex items-center gap-2 w-full h-8 px-2.5 rounded-lg text-xs font-medium text-foreground transition-colors hover:bg-foreground/8"
+              >
+                <span className="flex-1 text-left whitespace-nowrap">
+                  {t.convertFormat}
+                </span>
+                {toolRuns?.convertFormat !== undefined && (
+                  <ToolElapsed startedAt={toolRuns.convertFormat} />
+                )}
+              </button>
               <button
                 role="menuitem"
                 onClick={() => {

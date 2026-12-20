@@ -81,6 +81,10 @@ export function useUIState() {
   const [csvToExcelInitialInput, setCsvToExcelInitialInput] = useState<
     string | undefined
   >(undefined);
+  const [showConvertFormat, setShowConvertFormat] = useState(false);
+  const [convertFormatInitialInput, setConvertFormatInitialInput] = useState<
+    string | undefined
+  >(undefined);
 
   return {
     showHelp,
@@ -145,5 +149,9 @@ export function useUIState() {
     setShowCsvToExcel,
     csvToExcelInitialInput,
     setCsvToExcelInitialInput,
+    showConvertFormat,
+    setShowConvertFormat,
+    convertFormatInitialInput,
+    setConvertFormatInitialInput,
   };
 }

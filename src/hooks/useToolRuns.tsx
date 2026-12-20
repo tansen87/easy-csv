@@ -23,6 +23,7 @@ export type ToolId =
   | "cleanChars"
   | "splitLines"
   | "enumerateByGroup"
+  | "convertFormat"
   | "csvToExcel"
   | "mergeExcel";
 

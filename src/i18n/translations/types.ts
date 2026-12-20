@@ -985,6 +985,64 @@ export interface Translations {
   excelExampleInput: string;
   excelExampleNote: string;
 
+  // ConvertFormatDialog (design 093)
+  convertFormat: string;
+  convertStepFiles: string;
+  convertStepTarget: string;
+  convertStepOutput: string;
+  convertAddFiles: string;
+  convertAddFolder: string;
+  convertRecursive: string;
+  convertDropHint: string;
+  convertUnsupported: string;
+  convertRemove: string;
+  /** `{count}` placeholder. */
+  convertReadyCount: string;
+  /** `{count}` placeholder. */
+  convertUnsupportedCount: string;
+  convertScanning: string;
+  convertFmtXlsx: string;
+  convertFmtXls: string;
+  convertFmtXlsb: string;
+  convertFmtOds: string;
+  convertFmtCsv: string;
+  convertFmtJson: string;
+  convertFmtJsonl: string;
+  convertFmtNdjson: string;
+  convertFmtMd: string;
+  convertFmtHtml: string;
+  convertFmtTxt: string;
+  convertFmtLatex: string;
+  convertFmtNpy: string;
+  convertFmtToml: string;
+  convertFmtTar: string;
+  convertFmtRaw: string;
+  convertOutSameDir: string;
+  convertOutCustomDir: string;
+  convertOutDirPlaceholder: string;
+  convertOutOverwriteHint: string;
+  convertFirstSheetHint: string;
+  convertStart: string;
+  convertRunning: string;
+  convertCancelling: string;
+  convertCancelled: string;
+  /** `{current}` / `{total}` / `{name}` placeholders. */
+  convertProgress: string;
+  convertComplete: string;
+  convertLastResult: string;
+  convertSuccessCount: string;
+  convertFailedCount: string;
+  convertSkippedCount: string;
+  convertSkippedSame: string;
+  convertNoFiles: string;
+  convertNoConvertible: string;
+  convertNoOutputDir: string;
+  convertXanMissing: string;
+  convertOpenOutputDir: string;
+  convertReadyHint: string;
+  /** `{count}` / `{format}` placeholders. */
+  convertFooterReady: string;
+
   // MergeExcelDialog
   mergeExcel: string;
   mergeExcelHint: string;

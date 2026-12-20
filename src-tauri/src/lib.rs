@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod ai_memory;
 pub mod config;
+pub mod convert;
 pub mod csv;
 pub mod csv_excel;
 pub mod excel_merge;
@@ -71,6 +72,9 @@ pub fn invoke_handler() -> Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync>
     csv::parse_csv_text,
     excel_merge::merge_excel_sources,
     excel_merge::scan_excel_sources,
+    convert::scan_convert_sources,
+    convert::convert_files,
+    convert::cancel_convert,
     tabular::list_duckdb_tables,
     tabular::read_tabular_file,
     pipeline::execute_xan_pipeline,

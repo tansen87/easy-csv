@@ -46,6 +46,7 @@ import { DuckdbTableDialog } from "@/modules/dialogs/file/DuckdbTableDialog";
 import { SplitLinesDialog } from "@/modules/dialogs/file/SplitLinesDialog";
 import { EnumerateByGroupDialog } from "@/modules/dialogs/file/EnumerateByGroupDialog";
 import { CsvToExcelDialog } from "@/modules/dialogs/file/CsvToExcelDialog";
+import { ConvertFormatDialog } from "@/modules/dialogs/file/ConvertFormatDialog";
 import { MergeExcelDialog } from "@/modules/dialogs/file/MergeExcelDialog";
 import { DataProfilePanel } from "@/modules/data-preview/DataProfilePanel";
 import { AIPanel } from "@/modules/ai/AIPanel";
@@ -2081,6 +2082,12 @@ function AppContent() {
                     );
                     ui.setShowEnumerateByGroup(true);
                   }}
+                  onOpenConvertFormat={() => {
+                    ui.setConvertFormatInitialInput(
+                      tabsHook.getCurrentTab()?.inputFile || undefined,
+                    );
+                    ui.setShowConvertFormat(true);
+                  }}
                   onOpenCsvToExcel={() => {
                     ui.setCsvToExcelInitialInput(
                       tabsHook.getCurrentTab()?.inputFile || undefined,
@@ -2575,6 +2582,14 @@ function AppContent() {
               onClose={() => ui.setShowCsvToExcel(false)}
               initialInputFile={ui.csvToExcelInitialInput}
               defaultDelimiter={settings.defaultDelimiter}
+              onShowToast={showToast}
+            />
+
+            {/* Unified batch format conversion (design 093) */}
+            <ConvertFormatDialog
+              isOpen={ui.showConvertFormat}
+              onClose={() => ui.setShowConvertFormat(false)}
+              initialInputFile={ui.convertFormatInitialInput}
               onShowToast={showToast}
             />
 
