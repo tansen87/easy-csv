@@ -1,0 +1,21 @@
+# Changelog
+
+## [0.8.9] - 2026-12-20
+
+9 commits since v0.8.8.
+
+### Added
+
+- **Unified format conversion tool (Tools → 格式转换)**: convert one file or a whole batch without building a pipeline. Add files and/or folders (with an optional **Include subfolders** toggle next to the add-folder button), pick a target format, and press **Start conversion** — the source format is inferred from each file's extension, and files that cannot be converted are flagged in the list instead of failing the run. The target list covers Excel (`.xlsx`), CSV, JSON, JSON Lines, Markdown, HTML, plain text, LaTeX and NumPy. Output goes next to each source file by default (or into a chosen folder), existing files with the same name are overwritten, and each output is written to a temporary `.part` file and renamed into place so a failure never leaves half a file. Files are converted one at a time with per-file progress and error isolation; a running batch can be cancelled, keeps going if the dialog is closed (the Tools menu shows the elapsed timer and a toast reports the finish), and the last run is remembered. Excel workbooks convert their first worksheet only. Everything goes through the bundled `xan` binary's `from` / `to` commands (CSV → other via `to`, other → CSV via `from`, other → other via `from` → temporary CSV → `to`; same-format files are skipped). The existing **Convert to Excel** (with its multi-sheet split) and **Merge Workbooks** entries stay where they are. Design `093_unified-file-conversion`.
+- **Settings save themselves**: the settings dialog no longer has a **Save Settings** button. Every change writes through automatically with a 300 ms per-setting debounce — a quick burst of changes to one setting (clicking a stepper, toggling a switch twice) collapses into a single write carrying the last value, while different settings keep their own timers. Writes for the same setting are serialized so an earlier write can never land after a later one, a failed write shows an error toast and keeps the value on screen, and pending writes are flushed when the dialog closes, the page is hidden or the app unmounts. The footer now reads "changes take effect and are saved automatically" and keeps only **Reset to Defaults**. Design `091_settings-autosave`.
+- **Startup update check once per day**: the silent check five seconds after launch now runs at most once per local calendar day instead of on every launch. The day is recorded in `localStorage` (`easy-csv-auto-update-last-check`); relaunching the app later the same day skips the check, and the next day's first launch checks again. A manual **Check for Updates** is never throttled and counts as that day's check, so a manual check followed by a relaunch does not immediately check again. The auto-check switch, the five-second delay and the persistent "new version available" toast are unchanged. Design `092_daily-auto-update-check`.
+
+### Changed
+
+- **Tauri and Rust dependencies updated**: Tauri `2.13.1` and its plugins (`@tauri-apps/api` 2.13.0, plugin-dialog 2.9.0, plugin-fs 2.8.0, plugin-http 2.10.0, plugin-window-state 2.5.1, etc.), plus Rust crates including `rusqlite` 0.44, `rust_xlsxwriter` 0.106, `tokio` 1.54.2, `chrono` 0.4.46, `sha2` 0.11.3, `similar` 3.3.0 and `minisign-verify` 0.3.2.
+- **Release and CI workflow**: the Release workflow now pre-creates the draft GitHub release before `tauri-action` runs (fixing the "Resource not accessible by integration" 403 seen on v0.8.8), and the standalone Build workflow is manual-only so a tag push only triggers the Release workflow. A temporary token-permission probe workflow was added and removed again.
+- **Command parameter copy assertions realigned** with the shortened parameter descriptions in the command sheet tests (test-only change).
+
+### Docs
+
+- Design documents `091_settings-autosave`, `092_daily-auto-update-check` and `093_unified-file-conversion` added, and `docs/AI/INDEX.md` refreshed for auto-saved settings, the daily update-check throttle and the format conversion module, backend commands (`scan_convert_sources`, `convert_files`, `cancel_convert`) and tests.
