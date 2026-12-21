@@ -113,12 +113,18 @@ describe("ConvertFormatDialog (design 093)", () => {
     renderDialog({ initialInputFile: "/tmp/data.csv" });
 
     expect(await screen.findByText("data.csv")).toBeInTheDocument();
-    // Smart default: CSV source → Excel target.
-    expect(screen.getByRole("radio", { name: /Excel/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    expect(screen.getByText("Convert 1 file(s) → Excel")).toBeInTheDocument();
+    // Smart default: CSV source → Excel target. The default is applied by an
+    // effect after the scan lands, so wait for it instead of asserting on the
+    // very first render with files (matters on slower CI runners).
+    await waitFor(() => {
+      expect(screen.getByRole("radio", { name: /Excel/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      expect(
+        screen.getByText("Convert 1 file(s) → Excel"),
+      ).toBeInTheDocument();
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Start conversion" }));
 
@@ -156,10 +162,12 @@ describe("ConvertFormatDialog (design 093)", () => {
     renderDialog({ initialInputFile: "/tmp/report.xlsx" });
 
     expect(await screen.findByText("report.xlsx")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /^CSV/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    await waitFor(() => {
+      expect(screen.getByRole("radio", { name: /^CSV/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+    });
 
     fireEvent.click(screen.getByRole("radio", { name: /JSON Lines/ }));
     expect(
