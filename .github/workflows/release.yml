@@ -346,3 +346,39 @@ jobs:
             echo "::error::No .sig produced. createUpdaterArtifacts is enabled, so the signing key is missing or invalid (check TAURI_PRIVATE_KEY)."
             exit 1
           fi
+
+  # Every platform job uploads into the same draft release (created up front by
+  # `create-release`). A draft is never GitHub's "Latest" release, so someone
+  # used to have to open the Releases page and publish it by hand before
+  # `releases/latest/download/latest.json` would resolve. Once every matrix job
+  # has succeeded — so every platform's assets and latest.json are uploaded —
+  # publish the draft and mark it as Latest automatically.
+  finalize-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Publish release and mark it as latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          # --draft=false publishes the release; --latest makes it GitHub's
+          # "Latest" release regardless of the other releases' dates.
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json tagName,isDraft,publishedAt \
+            --jq '"published \(.tagName): draft=\(.isDraft) at \(.publishedAt)"'
