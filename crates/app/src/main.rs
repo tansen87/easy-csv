@@ -3,6 +3,7 @@ mod flow;
 mod i18n;
 mod task;
 mod theme;
+mod tools;
 mod workbench;
 
 use app::NativeApp;

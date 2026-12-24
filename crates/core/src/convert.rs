@@ -149,7 +149,7 @@ pub struct ConvertSummary {
   pub elapsed_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConvertProgressEvent {
   pub run_id: String,
   /// 1-based position in the batch.

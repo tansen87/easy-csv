@@ -5,10 +5,15 @@
 //! a frame and requests repaint while tasks are pending.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
 
+use easycsv_core::convert::{
+  ConvertProgressEvent, ConvertRequest, ConvertScanResult, ConvertSummary,
+};
 use easycsv_core::csv::{CsvData, ParsedTable};
+use easycsv_core::events::{CoreEvent, EventSink};
 use easycsv_core::pipeline::{CommandParameter, ExecutionResult, PipelineCommand};
 use tokio::runtime::Runtime;
 
@@ -50,6 +55,26 @@ pub enum AppEvent {
     tab_id: String,
     result: Result<(), String>,
   },
+  ConvertScanned(Result<ConvertScanResult, String>),
+  ConvertProgress(ConvertProgressEvent),
+  ConvertFinished {
+    run_id: String,
+    result: Result<ConvertSummary, String>,
+  },
+}
+
+struct ConvertSink {
+  tx: Sender<AppEvent>,
+}
+
+impl EventSink for ConvertSink {
+  fn emit(&self, event: CoreEvent) {
+    if let CoreEvent::ConvertProgress(value) = event {
+      if let Ok(progress) = serde_json::from_value::<ConvertProgressEvent>(value) {
+        let _ = self.tx.send(AppEvent::ConvertProgress(progress));
+      }
+    }
+  }
 }
 
 /// Build the `xan filter <expression>` command list for the M1 vertical slice.
@@ -225,6 +250,47 @@ impl TaskEngine {
     });
   }
 
+  pub fn scan_convert_sources(&mut self, roots: Vec<String>, recursive: bool) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::convert::scan_convert_sources(roots, recursive).await;
+      let _ = tx.send(AppEvent::ConvertScanned(result));
+    });
+  }
+
+  pub fn convert_files(&mut self, run_id: String, request: ConvertRequest) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let sink = Arc::new(ConvertSink { tx: tx.clone() });
+      let result = easycsv_core::convert::convert_files(sink, request, run_id.clone()).await;
+      let _ = tx.send(AppEvent::ConvertFinished { run_id, result });
+    });
+  }
+
+  pub fn cancel_convert(&self, run_id: &str) {
+    easycsv_core::convert::cancel_convert(run_id.to_string());
+  }
+
+  pub fn reveal_paths(&self, paths: Vec<String>) {
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::storage::reveal_paths(paths).await;
+    });
+  }
+
+  pub fn save_convert_last_record(&self, json: String) {
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::config::set_convert_last_record(&json);
+    });
+  }
+
+  pub fn clear_convert_last_record(&self) {
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::config::clear_convert_last_record();
+    });
+  }
+
   /// Execute a generic command pipeline (filters and catalog commands) through
   /// `easycsv_core::pipeline` and parse the result for the table.
   pub fn run_commands(
@@ -320,7 +386,11 @@ impl TaskEngine {
   pub fn drain(&mut self) -> Vec<AppEvent> {
     let mut out = Vec::new();
     while let Ok(event) = self.rx.try_recv() {
-      self.pending = self.pending.saturating_sub(1);
+      // Progress notifications ride the same channel but do not complete the
+      // parent background task (scan/convert/run).
+      if !matches!(event, AppEvent::ConvertProgress(_)) {
+        self.pending = self.pending.saturating_sub(1);
+      }
       out.push(event);
     }
     out

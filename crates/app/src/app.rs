@@ -4,6 +4,8 @@ use easycsv_core::csv::CsvData;
 use crate::flow::{FlowFileInfo, Tool};
 use crate::i18n::{Language, Locale, t};
 use crate::task::{self, AppEvent, TaskEngine};
+use crate::tools::ToolsState;
+use crate::tools::convert::{CONVERT_DIALOG_KEY, LastConvertRecord, render_convert_dialog};
 use crate::workbench::render::{SimpleActions, render_bottom_dock, render_simple};
 use crate::workbench::viewdock::{ViewDockActions, render_view_dock};
 use crate::workbench::{
@@ -19,6 +21,7 @@ pub struct NativeApp {
   fallback_delimiter: String,
   force_delimiter: bool,
   wb: Workbench,
+  tools: ToolsState,
   export_dialog_tab: Option<String>,
   auto_export_tab: Option<String>,
 }
@@ -34,6 +37,8 @@ impl NativeApp {
       .unwrap_or(crate::workbench::DEFAULT_MAX_CONCURRENT as u32) as usize;
     let mut wb = Workbench::new(max_concurrent);
     wb.set_no_headers(no_headers);
+    let last_convert = easycsv_core::config::get_convert_last_record()
+      .and_then(|json| LastConvertRecord::from_json(&json));
     let mut tasks = TaskEngine::new();
     tasks.check_xan();
     tasks.load_history();
@@ -50,6 +55,7 @@ impl NativeApp {
       fallback_delimiter,
       force_delimiter,
       wb,
+      tools: ToolsState::new(last_convert),
       export_dialog_tab: None,
       auto_export_tab: None,
     }
@@ -170,6 +176,17 @@ impl NativeApp {
             if let Err(error) = result {
               tab.versions_message = Some(one_line(&error));
             }
+          }
+        }
+        AppEvent::ConvertScanned(result) => {
+          self.tools.convert.apply_scan_result(result);
+        }
+        AppEvent::ConvertProgress(event) => {
+          self.tools.convert.apply_progress(event);
+        }
+        AppEvent::ConvertFinished { run_id, result } => {
+          if let Some(json) = self.tools.convert.apply_finished(&run_id, result) {
+            self.tasks.save_convert_last_record(json);
           }
         }
       }
@@ -313,6 +330,40 @@ impl App for NativeApp {
         _ => {}
       }
     }
+    if let Some(outcome) = ui.file_dialog_outcome("convert-add-files") {
+      if let FileDialogOutcome::Chosen(paths) = outcome {
+        if !paths.is_empty() {
+          self
+            .tools
+            .convert
+            .add_roots(paths.iter().map(|path| path.display().to_string()));
+          if let Some((roots, recursive)) = self.tools.convert.prepare_scan() {
+            self.tasks.scan_convert_sources(roots, recursive);
+          }
+        }
+      }
+    }
+    if let Some(outcome) = ui.file_dialog_outcome("convert-add-folder") {
+      if let FileDialogOutcome::Chosen(paths) = outcome {
+        if !paths.is_empty() {
+          self
+            .tools
+            .convert
+            .add_roots(paths.iter().map(|path| path.display().to_string()));
+          if let Some((roots, recursive)) = self.tools.convert.prepare_scan() {
+            self.tasks.scan_convert_sources(roots, recursive);
+          }
+        }
+      }
+    }
+    if let Some(outcome) = ui.file_dialog_outcome("convert-out-dir") {
+      if let FileDialogOutcome::Chosen(paths) = outcome {
+        if let Some(path) = paths.first() {
+          self.tools.convert.out_custom = true;
+          self.tools.convert.out_dir = path.display().to_string();
+        }
+      }
+    }
 
     let active_idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
     self.wb.active = active_idx;
@@ -344,6 +395,8 @@ impl App for NativeApp {
     let mut clear_history = false;
     let mut view_toggle: Option<ViewPanel> = None;
     let mut view_actions = ViewDockActions::default();
+    let mut open_convert_menu = false;
+    let mut open_convert_excel = false;
 
     if has_file && !simple_mode {
       let shortcuts = ui.input().shortcuts.clone();
@@ -383,6 +436,16 @@ impl App for NativeApp {
           {
             toggle_simple_to = Some(true);
           }
+
+          let tools_resp = ui.button(t(locale, "menu_tools")).outline().response();
+          ui.dropdown_menu(&tools_resp).children(|ui| {
+            if ui.menu_item(t(locale, "tool_convert_format")).clicked() {
+              open_convert_menu = true;
+            }
+            if ui.menu_item(t(locale, "tool_convert_excel")).clicked() {
+              open_convert_excel = true;
+            }
+          });
 
           let xan_text = match self.xan {
             Some(true) => t(locale, "xan_ready"),
@@ -704,6 +767,45 @@ impl App for NativeApp {
           ui.text(t(locale, "shell_footer")).text_sm().muted();
         });
     });
+
+    if open_convert_excel {
+      self.tools.convert.apply_last_if_needed();
+      self.tools.convert.target = "xlsx".to_string();
+      self.tools.convert.target_chosen = true;
+      if let Some(path) = self
+        .wb
+        .tabs
+        .get(self.wb.active)
+        .and_then(|tab| tab.file.as_ref().map(|file| file.path.clone()))
+      {
+        self.tools.convert.add_roots([path]);
+      }
+      if let Some((roots, recursive)) = self.tools.convert.prepare_scan() {
+        self.tasks.scan_convert_sources(roots, recursive);
+      }
+      ui.open_dialog(CONVERT_DIALOG_KEY);
+    }
+    if open_convert_menu {
+      self.tools.convert.apply_last_if_needed();
+      ui.open_dialog(CONVERT_DIALOG_KEY);
+    }
+
+    let convert_actions = render_convert_dialog(ui, &mut self.tools.convert, locale);
+    if let Some((roots, recursive)) = convert_actions.scan {
+      self.tasks.scan_convert_sources(roots, recursive);
+    }
+    if let Some((run_id, request)) = convert_actions.start {
+      self.tasks.convert_files(run_id, request);
+    }
+    if let Some(run_id) = convert_actions.cancel {
+      self.tasks.cancel_convert(&run_id);
+    }
+    if !convert_actions.reveal.is_empty() {
+      self.tasks.reveal_paths(convert_actions.reveal);
+    }
+    if convert_actions.clear_last {
+      self.tasks.clear_convert_last_record();
+    }
 
     // ---- post-frame actions ----
     if let Some(idx) = switch_tab {

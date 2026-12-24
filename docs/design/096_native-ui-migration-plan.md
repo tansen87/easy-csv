@@ -471,3 +471,22 @@ UI 线程（CPUI 每帧）
 | 交互安全/细节 | ViewDock 文本框聚焦时通过 `ViewDockActions.text_focused` 通知画布让出 Delete/Backspace/Ctrl+C/V/Z，避免编辑版本名或变量时误删节点；版本 id 追加序号防同秒碰撞；概览空 `mean` 的日期列改走 `lex_first ~ lex_last`。 |
 | 验证 | `cargo test --offline --locked -p easycsv-app`：**30 passed**（新增变量解析/未知占位符、graph_json 往返与错误输入、版本 JSON 往返、ViewDock 单槽切换、血缘 select/drop 与通用步骤 7 测）；Windows 实机（样本 `easy-csv-sample-sales.csv`）：打开概览显示 5 列统计（日期显 `2026-07-01 ~ 2026-08-31`、地区/品类显字典序区间、金额/数量显 `sum · mean`）→ 版本面板保存 v1（1 步）并写盘 `target/debug/versions/native-6e21deba1dc9797c.json`，重启后重新打开样本可读回 v1（验证后已清理测试版本文件）→ 删除节点后恢复版本成功回填 search 节点 → 血缘面板显示 5 列经 `search` → 变量面板识别 `sort.select = {{col}}`，填入 `金额` 后运行得 219 行 / 95.0ms；`Alt+1` 实机验证可切换概览面板。截图 `target/m3iter_00_launch.png` … `m3iter_15_profile_fixed.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① ViewDock 宽度固定 320（未做 280–420 拖宽/双击复位）；② 版本控制只按当前文件路径存流程快照，不含变量值、运行结果与视图状态；③ 血缘对 `groupby/agg/rename` 等重组命令仅记录步骤名，未逐列推导；④ 概览每次打开/刷新调用 xan stats，未接 `load_profile_cache`/`save_profile_cache`；⑤ 变量值不跨重启保存；⑥ 指南浮窗/流式输出/session 持久化/并发设置 UI/拖拽最近文件仍待做。 |
+
+---
+
+## 17. M4 实施记录（2026-12-24，第一刀：工具菜单 + 格式转换）
+
+**状态：M4 工具集首个原生工具「格式转换」已落地（本地工作区，未提交 Git）；其余 11 个文件工具（合并工作簿/好/坏行/按行拆分/编码/CSV 对比/清洗/按组枚举/模板/批量筛选等）与工具运行计时仍待后续迭代。**
+
+| 项 | 实际落地 |
+|---|---|
+| 工具入口 | 顶栏新增「工具」按钮，使用 CPUI `dropdown_menu` + `menu_item` 提供「格式转换」与「转为 Excel」；「转为 Excel」打开同一对话框并自动加入当前活动 CSV、预选 Excel 目标；菜单与对话框与画布/工作台互不干扰。 |
+| 对话框骨架 | CPUI 模态 `ui.dialog("convert-format")`（Esc/遮罩关闭，关闭时若在运行会自动请求取消）；内容宽 480，正文放入 `scroll().h(440)` 滚动区，底部提示与「关闭/开始转换/取消」固定在滚动区外；转换完成后 `scroll_to_end` 自动滚到汇总与逐文件状态。 |
+| 源文件 | 「添加文件」（`FileDialog::open_files`，带支持格式过滤）、「添加文件夹」（`FileDialog::open_folder`，位于添加文件夹右侧的「包含子文件夹」checkbox；切换时按当前 roots 重扫）、「清空」；列表显示文件名/格式 badge/不支持 badge 与逐文件 × 移除（记入 excluded，重扫仍排除）；扫描中 spinner、扫描失败与警告提示。 |
+| 目标格式 | 主列表 9 项：Excel `.xlsx`、CSV、JSON、JSONL、Markdown、HTML、纯文本 TXT、LaTeX `.tex`、NumPy `.npy`；按 4/4/1 三行排列；扫描结果全为 CSV 时智能默认 Excel，否则默认 CSV（用户手动选择后不再覆盖）。 |
+| 输出与覆盖 | 默认「源文件同目录」，可切「指定目录」并输入或用 `FileDialog::open_folder` 选择；指定目录为空或无可转换文件时禁用开始；红字明示「同名文件将被覆盖；转换先写 .part 再原子替换」（core 已有实现）。 |
+| 进度/取消/结果 | 运行中显示 spinner、当前 index/total、正在处理文件名与实时耗时（`Instant`），提供「取消」按钮调用 core `cancel_convert` 并显示「正在取消，当前文件完成后停止…」；逐文件状态等待/转换中/成功(→ 输出名)/失败(错误原因)/跳过/已取消；完成后汇总「转换完成/已取消 · 成功 · 失败 · 跳过 · 耗时」，可「打开输出目录」（`storage::reveal_paths`）与「清空记录」。 |
+| 上次记录 | 完成或部分成功后写入 `config.db` 的 `convert_last_record`（`get/set/clear_convert_last_record`，替代旧 localStorage）；重开对话框时回放上次目标格式与指定目录，并在无当前汇总时展示「上次转换 …」摘要与输出目录入口。 |
+| 任务通道 | `TaskEngine` 新增 `scan_convert_sources` / `convert_files`（`ConvertSink` 实现 `EventSink`，把 `CoreEvent::ConvertProgress` 转 `AppEvent::ConvertProgress`）/ `cancel_convert` / `reveal_paths` / `save_convert_last_record` / `clear_convert_last_record`；`drain()` 对进度事件不递减 pending，保证转换期间持续重绘、完成事件才结束挂起状态。 |
+| 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**222 passed**；`cargo test --offline --locked -p easycsv-app`：**33 passed**（新增默认目标、上次记录 JSON 往返、进度/取消状态与取消请求 3 测）；`cargo check` 无警告。Windows 实机：① 打开示例 CSV → 工具 → 转为 Excel → 自动得到 `easy-csv-sample-sales.csv` 1 个文件且目标 Excel → 开始转换成功 `成功 1 · 失败 0 · 跳过 0 · 0.0s`，写盘 `target/debug/samples/easy-csv-sample-sales.xlsx`（11,349 bytes），状态行显示 `→ easy-csv-sample-sales.xlsx 成功`；② 工具 → 格式转换（空状态）可打开对话框且开始按钮禁用，记忆上次目标；③ 添加文件选择 `a.csv`/`b.json`（添加文件夹原生选择器也已验证可打开）；选 CSV 目标批量运行：`a.csv` 跳过、非法 JSON（UTF-8 BOM）失败且逐文件错误隔离（`成功 0 · 失败 1 · 跳过 1`），修正 JSON 后重跑 `b.json → b.csv` 成功（`成功 1 · 失败 0 · 跳过 1`），`target/convert-test/b.csv` 19 bytes。截图 `target/m4iter_00_sample_tools.png` … `m4iter_15_batch_ok.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① 文件夹递归扫描与取消按钮依赖 core 既有测试（本轮仅实机验证原生选择器打开与添加文件路径，未自动化跑大文件取消）；② 仅实现 9 项目标格式主列表，P1 高级选项（强制分隔符、JSON nulls/omit、Markdown limit、select 等）未做；③ 上次记录仅保存摘要/目标/输出路径，不保存源文件列表；④ 其余 11 个工具、工具运行中计时（077）、失败项复制、拖拽多文件进对话框与旧版工具入口顺序对齐仍待 M4 后续迭代；⑤ 对话框正文固定 440 高滚动区，极端小窗口（<700 高）可能需继续压缩。 |

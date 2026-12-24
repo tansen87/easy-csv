@@ -526,6 +526,20 @@ fn delete_config_string(key: &str) -> Result<(), String> {
   Ok(())
 }
 
+/// Last successful/attempted unified-format-conversion record (JSON), stored
+/// in `config.db` instead of browser localStorage for the native shell.
+pub fn get_convert_last_record() -> Option<String> {
+  get_config_string("convert_last_record")
+}
+
+pub fn set_convert_last_record(json: &str) -> Result<(), String> {
+  set_config_string("convert_last_record", json)
+}
+
+pub fn clear_convert_last_record() -> Result<(), String> {
+  delete_config_string("convert_last_record")
+}
+
 pub fn load_config() -> Result<AppConfig, String> {
   let default = AppConfig::default();
 
