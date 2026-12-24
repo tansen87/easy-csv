@@ -22,6 +22,7 @@ codegen-units = 1
 panic = "abort"
 
 [dependencies]
+easycsv-core = { path = "../crates/core" }
 tauri = { version = "^2.13.1", features = ["devtools", "tray-icon"] }
 tauri-plugin-shell = "^2.6.0"
 tauri-plugin-opener = "^2.7.3"

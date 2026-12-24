@@ -81,7 +81,6 @@ impl Drop for RunGuard {
 }
 
 /// Cancel exactly one run. An unknown id is a no-op (that run already ended).
-#[tauri::command]
 pub fn cancel_pipeline(run_id: String) {
   if let Some(flag) = run_flags().lock().unwrap().get(&run_id) {
     flag.store(true, Ordering::SeqCst);
@@ -208,7 +207,6 @@ fn single_output_with_errors(
   Ok((output, step_errors))
 }
 
-#[tauri::command]
 pub async fn execute_xan_pipeline(
   commands: Vec<PipelineCommand>,
   input_file: String,

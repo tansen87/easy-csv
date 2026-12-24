@@ -14,7 +14,7 @@ use crate::xan::find_xan_executable;
 /// `delimiter` / `delimiter_source` / `delimiter_confidence` describe the
 /// delimiter that was actually used, so the UI can show what was picked and the
 /// pipeline can run with the very same value ("what you see is what runs").
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CsvData {
   pub headers: Vec<String>,
   pub rows: Vec<Vec<String>>,
@@ -142,7 +142,6 @@ pub(crate) fn read_csv_sync(
 /// inconclusive the delimiter falls back to `fallback_delimiter` (default `,`)
 /// and `delimiter_confidence` is `"none"`. The resolved delimiter is returned so
 /// the caller can display it and run the pipeline with the same value.
-#[tauri::command]
 pub async fn read_csv_file(
   file_path: String,
   delimiter: Option<String>,
@@ -285,7 +284,6 @@ fn shown_columns(key_cols: &[usize], changed_cols: &[usize]) -> Vec<usize> {
   shown
 }
 
-#[tauri::command]
 pub async fn diff_csv_files(
   file_a: String,
   file_b: String,
@@ -649,7 +647,6 @@ fn emit_change_block(
   }
 }
 
-#[tauri::command]
 pub async fn profile_csv(file_path: String, delimiter: String) -> Result<String, String> {
   let xan_path = find_xan_executable().ok_or("xan executable not found")?;
 
@@ -707,7 +704,6 @@ pub const ENCODING_LATIN1: &str = "latin1";
 /// so memory usage stays constant regardless of file size. The CSV structure
 /// (delimiters, quoting, line endings) is preserved untouched. Returns nothing
 /// on stdout.
-#[tauri::command]
 pub async fn convert_csv_encoding(
   input_path: String,
   output_path: String,
@@ -1166,7 +1162,6 @@ fn separate_csv_to_files(
 /// first record is classified as a data row and no header line is emitted to
 /// either output. Without it the first row is copied into both files as the
 /// header row.
-#[tauri::command]
 pub async fn separate_csv(
   path: String,
   delimiter: String,
@@ -1451,7 +1446,6 @@ fn clean_chars_stream<R: BufRead, W: Write>(
 /// Clean special characters from a text file without parsing CSV (design 064).
 /// Writes a copy to `out_path`; the input is never modified. `custom_chars` is
 /// a string whose characters are each replaced with one space.
-#[tauri::command]
 pub async fn clean_special_chars(
   path: String,
   out_path: String,
@@ -1794,7 +1788,6 @@ fn split_lines_to_files(
 /// part. Output files are named `{stem}_part{N}{ext}` (N from 1) and written
 /// next to the input, or into `out_dir` when given. Existing parts from an
 /// earlier run are not deleted.
-#[tauri::command]
 pub async fn split_lines(
   path: String,
   lines_per_file: usize,
@@ -2050,7 +2043,6 @@ where
 ///
 /// Output is written next to the input (or into `out_dir`) as
 /// `{stem}_group_enum{ext}` and keeps the input's delimiter and quoting style.
-#[tauri::command]
 pub async fn enumerate_by_group(
   path: String,
   group_by_column: String,
@@ -2483,7 +2475,6 @@ fn probe_csv_sync(
 /// files. `delimiter = None` turns detection on; when detection is inconclusive
 /// the delimiter falls back to `fallback_delimiter` (default `,`) and reports
 /// `confidence = "none"`.
-#[tauri::command]
 pub async fn probe_csv_file(
   path: String,
   delimiter: Option<String>,
@@ -2594,7 +2585,6 @@ fn parse_csv_text_sync(
 /// embedded newlines and escaped quotes are all handled by the parser instead of
 /// by hand-rolled string splitting. Design: `docs/design/029_chart-readability.md`
 /// §3.1.
-#[tauri::command]
 pub async fn parse_csv_text(
   text: String,
   delimiter: Option<String>,

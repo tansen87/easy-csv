@@ -179,7 +179,6 @@ fn write_csv_as_xlsx<R: Read>(
   Ok((total_rows, sheet_count, header.len()))
 }
 
-#[tauri::command]
 pub async fn csv_to_xlsx(
   path: String,
   multi: Option<bool>,

@@ -7,7 +7,7 @@
 //! is deliberately fail-closed: without a signature that matches a key embedded
 //! in the binary, nothing becomes installable. What the signature protects is the
 //! *manifest*; each asset is pinned by size and sha256 inside it, so the download
-//! host — a mirror, a proxy — cannot change what gets installed.
+//! host 鈥?a mirror, a proxy 鈥?cannot change what gets installed.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
@@ -64,7 +64,7 @@ pub fn catalog_urls_for(source: &str) -> Vec<&'static str> {
 
 /// Hosts the app will download from. Integrity does not depend on the host (see
 /// the module comment), but a compromised catalog must not be able to point the
-/// app at arbitrary hosts — or at something listening on localhost.
+/// app at arbitrary hosts 鈥?or at something listening on localhost.
 const ALLOWED_HOSTS: [&str; 8] = [
   "github.com",
   "objects.githubusercontent.com",
@@ -386,7 +386,7 @@ fn save_cache(cached: &CachedCatalog) {
 /// Version arguments for a plugin, from the cached catalog when it is available.
 ///
 /// Lets a newly published plugin be probed correctly without an app release.
-/// `None` means "nothing cached for this plugin" — the caller decides the
+/// `None` means "nothing cached for this plugin" 鈥?the caller decides the
 /// fallback, because only it knows about the plugins that predate the catalog.
 pub fn cached_version_args(name: &str) -> Option<Vec<String>> {
   load_cache()
@@ -405,7 +405,7 @@ pub fn cached_version_args(name: &str) -> Option<Vec<String>> {
 // Fetching
 // ---------------------------------------------------------------------------
 
-pub(crate) fn describe(error: &reqwest::Error) -> String {
+pub fn describe(error: &reqwest::Error) -> String {
   if error.is_timeout() {
     "timed out".to_string()
   } else if error.is_connect() {
@@ -455,7 +455,7 @@ async fn fetch_one(client: &reqwest::Client, base: &str) -> Result<Catalog, Stri
 /// only fires on a bad status code would never fire at all.
 ///
 /// Failures are kept per source and joined, because "could not connect" on its
-/// own gives the user nothing to act on — naming which of the two sources was
+/// own gives the user nothing to act on 鈥?naming which of the two sources was
 /// tried is what makes the message worth showing.
 async fn fetch_catalog(source: &str) -> Result<Catalog, String> {
   let client = reqwest::Client::builder()
@@ -572,7 +572,6 @@ pub async fn current_catalog(refresh: bool) -> Result<ResolvedCatalog, String> {
   }
 }
 
-#[tauri::command]
 pub async fn get_plugin_catalog(refresh: Option<bool>) -> Result<CatalogView, String> {
   let resolved = current_catalog(refresh.unwrap_or(false)).await?;
   Ok(build_view(
@@ -643,7 +642,7 @@ fn build_view(catalog: &Catalog, stale: bool, fetched_at: u64) -> CatalogView {
 }
 
 /// Whether `candidate` is a newer version than `current`. Versions that are not
-/// valid semver are compared by inequality — the publisher controls both, so this
+/// valid semver are compared by inequality 鈥?the publisher controls both, so this
 /// only affects hand-written catalogs.
 pub fn is_newer(candidate: &str, current: &str) -> bool {
   let strip = |value: &str| value.trim_start_matches('v').to_string();
@@ -660,7 +659,7 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 ///
 /// Hand-rolled rather than pulling in another dependency: it is twenty lines, it
 /// is exercised by the tests below, and the only failure mode that matters is
-/// rejecting a valid input — which fails closed.
+/// rejecting a valid input 鈥?which fails closed.
 pub(crate) fn base64_decode(input: &str) -> Vec<u8> {
   let mut output = Vec::with_capacity(input.len() / 4 * 3);
   let mut buffer: u32 = 0;
@@ -694,8 +693,8 @@ mod tests {
   /// The signature covers the fixture's exact bytes, so a line-ending rewrite
   /// silently invalidates it. `.gitattributes` pins these files to LF, and this
   /// assertion turns the resulting "the catalog signature does not match any
-  /// trusted key" — which sends you hunting for a key rotation that never
-  /// happened — into the actual cause. Only used where verification is expected
+  /// trusted key" 鈥?which sends you hunting for a key rotation that never
+  /// happened 鈥?into the actual cause. Only used where verification is expected
   /// to *succeed*; elsewhere the fixture's line endings are irrelevant.
   fn signed_fixture_catalog() -> &'static [u8] {
     assert!(
@@ -715,8 +714,7 @@ mod tests {
   }
 
   /// The fixture is the catalog that is actually published, signed by the key
-  /// that is actually embedded. If this fails, the signing chain is broken —
-  /// not the test.
+  /// that is actually embedded. If this fails, the signing chain is broken 鈥?  /// not the test.
   #[test]
   fn the_published_catalog_verifies_against_the_embedded_key() {
     let keys = trusted_public_keys();
@@ -852,7 +850,7 @@ mod tests {
   #[test]
   fn every_catalog_source_is_reachable_through_the_allowlist() {
     // A source that the allowlist rejects can never be fetched, so it would not
-    // be a fallback — it would just be a longer wait followed by the same error.
+    // be a fallback 鈥?it would just be a longer wait followed by the same error.
     for base in catalog_urls_for("github")
       .into_iter()
       .chain(catalog_urls_for("gitee"))

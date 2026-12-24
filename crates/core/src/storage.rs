@@ -7,7 +7,6 @@ use crate::config::get_resources_dir;
 /// Cap on how many execution history records are kept (LRU by insertion).
 const EXECUTION_HISTORY_MAX: i64 = 100;
 
-#[tauri::command]
 pub async fn save_pipeline_versions(pipeline_id: String, versions: String) -> Result<(), String> {
   let resources_dir = get_resources_dir();
   let versions_dir = resources_dir.join("versions");
@@ -24,7 +23,6 @@ pub async fn save_pipeline_versions(pipeline_id: String, versions: String) -> Re
   Ok(())
 }
 
-#[tauri::command]
 pub async fn load_pipeline_versions(pipeline_id: String) -> Result<String, String> {
   let resources_dir = get_resources_dir();
   let versions_dir = resources_dir.join("versions");
@@ -75,7 +73,6 @@ fn get_template_id(tpl: &serde_json::Value) -> String {
 }
 
 /// Upsert a single template (replaces any existing template with the same id).
-#[tauri::command]
 pub async fn save_pipeline_template(template: String) -> Result<(), String> {
   let tpl: serde_json::Value = serde_json::from_str(&template)
     .map_err(|e| format!("Failed to parse pipeline template: {}", e))?;
@@ -90,21 +87,18 @@ pub async fn save_pipeline_template(template: String) -> Result<(), String> {
 }
 
 /// Load the full list of saved templates as a JSON array string.
-#[tauri::command]
 pub async fn load_pipeline_templates() -> Result<String, String> {
   let list = read_templates()?;
   serde_json::to_string(&list).map_err(|e| format!("Failed to serialize pipeline templates: {}", e))
 }
 
 /// Delete a template by its id.
-#[tauri::command]
 pub async fn delete_pipeline_template(template_id: String) -> Result<(), String> {
   let mut list = read_templates()?;
   list.retain(|t| get_template_id(t) != template_id);
   write_templates(&list)
 }
 
-#[tauri::command]
 pub async fn save_lineage_data(pipeline_id: String, lineage: String) -> Result<(), String> {
   let resources_dir = get_resources_dir();
   let lineage_dir = resources_dir.join("lineage");
@@ -121,7 +115,6 @@ pub async fn save_lineage_data(pipeline_id: String, lineage: String) -> Result<(
   Ok(())
 }
 
-#[tauri::command]
 pub async fn load_lineage_data(pipeline_id: String) -> Result<String, String> {
   let resources_dir = get_resources_dir();
   let lineage_dir = resources_dir.join("lineage");
@@ -136,7 +129,6 @@ pub async fn load_lineage_data(pipeline_id: String) -> Result<String, String> {
   }
 }
 
-#[tauri::command]
 pub async fn save_recent_files(recent_files: String) -> Result<(), String> {
   let resources_dir = get_resources_dir().join("data");
   let recent_files_path = resources_dir.join("recent-files.json");
@@ -154,7 +146,6 @@ pub async fn save_recent_files(recent_files: String) -> Result<(), String> {
   Ok(())
 }
 
-#[tauri::command]
 pub async fn load_recent_files() -> Result<String, String> {
   let resources_dir = get_resources_dir().join("data");
   let recent_files_path = resources_dir.join("recent-files.json");
@@ -169,7 +160,6 @@ pub async fn load_recent_files() -> Result<String, String> {
   }
 }
 
-#[tauri::command]
 pub async fn load_profile_cache(
   file_path: String,
   delimiter: String,
@@ -212,7 +202,6 @@ pub async fn load_profile_cache(
   Ok(stats)
 }
 
-#[tauri::command]
 pub async fn save_profile_cache(
   file_path: String,
   delimiter: String,
@@ -280,159 +269,8 @@ pub async fn save_profile_cache(
   Ok(())
 }
 
-#[tauri::command]
 pub async fn file_exists(file_path: String) -> Result<bool, String> {
   Ok(std::path::Path::new(&file_path).exists())
-}
-
-/// Reveal one or more paths in the system file manager (Explorer / Finder /
-/// the Linux file-manager portal), selecting the given items when the platform
-/// supports it.
-///
-/// Paths that no longer exist are skipped (the opener canonicalizes and checks
-/// existence), so revealing a pair where only one output survived still works;
-/// when none of them exist this returns an error naming the paths, so callers
-/// can show something more useful than a bare "does not exist". This command
-/// requires the `opener:default` (or `opener:allow-reveal-item-in-dir`)
-/// capability - without it the ACL rejects the call and the frontend would
-/// surface the raw path as an error toast.
-#[tauri::command]
-pub async fn reveal_paths(paths: Vec<String>) -> Result<(), String> {
-  tokio::task::spawn_blocking(move || {
-    let requested: Vec<(String, std::path::PathBuf)> = paths
-      .into_iter()
-      .filter(|p| !p.trim().is_empty())
-      .map(|raw| (raw.clone(), std::path::PathBuf::from(raw)))
-      .collect();
-
-    let existing: Vec<_> = requested
-      .iter()
-      .filter(|(_, path)| path.exists())
-      .map(|(_, path)| path.clone())
-      .collect();
-
-    if existing.is_empty() {
-      let names = requested
-        .iter()
-        .map(|(raw, _)| raw.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-      return Err(format!("Path does not exist: {names}"));
-    }
-
-    tauri_plugin_opener::reveal_items_in_dir(existing).map_err(|e| e.to_string())
-  })
-  .await
-  .map_err(|e| format!("Task join error: {e}"))?
-}
-
-#[tauri::command]
-pub async fn toggle_devtools(window: tauri::Window) -> Result<(), String> {
-  let webviews = window.webviews();
-  if let Some(webview) = webviews.first() {
-    if webview.is_devtools_open() {
-      webview.close_devtools();
-    } else {
-      webview.open_devtools();
-    }
-  }
-  Ok(())
-}
-
-/// Build metadata for the About dialog. Values come from the binary (and the
-/// host) itself, so they stay correct offline and in dev builds.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppInfo {
-  version: String,
-  tauri_version: String,
-  platform: String,
-  arch: String,
-  /// Human-readable OS release, e.g. "Windows 11 Pro 24H2 (26100.2314)".
-  os_version: String,
-  /// WebView2 / WebKit version reported by the webview runtime.
-  webview_version: String,
-}
-
-#[tauri::command]
-pub fn get_app_info() -> AppInfo {
-  AppInfo {
-    version: env!("CARGO_PKG_VERSION").to_string(),
-    tauri_version: tauri::VERSION.to_string(),
-    platform: std::env::consts::OS.to_string(),
-    arch: std::env::consts::ARCH.to_string(),
-    os_version: os_version(),
-    webview_version: tauri::webview_version().unwrap_or_default(),
-  }
-}
-
-/// OS release name for the About dialog, e.g. "Windows 11 Pro 24H2 (26100.2314)",
-/// "macOS 15.2", "Ubuntu 24.04.1 LTS". Falls back to the platform constant so
-/// the row is never blank (a stripped container may have no os-release file).
-fn os_version() -> String {
-  platform_os_version().unwrap_or_else(|| std::env::consts::OS.to_string())
-}
-
-#[cfg(windows)]
-fn platform_os_version() -> Option<String> {
-  use winreg::RegKey;
-  use winreg::enums::HKEY_LOCAL_MACHINE;
-
-  let key = RegKey::predef(HKEY_LOCAL_MACHINE)
-    .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
-    .ok()?;
-  let mut product: String = key.get_value("ProductName").ok()?;
-  let display_version: String = key.get_value("DisplayVersion").unwrap_or_default();
-  let build: String = key.get_value("CurrentBuild").unwrap_or_default();
-  let revision: u32 = key.get_value("UBR").unwrap_or(0);
-
-  // Windows 11 still reports "Windows 10 …" as ProductName; the build number
-  // is what the OS actually is.
-  let is_windows_11 = build
-    .parse::<u32>()
-    .map(|value| value >= 22000)
-    .unwrap_or(false);
-  if is_windows_11 && product.starts_with("Windows 10") {
-    product = product.replacen("Windows 10", "Windows 11", 1);
-  }
-
-  if !display_version.is_empty() {
-    product.push(' ');
-    product.push_str(&display_version);
-  }
-  let build_label = if revision > 0 {
-    format!("{build}.{revision}")
-  } else {
-    build
-  };
-  if !build_label.is_empty() {
-    product.push_str(&format!(" ({build_label})"));
-  }
-  Some(product)
-}
-
-#[cfg(target_os = "macos")]
-fn platform_os_version() -> Option<String> {
-  let output = std::process::Command::new("sw_vers")
-    .arg("-productVersion")
-    .output()
-    .ok()?;
-  let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
-  (!version.is_empty()).then(|| format!("macOS {version}"))
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn platform_os_version() -> Option<String> {
-  let text = std::fs::read_to_string("/etc/os-release").ok()?;
-  text.lines()
-    .find_map(|line| line.strip_prefix("PRETTY_NAME="))
-    .map(|value| value.trim().trim_matches('"').to_string())
-    .filter(|value| !value.is_empty())
-}
-
-#[cfg(not(any(windows, unix)))]
-fn platform_os_version() -> Option<String> {
-  None
 }
 
 // Execution history
@@ -482,7 +320,6 @@ fn get_execution_history_db() -> Option<&'static ExecutionHistoryDb> {
 }
 
 /// Persist one execution record, then prune to the most recent 100 rows.
-#[tauri::command]
 pub async fn save_execution_history(entry: String) -> Result<(), String> {
   let db = get_execution_history_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
@@ -535,7 +372,6 @@ pub async fn save_execution_history(entry: String) -> Result<(), String> {
 }
 
 /// Load the most recent execution records (default 100, newest first).
-#[tauri::command]
 pub async fn load_execution_history(limit: Option<u32>) -> Result<String, String> {
   let db = get_execution_history_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
@@ -589,7 +425,6 @@ pub async fn load_execution_history(limit: Option<u32>) -> Result<String, String
 }
 
 /// Delete all execution history records.
-#[tauri::command]
 pub async fn clear_execution_history() -> Result<(), String> {
   let db = get_execution_history_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
@@ -642,4 +477,65 @@ mod reveal_paths_tests {
       "unexpected error: {err}"
     );
   }
+}
+
+/// Reveal one or more paths in the system file manager (no Tauri dependency).
+/// Missing paths are skipped; an error is returned when none exist.
+pub async fn reveal_paths(paths: Vec<String>) -> Result<(), String> {
+  tokio::task::spawn_blocking(move || {
+    let requested: Vec<(String, std::path::PathBuf)> = paths
+      .into_iter()
+      .filter(|p| !p.trim().is_empty())
+      .map(|raw| (raw.clone(), std::path::PathBuf::from(raw)))
+      .collect();
+
+    let existing: Vec<_> = requested
+      .iter()
+      .filter(|(_, path)| path.exists())
+      .map(|(_, path)| path.clone())
+      .collect();
+
+    if existing.is_empty() {
+      let names = requested
+        .iter()
+        .map(|(raw, _)| raw.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+      return Err(format!("Path does not exist: {names}"));
+    }
+
+    for path in &existing {
+      #[cfg(target_os = "windows")]
+      {
+        let arg = format!("/select,{}", path.display());
+        std::process::Command::new("explorer")
+          .arg(arg)
+          .spawn()
+          .map_err(|e| e.to_string())?;
+      }
+      #[cfg(target_os = "macos")]
+      {
+        let mut cmd = std::process::Command::new("open");
+        if path.is_file() {
+          cmd.arg("-R");
+        }
+        cmd.arg(path).spawn().map_err(|e| e.to_string())?;
+      }
+      #[cfg(all(unix, not(target_os = "macos")))]
+      {
+        let target = if path.is_file() {
+          path.parent().unwrap_or(path)
+        } else {
+          path.as_path()
+        };
+        std::process::Command::new("xdg-open")
+          .arg(target)
+          .spawn()
+          .map_err(|e| e.to_string())?;
+      }
+    }
+    Ok(())
+  })
+  .await
+  .map_err(|e| format!("Task join error: {e}"))?
 }

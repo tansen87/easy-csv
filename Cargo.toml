@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/app"]
+exclude = ["src-tauri", "plugins/pinyin-cli"]
+
+[workspace.package]
+version = "0.8.9"
+edition = "2024"
+rust-version = "1.94.0"
+license = "MIT"

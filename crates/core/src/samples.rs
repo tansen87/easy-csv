@@ -46,7 +46,6 @@ pub fn ensure_sample_data_in(base_dir: &Path) -> Result<PathBuf, String> {
 
 /// Resolve `<data dir>/samples/<SAMPLE_FILE_NAME>`, writing the embedded copy
 /// when it is missing. Returns the absolute path.
-#[tauri::command]
 pub async fn ensure_sample_data() -> Result<String, String> {
   ensure_sample_data_in(&get_resources_dir()).map(|p| p.to_string_lossy().to_string())
 }

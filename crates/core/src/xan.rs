@@ -20,7 +20,6 @@ pub fn find_xan_executable() -> Option<String> {
   resolve_executable("xan").map(|p| p.to_string_lossy().to_string())
 }
 
-#[tauri::command]
 pub async fn check_xan_installed() -> bool {
   find_xan_executable().is_some()
 }

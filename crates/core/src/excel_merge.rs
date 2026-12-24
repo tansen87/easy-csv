@@ -1289,7 +1289,6 @@ fn output_staging_path(output: &Path) -> PathBuf {
 // --- commands ----------------------------------------------------------------
 
 /// Scan-only: discover workbooks and their sheets, without converting anything.
-#[tauri::command]
 pub async fn scan_excel_sources(
   roots: Vec<String>,
   recursive: bool,
@@ -1301,7 +1300,6 @@ pub async fn scan_excel_sources(
 }
 
 /// Merge the selected sheets of every discovered workbook into one table.
-#[tauri::command]
 pub async fn merge_excel_sources(request: ExcelMergeRequest) -> Result<ExcelMergeResult, String> {
   tokio::task::spawn_blocking(move || merge_sync(request))
     .await

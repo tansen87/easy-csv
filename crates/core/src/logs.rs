@@ -180,7 +180,6 @@ fn prune_expired(dir: &Path, retention_days: u32, today: NaiveDate) -> Result<us
   Ok(removed)
 }
 
-#[tauri::command]
 pub async fn append_log(entry: LogAppendEntry) -> Result<(), String> {
   tokio::task::spawn_blocking(move || {
     append_entry(&logs_dir(), &entry, Local::now(), LOG_FILE_MAX_BYTES)
@@ -190,7 +189,6 @@ pub async fn append_log(entry: LogAppendEntry) -> Result<(), String> {
 }
 
 /// Backfill source for the panel: the last `days` days, oldest first.
-#[tauri::command]
 pub async fn read_recent_logs(days: u32) -> Result<Vec<StoredLogEntry>, String> {
   let dir = logs_dir();
   let today = Local::now().date_naive();
@@ -200,7 +198,6 @@ pub async fn read_recent_logs(days: u32) -> Result<Vec<StoredLogEntry>, String> 
 }
 
 /// Startup/setting-change cleanup. Frontend passes the configured retention.
-#[tauri::command]
 pub async fn prune_log_files(retention_days: u32) -> Result<usize, String> {
   let dir = logs_dir();
   let today = Local::now().date_naive();
@@ -210,7 +207,6 @@ pub async fn prune_log_files(retention_days: u32) -> Result<usize, String> {
 }
 
 /// Open `data/logs/` in the system file manager (creates it if missing).
-#[tauri::command]
 pub async fn reveal_logs_dir() -> Result<(), String> {
   let dir = logs_dir();
   fs::create_dir_all(&dir).map_err(|e| format!("Failed to create logs directory: {e}"))?;

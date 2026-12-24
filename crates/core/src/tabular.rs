@@ -172,7 +172,6 @@ pub struct DuckdbTableInfo {
 }
 
 /// List the user tables / views of a `.duckdb` file (read-only attach).
-#[tauri::command]
 pub async fn list_duckdb_tables(path: String) -> Result<Vec<DuckdbTableInfo>, String> {
   tokio::task::spawn_blocking(move || list_duckdb_tables_sync(&path))
     .await
@@ -250,7 +249,6 @@ pub struct TabularData {
   pub source_table: Option<String>,
 }
 
-#[tauri::command]
 pub async fn read_tabular_file(
   file_path: String,
   table: Option<String>,

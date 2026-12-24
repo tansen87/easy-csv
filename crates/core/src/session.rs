@@ -40,7 +40,6 @@ fn get_db() -> Option<&'static DbState> {
   })
 }
 
-#[tauri::command]
 pub async fn save_session(
   tabs: String,
   selected_tab_id: String,
@@ -88,7 +87,6 @@ pub async fn save_session(
   Ok(())
 }
 
-#[tauri::command]
 pub async fn load_session() -> Result<String, String> {
   let db = get_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;

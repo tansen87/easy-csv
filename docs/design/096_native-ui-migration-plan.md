@@ -1,0 +1,370 @@
+# 096 · 原生 UI 迁移实施计划（Tauri + React → CPUI）
+
+> **实施计划（待拍板 → M0 已实施）· 2026-12-24**
+> 前置文档：`094_native-ui-migration-assessment.md`（可行性评估）、`095_cpui-flow-canvas.md`（画布设计）、CPUI 0.4.3 + 右键按住补丁 + `flow_canvas` PoC（已实测）。
+>
+> **本轮已拍板的三条**：① 切割掉落的两片**必须保留卡片文字与内容**；② 切刀时系统光标无法隐藏可忽略；③ PoC 的切割几何修正（按矩形中心排序，干净两半）保留。
+>
+> 目标：把 Easy CSV 从 Tauri + React 渐进迁移到 **CPUI 原生壳 + 复用 Rust 后端**，达到功能、数据与发布链路对等后再切换主程序。
+
+---
+
+## 0. 结论与策略
+
+**不搞一次性推倒重写，走「双轨渐进 + 垂直切片」：**
+
+1. **旧版继续可发布**：`src-tauri/` + `src/`（Tauri + React）在迁移期保持可构建、可发版；只接阻断性 bugfix，新功能只进原生版。
+2. **后端先抽 `easycsv-core`**：`src-tauri/src/` 的 20 个业务模块原样搬进不依赖 Tauri/CPUI 的 core crate；Tauri 只留薄命令壳，旧版继续用同一份实现，避免两套业务逻辑漂移。
+3. **原生版放同仓 workspace**：新增 `crates/app`（CPUI 壳，最终二进制 `EasyCsv.exe`）；先在 `native` 分支/预发布渠道推进，不覆盖稳定版安装目录。
+4. **按垂直切片交付**：先打通「打开 CSV → 预览 → 添加一个 filter → 执行 xan → 结果表 → 导出 CSV」；再攻画布、工作台、工具对话框、图表/AI/设置，最后做安装包与更新切换。
+5. **切换硬门槛**：数据目录与 SQLite 完全兼容、核心功能回归通过、Windows 安装/更新链路验证、旧版可回退。
+
+| 决策项 | 拍板/建议 | 理由 |
+|---|---|---|
+| UI 框架 | **CPUI 0.4.3**（含右键按住补丁） | 095 已对比 GPUI；真实控件放进缩放子树对表单/卡片更省事，PoC 已跑通 |
+| CPUI 依赖方式 | 补丁先落到 fork 分支并 `rev` 锁定；同时向上游提 PR | 只靠本地 `D:\...\cpui` path 进 CI 不可复现 |
+| 仓库形态 | 同仓 Cargo workspace：`crates/core` + `crates/app`，旧 `src-tauri` 暂留 | 共享测试/数据兼容代码，便于双轨对照与回退 |
+| 后端 | 抽 `easycsv-core`，无 `tauri` / 无 `cpui` | 业务模块 ~1.7 万行直接复用 |
+| 画布 | 按 095 三层结构 + PoC 切刀实现 | 右键连线/切割/真实控件均已验证 |
+| 切割保留文字 | **离屏快照 + 软件旋转/多边形裁剪成 Bitmap**（§5.4） | CPUI 0.4.3 不能旋转/多边形裁剪真实控件子树，这是唯一能 1:1 保留卡片文字与样式的可行路径 |
+| 发布切换 | 先原生预览渠道，功能对等后替换稳定版；保留旧版安装包回退 | 降低用户数据与口碑风险 |
+
+---
+
+## 1. 目标、范围与红线
+
+### 1.1 目标
+
+- 原生单一可执行文件（不再打包 WebView2 前端资源），Windows 为主，Linux/macOS 保持与现版一致的支持级别。
+- 保留现版全部核心能力：管道画布（高级模式）、简易模式、61+ 命令与参数面板/快捷浮窗、批量文件工具（格式转换、合并工作簿、好/坏行、按行拆分、编码、对比、清洗、按组枚举、DuckDB 表、CSV→Excel）、数据预览/概况/图表、结果表、日志、多标签并发执行、版本/模板/血缘/变量、AI、插件、设置/快捷键、更新、帮助中心。
+- 体验目标：中文 IME 正常；画布 100 节点交互不卡；大表预览/结果滚动流畅；启动/内存不劣于现版 Tauri 包（M0 先测基线）。
+
+### 1.2 非目标（迁移期不做）
+
+- 不重写 xan / duckdb / pinyin 插件协议与外部 CLI；仍复用 `xan.exe`、`duckdb.exe`、`pinyin.exe` 及现有查找/下载/校验逻辑。
+- 不改 SQLite schema、数据目录规则、管道/版本/模板 JSON 结构、配置文件键名；不做「顺手重构业务」。
+- 不在迁移期新增功能；旧版只接受阻断性修复/安全修复。
+- 不做双 UI 框架混用（同一二进制内不混 Tauri WebView 与 CPUI）。
+
+### 1.3 红线
+
+1. **数据兼容**：原生版直接读写旧版 `<数据目录>/data/config.db`、`session.db`、`ai_memory.db`、logs、versions、templates、plugins、sample 等；旧版与原生版可互相打开数据（schema 不变）。
+2. **切割保留卡片文字**：松手后的两片掉落动画必须保留卡片文字/内容，不接受只有空白色块的降级（实现见 §5.4）。
+3. **不丢用户能力**：正式切换前，下方 §7.2 的 P0 清单全部通过。
+4. **更新链路可用**：GitHub `latest.json` + minisign 签名更新、Gitee 裸安装包更新、每日最多一次静默检查（设计 092）、设置自动保存防抖 300ms（设计 091）均需在原生版复现。
+
+---
+
+## 2. 现状基线（0.8.9）
+
+| 维度 | 现状 |
+|---|---|
+| 前端 | React 19 + TS + ReactFlow + Recharts + Radix/shadcn + Tailwind + vitest：约 365 个非测试源文件 / 约 7.6 万行；94 个测试文件 / 1047 用例 |
+| 后端 | `src-tauri/src/` 20 个模块 / 约 1.7 万行 Rust；约 100 个 `#[tauri::command]` |
+| 后端事件 | 4 类：`ai-stream`、`convert-progress`、`plugin://progress`、`gitee-update-progress` |
+| 持久化 | 数据目录内 SQLite（`config.db` / `ai_memory.db` / `session.db` 等）+ 文件（versions/templates/logs/plugins）+ 少量 localStorage 展示偏好 |
+| 外部二进制 | `xan.exe`、`duckdb.exe`、`pinyin.exe`（不随包入库，运行期解析/管理） |
+| 打包 | Tauri v2：Windows NSIS（currentUser，安装目录即数据目录）、Linux AppImage、macOS；GitHub/Gitee Release + 自动更新签名 |
+| 参考资产 | i18n 中英词条（约 1385 中文键）；`index.css` 暖色纸面主题与 accent token；`docs/design/001–095` 行为规格与大量前端测试可直接当迁移验收用例 |
+
+### 2.1 后端 Tauri 耦合盘点
+
+- **纯业务/可直接抽 core**：`csv.rs`、`pipeline.rs`、`tabular.rs`、`csv_excel.rs`、`excel_merge.rs`、`convert.rs`、`config.rs`、`storage.rs`、`session.rs`、`logs.rs`、`samples.rs`、`plugins.rs`、`plugin_catalog.rs`、`xan.rs`、`ai_memory.rs`。
+- **主要耦合点**：`#[tauri::command]` 宏；`AppHandle` 发进度事件（`ai.rs`、`convert.rs`、`plugin_install.rs`、`update.rs`）；少量 `tauri::Manager/Window` 路径解析（`main.rs` 的托盘/窗口状态/NSIS 更新启动）。
+- **迁移动作**：去掉命令宏 → 普通 `pub` 函数/结构体；`AppHandle.emit` → 回调/事件 sink（Tauri 壳映射回原事件名，原生壳转发到 UI 通道）；路径解析继续复用 `config.rs` 逻辑。
+
+---
+
+## 3. 目标仓库结构
+
+```text
+easy-csv/
+├─ Cargo.toml                  # 新增 workspace: crates/core, crates/app
+├─ crates/
+│  ├─ core/                    # package easycsv-core（无 tauri / cpui）
+│  │  ├─ src/
+│  │  │  ├─ config.rs          # 原 src-tauri/src/config.rs（含数据目录规则）
+│  │  │  ├─ storage.rs         # SQLite/版本/模板/血缘/历史
+│  │  │  ├─ csv.rs  pipeline.rs  tabular.rs  convert.rs  csv_excel.rs  excel_merge.rs
+│  │  │  ├─ ai.rs  ai_memory.rs  plugins.rs  plugin_catalog.rs  plugin_install.rs
+│  │  │  ├─ update.rs  logs.rs  session.rs  samples.rs  xan.rs
+│  │  │  ├─ paths.rs           # 数据目录/资源目录/日志目录/数据库路径（从 config 抽出）
+│  │  │  └─ events.rs          # CoreEvent / EventSink / Cancellation 注册表
+│  │  └─ tests/                # 原 Rust 单元测试 + JSON 兼容 golden 测试
+│  └─ app/                     # package easycsv-app（CPUI 原生壳，最终产物 EasyCsv）
+│     └─ src/
+│        ├─ main.rs            # 入口：winit + CPUI Options + 字体/图标/主题
+│        ├─ app.rs             # NativeApp 根状态与每帧编排
+│        ├─ state/             # 标签页、运行、对话框、Toast、剪贴板、设置
+│        ├─ tasks/             # tokio runtime、RunRegistry、mpsc 事件泵、取消
+│        ├─ theme.rs           # 纸面暖色 token / 亮暗 / accent
+│        ├─ i18n.rs + locales/ # 由现 TS 词条导出的 zh/en 表
+│        ├─ flow/              # 095：model / geometry / cut / layout / canvas / nodes / overlays
+│        ├─ workbench/         # 结果表、日志抽屉、运行页签、停靠面板、数据预览
+│        ├─ simple/            # 简易模式
+│        ├─ commands/          # 61+ 命令元数据、参数面板、快捷浮窗
+│        ├─ tools/             # 文件工具对话框（格式转换等）
+│        ├─ charts/            # 7 种图表 + 词云 + 概况
+│        ├─ settings/          # 设置、快捷键、插件管理、更新
+│        ├─ ai/  help/  expression/
+│        └─ platform/          # 文件对话框、托盘、通知、拖放、单实例、窗口状态
+├─ src-tauri/                  # 旧版 Tauri 壳：迁移期只留命令薄壳 + tauri 能力
+├─ src/                        # 旧版 React 前端（迁移期冻结，作为行为规格）
+└─ docs/                       # 设计文档与 INDEX
+```
+
+**依赖方向**：`app → core`、`src-tauri → core`；`core` 不依赖 `cpui`/`tauri`/`winit`；`app` 不直接调用 `src-tauri`。旧版和新版共享同一份 core，保证业务行为一致。
+
+---
+
+## 4. 后端迁移：提取 `easycsv-core`
+
+### 4.1 改造规则
+
+1. **命令变服务**：`#[tauri::command] pub async fn foo(...)` → `pub async fn foo(...) -> Result<T, String>`（或保留内部错误类型）；旧 Tauri 壳里保留同名 `#[tauri::command]` 一行转发。
+2. **事件变 sink**：`AppHandle.emit(EVENT, payload)` → 显式传入 `&dyn EventSink`（或 `Sender<CoreEvent>`）。保持 payload 结构体不变（`serde` JSON 兼容），以便旧壳完全按原事件名/格式 `emit`。
+   - `CoreEvent::{AiStream, ConvertProgress, PluginProgress, UpdateProgress}` 分别对应现有 4 个事件。
+3. **路径与状态注入**：`get_resources_dir()` / 数据目录继续沿用 `config.rs` 现状；新增 `AppPaths` 只是为测试与原生壳提供显式入口，不改变实际路径规则。
+4. **取消与并发**：保留现有 `HashMap<RunId, Arc<AtomicBool>>` / `RunGuard`（设计 028）；core 提供 `cancel_run(run_id)` 等，Tauri/原生各自只做参数透传。
+5. **异步运行时**：core 函数保持 `async` + `spawn_blocking` 模式；旧壳走 Tauri runtime，原生壳在 `tasks/` 里持有自己的 tokio runtime，互不依赖。
+
+```rust
+// crates/core/src/events.rs（草图）
+pub enum CoreEvent {
+    AiStream(AiStreamEvent),
+    ConvertProgress(ConvertProgressEvent),
+    PluginProgress(PluginProgressEvent),
+    UpdateProgress(UpdateProgressEvent),
+}
+pub trait EventSink: Send + Sync {
+    fn emit(&self, event: CoreEvent);
+}
+// Tauri 壳：impl 里按原事件名 app.emit(...)
+// 原生壳：impl 里塞进 mpsc::Sender<AppEvent>，主循环每帧 drain
+```
+
+### 4.2 迁移批次
+
+| 批次 | 模块 | 说明 |
+|---|---|---|
+| A（先搬） | `config`, `storage`, `logs`, `session`, `samples`, `xan`, `csv`, `csv_excel`, `excel_merge`, `convert`, `tabular`, `pipeline` | 支撑 M1 垂直切片；改动主要是去 `#[tauri::command]`、`convert` 事件改 sink；同步搬走现有 Rust 单测 |
+| B | `ai`, `ai_memory`, `plugins`, `plugin_catalog`, `plugin_install`, `update` | 涉及 4 类事件与网络/安装器；等原生壳任务通道稳定后再搬 |
+| C（旧壳收尾） | `src-tauri/src/main.rs` 托盘/窗口/更新胶水 | 切换时由 `crates/app/src/platform/` 重写；旧壳保留作回退 |
+
+**验收**：
+- `cargo test -p easycsv-core` 全部原 Rust 测试通过（需要 `xan`/`duckdb` 的用例继续「缺二进制则优雅跳过」）。
+- `cargo test` 旧 `src-tauri` 测试仍通过；旧版 `pnpm test` / `cargo check` 不受影响。
+- 新增 golden 测试：对关键命令（`read_csv_file`、`execute_xan_pipeline`、`scan_convert_sources`/`convert_files`、`scan_excel_sources` 等）固定输入 → JSON 输出与迁移前逐字段一致（路径/耗时等动态字段忽略）。
+
+### 4.3 数据与配置兼容
+
+- **数据目录**：沿用 `config.rs` 的现有规则（Windows 安装目录下的 `EasyCsv`、macOS `~/Library/Application Support/EasyCsv`、Linux AppImage 旁 `EasyCsv`）；原生版不得另起目录。
+- **SQLite**：表结构、键名、JSON blob 原样读写；首次启动不迁移 schema。
+- **localStorage 展示偏好**：迁移前用脚本全量审计（已确认至少有 `easy-csv-language`、`easy-csv-accent`、`easy-csv-view-mode`、`easy-csv-auto-update-last-check` 等）；策略：功能/画布/主题/语言偏好导入 `config.db` 或原生配置；纯一次性提示标记可重置；`easy-csv-auto-update-last-check` 落到 `config.db` 的日期键，保持「每天最多静默检查一次」。
+- **旧版回退安全**：原生版不写旧版不认识的新配置键（或仅加可忽略的新键）；旧版重新安装/回退后仍能打开数据。
+
+---
+
+## 5. 原生应用架构（`crates/app`）
+
+### 5.1 应用壳与状态
+
+- `NativeApp` 单根状态，按领域拆分字段（不写 2000 行大文件）：
+  - `ShellState`：窗口/标题栏、菜单、当前页（高级画布 / 简易模式）、底部抽屉页签、右侧单槽停靠区（设计 076）、对话框栈、Toast、命令面板（`Ctrl+F`，设计 073/074）、快捷键动作表。
+  - `WorkspaceState`：多标签页 `Vec<TabState>`；每个 tab 持有 pipepline/steps/edges/input/preview/result/runs/logs/undo/版本/血缘/变量/视图状态（对齐设计 028/084/086/089）。
+  - `SettingsState`：从 core/config 读取；每个设置项**300ms 按项防抖**自动保存（设计 091），关闭设置/退出/切换页时 `flush_pending()`；失败 Toast。
+  - `AiState`、`PluginState`、`UpdateState`、`UiPrefs`。
+- 即时模式约定：业务状态只在事件处理处改；`ui()` 只读状态 + 发 `Action` 枚举，帧末统一 apply，避免借用冲突与隐式副作用。
+- 菜单栏保留现版信息架构：文件/编辑/工具/查看/帮助；工具菜单第二组「格式转换」等入口顺序按 093；快捷键走 CPUI `Action`/`Keymap` + 输入框焦点让位。
+- 系统窗口：自绘标题栏/最小化/最大化/关闭、无边框与 DWM 描边处理、托盘、单实例、窗口状态、最小化到托盘、拖放打开（对齐 `main.rs` 与现版行为）。
+
+### 5.2 异步任务与事件通道
+
+```text
+UI 线程（CPUI 每帧）
+  ├─ drain 事件队列: Vec<AppEvent>  ← mpsc::Receiver
+  ├─ 合并进度（每 100–200ms 最多一次 UI 通知，日志/行数按批追加）
+  └─ 根据运行态返回 ui.request_repaint()
+后台线程（tokio runtime）
+  ├─ 执行 core 命令 / 子进程 / 网络 / AI 流
+  ├─ 进度通过 EventSink → AppEvent 入队
+  └─ 取消: RunId → Arc<AtomicBool> 注册表（core 已有）
+```
+
+- `AppEvent`：`RunStarted/RunProgress/RunLog/RunFinished`、`AiChunk`、`ConvertProgress`、`PluginProgress`、`UpdateProgress`、`ImportFinished` 等。
+- **禁止后台线程直接碰 `Ui`**；事件到 UI 后合并修改状态。
+- 空闲时不重绘；有活动任务/动画/Toast 计时时按需 `request_repaint()`。若后台事件不能唤醒事件循环，忙时用 16ms 定时轮询事件队列并请求帧（M1 验证并记录）。
+- 运行面板/结果/日志/通知遵循 028 的并发上限（默认 4，可设 1–16）、排队、跨标签页路由与取消语义。
+
+### 5.3 主题、字体与 i18n
+
+- 新增 `theme.rs`：把 `src/index.css` 的暖色纸面、亮/暗两套、8 套 accent 与语义色（danger/success/warning）映射为 CPUI `Theme`/自定义 token；颜色对比度按 087 的审计值执行；自绘 canvas 与真实控件共用同一套 token。
+- 字体：Windows 优先微软雅黑/系统 CJK 回退；验证中文 IME 候选窗位置、输入法提交、菜单/弹窗焦点；保留缩放容器里文本清晰度（CPUI 0.4.3 在 188% 缩放下 PoC 已验证）。
+- i18n：写脚本把 `src/i18n/translations/{zh,en}` 导出为 `crates/app/locales/{zh,en}.json`（保留原 key）；原生壳用 `t(key)` 查表，语言设置支持跟随系统；迁移期不重写文案，英文缺失回退中文/键名并加测试。帮助文档 Markdown 放 `help/`，用 `pulldown-cmark` 之类解析到 CPUI 富文本/自绘。
+
+### 5.4 画布与切刀（按 095 + PoC）
+
+- 三层结构不变：底层 `ui.canvas`（点阵/边/箭头/待删边虚线）→ `.scale().translate()` 缩放子树（真实节点卡片）→ 顶层 `pointer_events_none` canvas（连线预览/接缝/碎片/刀身/框选/多选托盘）。
+- 模块拆分：`flow/{model,geometry,cut,layout,canvas,nodes,overlays}`；几何/切割纯函数（移植 `layout.ts`、`cutGeometry.ts`、`useCutTool.ts` 语义）配单测。
+- 交互按 095：左键拖节点/平移工具拖空白/框选；右键节点上拖出连线；右键空白处拖出直线切割；无中键/无鼠标交换；`Esc` 取消；滚轮缩放、双击空白重置/fitView。
+- 切刀已按 PoC 对齐 React：直线刀身（1→9px + 弧形刀尖 + 380ms 扫光）、节点 1px 红 outline + 接缝、待删边红 `3 4` 虚线 opacity .55、20px 邻近距离命中、`edgeTargets` 跳过目标节点、松手后 220ms 刀身淡出 / 200ms 边淡出 / 740ms 节点两半 `cubic-bezier(0.45,0,0.85,0.4)` 下落旋转淡出；多边形按矩形中心角度排序（修复 React 自交蝴蝶结）。
+- **切割分片保留卡片文字（硬需求）**：
+  - 背景：CPUI 0.4.3 不能对真实控件子树做任意旋转/多边形裁剪；`Painter` 也不能旋转文字。
+  - **采用方案：离屏快照 + 软件旋转/裁剪位图**：
+    1. 切刀命中节点后、松手前（或松手当帧），把该节点的**真实卡片绘制函数**在 `Offscreen` 里重放一次，得到卡片 RGBA 快照（含标题、别名、命令徽标、参数胶囊、错误块、背景/圆角/边框/阴影；主题/缩放/内容/DPR 作为缓存 key）。
+    2. 松手后对两片多边形分别按 `CutAnim` 进度做旋转 + 平移 + 透明度衰减，并在 CPU 上把快照像素**按多边形裁剪**（带抗锯齿/双线性缩放）写入两张小尺寸 RGBA 缓冲；构造 `Bitmap::from_rgba`。
+    3. 顶层用绝对定位、`pointer_events_none` 的覆盖层 `ui.image(&bitmap)` 画在对应屏幕包围盒里（不再画真实卡片，避免重复）。
+    4. `ui.request_repaint()` 驱动 60fps；740ms 后丢弃位图与节点、清理相接边，逻辑与现版一致。
+  - 性能预算：单卡约 264×110 逻辑像素，2× 快照约 528×220；只对命中节点生成，命中节点通常 1–3 个；每帧 2 片 × 45 帧，M1/M2 阶段做基准（目标：单帧转换 < 2ms、总动画不卡）；超过预算则降采样快照或用固定 30fps 掉落。
+  - 验收：亮/暗主题、100%/150% 系统缩放、画布 50%/100%/200% 缩放、中英文卡片文字都要出现在两片里且随旋转下落；与现版截图并排对照。
+  - 备用：若离屏快照 route 在 M2 验证不可行，再评估「向 CPUI 上游提控件裁剪/旋转位图能力」；不采用「只画空白色块」的降级。
+
+### 5.5 前端模块迁移映射
+
+| React 现版（`src/`） | 原生目标（`crates/app/src/`） | 优先级 | 备注 |
+|---|---|---|---|
+| `app/App.tsx`、`components/titlebar`、`menu/MainMenu` | `app.rs` + `state/shell.rs` + `shell/` | P0 | 拆成状态机，不照搬 2472 行组件 |
+| `modules/pipeline/FlowPanel.tsx`、`nodes/`、`hooks/`、`lib/`、`overlays/`、`panels/` | `flow/` | P0 | 095 + §5.4；含版本/血缘/变量面板入口 |
+| `modules/dialogs/command`、`quick`、`data/commands`、`data/functions.ts` | `commands/` | P0 | 61+ 命令元数据与参数面板（080/081/031）；命令表/参数元数据导成 core 可读数据并保留命令数测试 |
+| `modules/data-preview`（HomeView/EmptyState/Table/Profile/Charts） | `workbench/preview/` + `charts/` | P0/P2 | 预览/空状态 P0；图表 7 种 + 词云 + 导出 P2（工作量最大） |
+| `modules/logs`、`modules/results`、`modules/runs`、`BottomDock`、`ViewDock` | `workbench/{logs,results,runs,dock}/` | P0 | 日志过滤/搜索/虚拟滚动、结果表、运行页签、单槽停靠（076/084/086） |
+| `modules/simple-mode` | `simple/` | P1 | 复用同一管道/执行/导出；`SimpleExportDialog` 流程保持 |
+| `modules/dialogs/file/*`（12 个工具）与 `useBatch*` | `tools/` | P1 | 格式转换（093）优先，随后合并 Excel/拆分/编码/对比/清洗/按组/拆行/转 Excel/DuckDB |
+| `modules/ai`、`services/ai` | `ai/` | P2 | 流式回复经事件队列；Markdown 渲染简化；会话/记忆沿用 core |
+| `components/setting/*`、`hooks/useShortcuts`、`useUpdater`、`services/update`、`modules/plugins` | `settings/` + `platform/update.rs` | P1 | 分组设置/搜索/快捷键录制/插件一插件一行/每天一次更新检查 |
+| `components/help`、`i18n`、`index.css` 主题 | `help/`、`i18n.rs`、`theme.rs` | P1 | 从现有词条/样式值脚本导出，不手抄 |
+| `components/expression` | `expression/` | P2 | 语法高亮 + 补全；M5 再评估 CPUI 输入/富文本能力 |
+
+### 5.6 系统集成与发布
+
+- **文件对话框/打开目录/拖放**：优先用 CPUI 自带 `file_dialog`、剪贴板、`drag_out`、拖放事件；验证多选、目录选择、最近文件、默认路径。
+- **托盘/通知/单实例/窗口状态**：Windows 托盘（显示/退出/最小化到托盘）、系统通知开关、单实例唤醒、窗口位置记忆；实现放 `platform/`，与业务解耦。`cpui-notify` crate 可评估复用。
+- **无边框窗口**：自绘标题栏与系统按钮，处理 Windows DWM 蓝边/圆角/最大化拖拽还原（参考 094 风险与现 `main.rs`）。
+- **更新**：
+  - 保持产物协议：GitHub `latest.json` + minisign 签名 + NSIS/AppImage/dmg；Gitee 裸安装包 + `update.rs` 选资产/校验/静默安装（`/P /UPDATE` 或等价）。
+  - `update.rs` 从 core 提供检查/下载/安装/进度；原生设置页复用同一 UI；启动 5s 后静默检查每天最多一次。
+  - 安装目录与数据目录规则不变（NSIS 强制 `<用户选择路径>\EasyCsv`、`installMode: currentUser`、`hooks.nsh` 卸载清理逻辑迁移/复用）。
+- **CI/多平台**：Windows + Linux + macOS 构建 job；原生二进制与旧版并行产出，预发布 tag 只发布原生包到独立渠道（不污染 stable latest），切换后再复用原 release 流程。
+
+---
+
+## 6. 分阶段路线图
+
+> 估算口径：单人 + AI 辅助；含测试与回归。总工期约 **23–37 人周**（比 094 的 34–53 人周略低：后端复用、画布 PoC 已提前完成、垂直切片压缩返工；若图表/AI/表达式编辑器追求 1:1 会靠上限）。
+
+| 阶段 | 内容 | 交付/验收 | 估算 |
+|---|---|---|---|
+| **M0 基础设施** | workspace + `native` 分支；CPUI 补丁提交并 pin rev；`crates/core` 骨架 + 批次 A 模块迁移完成；`crates/app` 空壳（窗口/主题/i18n/任务通道/文件对话框）；CI 跑 core+旧版测试与原生编译 | `cargo test -p easycsv-core` 全绿；旧版构建/测试不回归；原生窗口可打开并显示主题/中英文 | 1–2 周 |
+| **M1 垂直切片** | 打开 CSV（文件对话框/最近文件/拖放）→ 预览前 50 行 → 添加 `filter` 步骤 → 执行 xan 管道 → 结果表 → 导出 CSV；任务事件/取消/错误提示；`cpui-test` 用例与截图基线 | 端到端可用；IME 输入命令参数正常；取消/失败/大文件预览不崩；性能基线记录 | 2–3 周 |
+| **M2 画布与命令** | `flow/` 全量（095）：节点真实控件、连线/吸附/环检测、拖动/框选/多选/Copy/Paste/Delete、平移/缩放/双击、切刀（含 §5.4 卡片文字快照）、聚焦步骤/布局；命令面板 `Ctrl+F`、参数面板/快捷浮窗、撤销/重做；版本/模板/血缘/变量（可先基础版） | 画布交互回归用例 + `cpui-test` 快照；切刀亮暗/缩放截图对照通过；100 节点交互帧率达标 | 4–6 周 |
+| **M3 主工作台** | 多标签页 + 并发运行（上限/排队/取消/结果路由）、结果表/底部抽屉/日志面板、运行页签、单槽停靠、简易模式、空状态/示例数据、执行历史 | 多标签并发与现版 028 行为一致；简易模式导出链路通过；日志/结果大表滚动流畅 | 3–5 周 |
+| **M4 工具集** | 12 个文件工具对话框：格式转换（093，统一工作台、递归/同名覆盖/取消/进度/上次记录）、合并工作簿（三输出形态）、好/坏行、按行拆分、编码、CSV 对比、清洗、按组枚举、CSV→Excel、DuckDB 表、模板对话框、批量筛选/转换；工具菜单运行中计时（077） | 每个工具按 093/025/026/085 等设计验收；`convert`/`excel_merge` 集成测试全绿；大文件进度/取消正常 | 4–6 周 |
+| **M5 设置/周边** | 设置（分组/搜索/自动保存防抖/快捷键录制/插件管理/下载前缀/更新源）、帮助中心、更新客户端（GitHub/Gitee/每日一次）、图表 7 种 + 词云 + 概况 + 导出、AI 面板 + 流式 + 历史、表达式编辑器 | 设置/快捷键/更新与现版一致；图表与现版截图/数据一致；AI 流式可取消；帮助可读 | 4–7 周 |
+| **M6 系统集成/打包** | 托盘/通知/单实例/窗口状态/拖放/无边框；NSIS 安装器与 hooks、AppImage、macOS bundle；更新签名与 latest.json 发布；CI 三平台构建 | Windows 安装/覆盖升级/卸载/回退通过；Linux/macOS 构建与基本启动通过 | 2–4 周 |
+| **M7 回归/切换** | P0 清单逐项验收、亮暗/缩放/中英视觉矩阵、性能对比、数据兼容回归、预发布 beta、切换 stable 与回退演练 | 切换门槛全部满足；发版说明/回滚步骤齐全 | 2–3 周 |
+
+### 6.1 首个两周排期（M0 → M1 开工）
+
+- **D1**：建 workspace 与 `native` 分支；把 CPUI 右键补丁整理为 fork 提交（含 `context::pointer` 单测），`crates/app` 依赖锁定 rev；跑通 CPUI hello 窗口。
+- **D2–D3**：`crates/core` 建包；先搬 `config`+`paths`+`storage`+`logs`+`xan`+`samples`；保留旧 `src-tauri` 薄壳；`cargo test -p easycsv-core` 绿。
+- **D4**：搬 `csv`+`pipeline`（含测试）；确认 `read_csv_file`、`execute_xan_pipeline` 在 native direct call 可用。
+- **D5**：`crates/app` 壳：窗口/自绘标题栏/亮暗主题/中英文切换/事件通道/文件对话框；初版 `cpui-test` harness。
+- **D6–D8**：M1 垂直切片实现（预览表虚拟滚动 + 选择文件 + filter 步骤添加/编辑 + 运行 + 结果表 + 导出）；IME 与中文路径验证。
+- **D9**：错误态/取消/耗时/进度；任务队列合并；`cpui-test` 交互用例 + 截图基线。
+- **D10**：对照旧版同输入输出做 golden 对比；记录性能基线；M0/M1 验收；确定 M2 第一刀（先 `flow/` 几何单测 + 卡片 + 切刀快照 spike）。
+
+---
+
+## 7. 测试与验收
+
+### 7.1 测试金字塔
+
+1. **core Rust 测试**：原 `src-tauri` 单元测试随模块搬走；新增 JSON golden 与文件兼容测试；外部 CLI 缺失时跳过。
+2. **纯逻辑单测**：画布几何（贝塞尔/锚点/命中/环检测/框选）、切割几何（交点/多边形/掉落向量/中心排序）、命令 token/参数校验、执行分支/计划、结果表数值判定、i18n 缺失键、主题对比度。
+3. **`cpui-test` 交互测试**：主壳（菜单/快捷键/焦点/对话框）、画布手势（右键连线、右键切割、左键拖动/平移/框选）、设置防抖保存、任务取消/并发。
+4. **视觉快照**：关键页面（空状态、画布亮/暗、切刀中/掉落中、结果表、日志、设置）固定参考图；覆盖 100%/150% 缩放与中英文。
+5. **人工回归矩阵**：IME（微软拼音）、文件对话框、拖放、托盘、NSIS 安装/升级/卸载/回退、GitHub/Gitee 更新、多显示器/高 DPI。
+
+### 7.2 P0 切换验收清单
+
+- [ ] 打开 CSV/Parquet/DuckDB、分隔符自动检测、预览、示例数据、最近文件、拖放打开。
+- [ ] 管道画布全交互（095）+ 切刀保留卡片文字 + 简易模式 + 多标签并发执行/取消/队列/结果路由。
+- [ ] 61+ 命令参数面板/快捷浮窗、变量、版本/模板/血缘、执行历史。
+- [ ] 12 个文件工具（尤其格式转换、合并工作簿三形态、好/坏行、按行拆分、对比、编码、清洗）与工具运行计时。
+- [ ] 设置全部分组/搜索/自动保存防抖/快捷键录制；主题亮暗 + accent；中英文切换。
+- [ ] 数据目录与 SQLite 原样读写；旧版 → 原生 → 旧版可往返。
+- [ ] 日志/结果/预览大文件性能不劣于现版；画布 100 节点流畅。
+- [ ] 托盘/通知/单实例/窗口状态；NSIS 安装、覆盖升级、卸载；GitHub/Gitee 更新；回退安装包可恢复旧版。
+- [ ] 图表/词云/概况、AI 流式、插件管理、帮助中心、表达式编辑器（如决定全部纳入 stable 门槛）。
+
+### 7.3 性能基线（M0 实测后固化阈值）
+
+- 冷启动到可交互；空闲/满载内存；exe + 安装包体积（对比现版 Tauri 包）。
+- 画布 100 节点拖动/缩放/切割动画帧时间；切刀快照转换耗时。
+- 5 万行 CSV 抽样预览/结果表滚动；格式转换/合并工作簿吞吐与峰值内存。
+
+---
+
+## 8. 风险与应对
+
+| 风险 | 影响 | 应对 |
+|---|---|---|
+| CPUI 右键补丁未合上游、0.x API 变动 | 构建/维护成本 | 补丁独立 commit + fork 锁定 rev；升级 CPUI 前先跑画布 PoC/`cpui-test` 回归；尽量把补丁提上游 PR |
+| 切刀快照位图性能/清晰度不达标 | 核心体验降级 | M2 第一周做 spike（实体卡 Offscreen 快照 → 多边形裁剪/旋转 Bitmap）；缓存快照；超预算降采样/30fps；仍不行则提上游能力需求 |
+| 图表/词云/Markdown/表达式编辑器重建成本高 | 拖长 M5 | 先做最小可用（折线/柱/饼/散点/热力/词云核心 + 导出），细节按使用频率排；纯逻辑/数据变换从 TS 逐条移植并测试 |
+| 大量表单/工具对话框重复工作 | M4 超期 | 在 `commands/`、`tools/` 建统一表单/对话框骨架与控件库；按设计稿参数逐项对照，不重造视觉规范 |
+| 双轨期间行为漂移 | 回归差异 | 旧版冻结新功能；共享 core；所有行为修正同时落 core 测试；定期用旧版生成 golden 输出对比 |
+| 中文 IME/字体/高 DPI 问题 | 无法输入/字体发糊 | M0/M1 先验证微软拼音、候选窗定位、150% 缩放；把字体回退/缩放截图纳入 cpui-test |
+| 没有 WebView DOM 测试生态 | UI 回归漏检 | 状态单测 + `cpui-test` 交互/快照 + 人工回归矩阵；关键页面固定参考图 |
+| 更新/安装链路切换失败 | 用户无法升级/装坏 | 保持 `latest.json`/NSIS/data dir 协议不变；预发布渠道先演练升级/卸载/回退 |
+| 迁移周期长、动机衰减 | 项目半途而废 | 严格按 M0/M1 垂直切片先拿出可用原生版；每个里程碑可独立演示；总工期设上限，超期先保 P0 后移 P2 |
+
+---
+
+## 9. 切换与回退
+
+1. **渠道**：迁移期产出走原生预发布（独立 tag/资产，例如 `v0.9.0-native.1`，不占 stable `latest`）；稳定版仍由旧 Tauri 版发布。
+2. **切换条件**：§7.2 P0 全绿 + M7 回归/性能通过 + 安装升级回退演练通过。
+3. **切换动作**：原生 `EasyCsv.exe` 装入同一 `<路径>\EasyCsv`，复用同一 `data/`；release 流程发布 native 安装包与签名 `latest.json`（GitHub）及 Gitee 裸安装包；README/帮助/文档更新。
+4. **回退**：保留旧版安装包与发布 tag；因数据 schema 未变，卸载原生版重装旧版即可继续使用原数据（回退前建议备份 `data/`）。
+
+---
+
+## 10. 待确认（确认后从 M0 开工）
+
+1. **仓库/分支**：是否按本稿在 easy-csv 仓库加 Cargo workspace（`crates/core`、`crates/app`）并开 `native` 分支？旧版是否冻结新功能、只修阻断 bug？
+2. **CPUI 依赖**：是否把右键补丁提交到你的 CPUI fork 分支并 pin rev（同时可提上游 PR）？还是先本地 path？
+3. **M1 范围**：先做「打开 CSV → 预览 → filter → 运行 → 结果 → 导出 CSV」这一垂直切片，可以吗？
+4. **切割文字方案**：接受「Offscreen 卡片快照 + 软件旋转/裁剪为 Bitmap，740ms 掉落期间以位图呈现两片」吗？（若坚持真实控件直接裁剪/旋转，需要先等/推动 CPUI 上游能力，时间不可控。）
+5. **stable 门槛**：图表、AI、表达式编辑器、帮助中心是否全部做到 1:1 才替换稳定版，还是原生先发 beta（标出缺失功能）？
+6. **版本/发布**：原生预发布用何版本号/渠道（如 `v0.9.0-native.N`）？是否沿用现有 GitHub/Gitee 双 Release？
+
+---
+
+## 附：本计划与 094/095 的关系
+
+- 094 回答「能不能迁、值不值、难点在哪」；本稿把它落成**可执行的工程计划**（仓库结构、core 拆分、状态/事件架构、里程碑、验收）。
+- 095 负责画布细节；本稿在其上补齐「切刀保留卡片文字」的实现方案（§5.4）以及画布在整体迁移中的位置（M2）。
+- CPUI 侧本地已有：`crates/cpui/examples/flow_canvas.rs`（PoC）、右键按住补丁（`input.rs` / `app/view.rs` / `context.rs` / `context/pointer.rs`，工作区未提交）；M0 第一步就是把它固化成可复现依赖。
+---
+
+## 11. M0 实施记录（2026-12-24）
+
+**状态：M0 已完成（本地工作区，未提交 Git；`native` 分支/提交按用户习惯留待确认）。**
+
+| 项 | 实际落地 |
+|---|---|
+| Workspace | 根 `Cargo.toml`（`members = ["crates/core", "crates/app"]`，`exclude = ["src-tauri", "plugins/pinyin-cli"]`）+ 根 `Cargo.lock` + `rustfmt.toml`（2 空格）。`src-tauri` 保持独立构建，继续作为旧版 Tauri 壳。 |
+| `easycsv-core` | 已迁入 `config`、`csv`、`csv_excel`、`convert`、`excel_merge`、`logs`、`pipeline`、`plugin_catalog`、`plugins`、`samples`、`session`、`storage`、`tabular`、`xan`（Batch A + `plugins`/`plugin_catalog` 这两个被 Batch A 依赖的模块）；去掉全部 `#[tauri::command]`；新增 `events.rs`（`CoreEvent` / `EventSink` / `NoopSink`）；`convert_files` 改为 `Arc<dyn EventSink>` 回调；`storage::reveal_paths` 在 core 里提供无 Tauri 的跨平台实现。`plugin-signing.pub`、`samples/`、`tests/fixtures/plugin-catalog/` 随模块迁入 `crates/core/`，`.gitattributes` 已同步。 |
+| 旧版 Tauri 壳 | `src-tauri/src/commands/` 新增 14 个模块的薄命令 wrapper + `sink.rs`（`TauriSink` 按原事件名/JSON payload 转发）；`src-tauri/Cargo.toml` 增加 `easycsv-core` path 依赖；`lib.rs` 对迁出模块 `pub use easycsv_core::*` 保持 `crate::config` 等原有引用可用；`storage::reveal_paths`/`toggle_devtools`/`get_app_info` 保留旧 Tauri 插件实现。Batch B（`ai`、`ai_memory`、`plugin_install`、`update`）暂留 `src-tauri`，继续通过 re-export 调用 core。 |
+| 原生 `crates/app` | `EasyCsvNative` 壳：winit/CPUI 窗口（`Options` 1200×800、min 720×480）；`theme.rs` 暖色纸面亮/暗 token；`i18n.rs`（System/中文/English 与 M0 壳文案）；`task.rs`（tokio 2 线程 runtime + `mpsc<AppEvent>` 后台任务通道、`request_repaint` 轮询）；`app.rs` 读取现有 `config.db`（证明数据兼容）→ CPUI `FileDialog` 选 CSV → 后台调用 `easycsv_core::csv::read_csv_file`（自动检测分隔符、前 50 行）→ `ui.table` 虚拟滚动预览；xan 可用性后台检查；`ui.select` 切语言/亮暗/跟随系统。 |
+| CPUI 依赖 | M0 临时用 crates.io `cpui = "0.4.3"`（本地缓存可离线构建、CI 可复现）；右键按住补丁（`secondary_down/released`）与 fork rev 锁定属于 M2 前置，M2 开始前切换为 patched fork 并 pin rev。 |
+| 验证 | `cargo test --locked -p easycsv-core --lib`：**217 passed**；`cargo test --locked -p easycsv-app`：**1 passed**（i18n 键齐全）；`cargo check --locked -p easycsv-app`：通过；旧 `src-tauri`：`cargo check --locked` 通过、`cargo test --lib` **22 passed**；实机启动 `EasyCsvNative.exe` 验证：窗口/中英文/主题控件正常，选文件对话框可打开，真实 CSV 读取并显示 50 行预览与分隔符徽标正常。 |
+| CI | 新增 `.github/workflows/native.yml`：`workspace` job（Windows/Ubuntu/macOS：core 单测 + native app `cargo check`）与 `legacy-shell` job（Ubuntu：旧 Tauri 库测试 + `cargo check`）。 |
+
+**M0 遗留（进入 M1 前/并行处理）**
+1. 未创建 `native` 分支、未做任何 git commit（遵守「不直接提交」偏好）；需要时给出 commit message 后再提交。
+2. M2 画布前必须把 CPUI 右键补丁落到 fork 并改 `crates/app/Cargo.toml` 的 `cpui` 依赖为固定 rev（当前 crates.io 0.4.3 无 `secondary_down`）。
+3. 数据目录兼容性有一处已确认 `config.db` 可读；`localStorage` 展示偏好（主题/语言/view-mode）导入尚未做（留 M5 设置迁移）。
+4. 自绘标题栏/托盘/单实例/自定义窗口按钮尚未做（按计划 M6）；M0 使用 CPUI 默认窗口边框。
+5. 下一步 M1：在 `crates/app` 上接 `pipeline`/xan 执行、添加 `filter` 步骤、结果表与导出 CSV；为 `cpui-test` 引入 harness 与截图基线（评估是否需要网络拉取 `cpui-test`）。

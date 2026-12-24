@@ -14,15 +14,15 @@ use crate::config::get_resources_dir;
 /// named after the compile target so a single data dir can host several
 /// platforms side by side.
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-pub(crate) const PLATFORM_DIR: &str = "windows-x86_64";
+pub const PLATFORM_DIR: &str = "windows-x86_64";
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-pub(crate) const PLATFORM_DIR: &str = "macos-aarch64";
+pub const PLATFORM_DIR: &str = "macos-aarch64";
 #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-pub(crate) const PLATFORM_DIR: &str = "macos-x86_64";
+pub const PLATFORM_DIR: &str = "macos-x86_64";
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) const PLATFORM_DIR: &str = "linux-x86_64-gnu";
+pub const PLATFORM_DIR: &str = "linux-x86_64-gnu";
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-pub(crate) const PLATFORM_DIR: &str = "linux-aarch64-gnu";
+pub const PLATFORM_DIR: &str = "linux-aarch64-gnu";
 #[cfg(not(any(
   all(target_os = "windows", target_arch = "x86_64"),
   all(target_os = "macos", target_arch = "aarch64"),
@@ -30,7 +30,7 @@ pub(crate) const PLATFORM_DIR: &str = "linux-aarch64-gnu";
   all(target_os = "linux", target_arch = "x86_64"),
   all(target_os = "linux", target_arch = "aarch64"),
 )))]
-pub(crate) const PLATFORM_DIR: &str = "unsupported";
+pub const PLATFORM_DIR: &str = "unsupported";
 
 /// Directory where users place plugin binaries: `<resources>/plugins/<target>/`.
 ///
@@ -136,7 +136,7 @@ fn get_db() -> Option<&'static DbState> {
       );
     }
 
-    // Columns added with the plugin catalog (design 023 §3.6). Going through
+    // Columns added with the plugin catalog (design 023 搂3.6). Going through
     // `ensure_column` keeps this idempotent for databases created by an earlier
     // version, which only had (name, executable).
     for (column, ddl) in [
@@ -158,7 +158,7 @@ fn get_db() -> Option<&'static DbState> {
     // Losing the race is not an error: another thread installed an equivalent
     // state first, and `DB_STATE.get()` below returns that one. Treating the
     // `Err` as "initialization failed" made every caller silently see `None`,
-    // which in turn made `install_records()` return an empty map — an
+    // which in turn made `install_records()` return an empty map 鈥?an
     // intermittent failure that only showed up under parallel tests.
     let _ = DB_STATE.set(state);
     DB_STATE.get()
@@ -263,7 +263,6 @@ pub fn is_plugin_command(name: &str) -> bool {
   get_plugin(name).is_some()
 }
 
-#[tauri::command]
 pub async fn list_plugins() -> Result<Vec<Plugin>, String> {
   let db = get_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
@@ -343,14 +342,13 @@ pub fn status_for(name: &str) -> Option<PluginStatus> {
   get_plugin(name).map(|plugin| probe(&plugin))
 }
 
-#[tauri::command]
 pub async fn check_plugins() -> Result<Vec<PluginStatus>, String> {
   let plugins = list_plugins().await?;
   Ok(plugins.iter().map(probe).collect())
 }
 
 /// What this app knows about an installed plugin, on top of the registration
-/// itself (design 023 §3.6). All fields are optional because a database written
+/// itself (design 023 搂3.6). All fields are optional because a database written
 /// by an earlier version has none of them.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct InstallRecord {
@@ -425,7 +423,7 @@ pub fn record_install(name: &str, version: &str, sha256: &str) -> Result<(), Str
 }
 
 /// Forgets the install record after the binary is gone. The registration itself
-/// stays: the plugin may come back — reinstalled, or supplied by hand.
+/// stays: the plugin may come back 鈥?reinstalled, or supplied by hand.
 pub fn clear_install_record(name: &str) -> Result<(), String> {
   let db = get_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;

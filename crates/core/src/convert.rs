@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use crate::events::{CoreEvent, EventSink};
 
 use crate::csv::resolve_read_delimiter;
 use crate::tabular::run_capture;
@@ -67,7 +67,6 @@ impl Drop for ConvertRunGuard {
 }
 
 /// Cancel exactly one running batch conversion. Unknown ids are a no-op.
-#[tauri::command]
 pub fn cancel_convert(run_id: String) {
   if let Some(flag) = convert_flags().lock().unwrap().get(&run_id) {
     flag.store(true, Ordering::SeqCst);
@@ -413,7 +412,6 @@ fn scan_sync(roots: &[String], recursive: bool) -> ConvertScanResult {
 }
 
 /// List files that would be converted. Never converts anything.
-#[tauri::command]
 pub async fn scan_convert_sources(
   roots: Vec<String>,
   recursive: bool,
@@ -704,9 +702,8 @@ fn convert_batch<F: FnMut(ConvertProgressEvent)>(
 
 /// Convert a batch of files with `xan from` / `xan to`. Emits
 /// `convert-progress` per file; individual failures never abort the batch.
-#[tauri::command]
 pub async fn convert_files(
-  app: AppHandle,
+  sink: Arc<dyn EventSink>,
   request: ConvertRequest,
   run_id: String,
 ) -> Result<ConvertSummary, String> {
@@ -745,7 +742,9 @@ pub async fn convert_files(
   let run_id_for_task = run_id.clone();
   tokio::task::spawn_blocking(move || {
     convert_batch(&run_id_for_task, &request, &exe, &cancel, |event| {
-      let _ = app.emit(CONVERT_PROGRESS_EVENT, event);
+      sink.emit(CoreEvent::ConvertProgress(
+        serde_json::to_value(event).unwrap_or(serde_json::Value::Null),
+      ));
     })
   })
   .await

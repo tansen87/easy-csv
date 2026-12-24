@@ -664,7 +664,6 @@ pub fn save_ai_config(
   Ok(())
 }
 
-#[tauri::command]
 pub async fn save_api_key(provider: String, api_key: String) -> Result<(), String> {
   let encrypted = encrypt_api_key(&api_key)?;
 
@@ -682,7 +681,6 @@ pub async fn save_api_key(provider: String, api_key: String) -> Result<(), Strin
   Ok(())
 }
 
-#[tauri::command]
 pub async fn load_api_key(provider: String) -> Result<String, String> {
   let db = get_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
@@ -699,7 +697,6 @@ pub async fn load_api_key(provider: String) -> Result<String, String> {
   }
 }
 
-#[tauri::command]
 pub async fn delete_api_key(provider: String) -> Result<(), String> {
   let db = get_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
@@ -714,7 +711,6 @@ pub async fn delete_api_key(provider: String) -> Result<(), String> {
   Ok(())
 }
 
-#[tauri::command]
 pub async fn has_api_key(provider: String) -> Result<bool, String> {
   let db = get_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
@@ -730,43 +726,36 @@ pub async fn has_api_key(provider: String) -> Result<bool, String> {
   Ok(count > 0)
 }
 
-#[tauri::command]
 pub async fn get_default_delimiter() -> Option<String> {
   load_config().unwrap_or_default().default_delimiter
 }
 
-#[tauri::command]
 pub async fn set_default_delimiter(delimiter: String) -> Result<(), String> {
   let mut config = load_config()?;
   config.default_delimiter = Some(delimiter);
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_no_headers() -> Option<bool> {
   load_config().unwrap_or_default().no_headers
 }
 
-#[tauri::command]
 pub async fn set_no_headers(no_headers: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.no_headers = Some(no_headers);
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_auto_detect_delimiter() -> Option<bool> {
   load_config().unwrap_or_default().auto_detect_delimiter
 }
 
-#[tauri::command]
 pub async fn set_auto_detect_delimiter(enabled: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.auto_detect_delimiter = Some(enabled);
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_max_concurrent_runs() -> Option<u32> {
   load_config().unwrap_or_default().max_concurrent_runs
 }
@@ -775,14 +764,12 @@ pub async fn get_max_concurrent_runs() -> Option<u32> {
 ///
 /// Clamped to 1..=16: `0` would dead-lock the queue, and a large value would
 /// let the user spawn an unbounded number of xan process chains.
-#[tauri::command]
 pub async fn set_max_concurrent_runs(value: u32) -> Result<(), String> {
   let mut config = load_config()?;
   config.max_concurrent_runs = Some(value.clamp(1, 16));
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_log_retention_days() -> Option<u32> {
   load_config().unwrap_or_default().log_retention_days
 }
@@ -791,85 +778,72 @@ pub async fn get_log_retention_days() -> Option<u32> {
 ///
 /// Clamped to 0..=90: `0` means logs live in memory only, and beyond three
 /// months the files stop earning their space on disk.
-#[tauri::command]
 pub async fn set_log_retention_days(value: u32) -> Result<(), String> {
   let mut config = load_config()?;
   config.log_retention_days = Some(value.clamp(0, 90));
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_auto_show_log_panel() -> Option<bool> {
   load_config().unwrap_or_default().auto_show_log_panel
 }
 
 /// Auto-open the log drawer when a run starts (design 071 feedback); the
 /// default is off — the completion toast owns opening.
-#[tauri::command]
 pub async fn set_auto_show_log_panel(enabled: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.auto_show_log_panel = Some(enabled);
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_shortcuts() -> Option<String> {
   load_config().unwrap_or_default().shortcuts
 }
 
 /// Persist every binding at once. The payload is the frontend's JSON blob, so
 /// adding or renaming an action needs no backend change (design 083).
-#[tauri::command]
 pub async fn set_shortcuts(json: String) -> Result<(), String> {
   let mut config = load_config()?;
   config.shortcuts = Some(json);
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_system_notification() -> Option<bool> {
   load_config()
     .unwrap_or_default()
     .show_execution_notification
 }
 
-#[tauri::command]
 pub async fn set_system_notification(show: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.show_execution_notification = Some(show);
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_minimize_to_tray() -> Option<bool> {
   load_config().unwrap_or_default().minimize_to_tray
 }
 
-#[tauri::command]
 pub async fn set_minimize_to_tray(minimize: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.minimize_to_tray = Some(minimize);
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_double_click_fit_view() -> Option<bool> {
   load_config().unwrap_or_default().double_click_fit_view
 }
 
-#[tauri::command]
 pub async fn set_double_click_fit_view(enabled: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.double_click_fit_view = Some(enabled);
   save_config(&config)
 }
 
-#[tauri::command]
 pub async fn get_auto_check_update() -> Option<bool> {
   load_config().unwrap_or_default().auto_check_update
 }
 
-#[tauri::command]
 pub async fn set_auto_check_update(enabled: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.auto_check_update = Some(enabled);
@@ -877,7 +851,6 @@ pub async fn set_auto_check_update(enabled: bool) -> Result<(), String> {
 }
 
 /// The single source host (`"github"` or `"gitee"`), normalised.
-#[tauri::command]
 pub async fn get_update_source() -> Option<String> {
   Some(update_source())
 }
@@ -885,7 +858,6 @@ pub async fn get_update_source() -> Option<String> {
 /// Persists the single source (update + plugins). Only the two known values are
 /// accepted so a typo can never silently fall back to a different host than the
 /// one the settings page shows as selected.
-#[tauri::command]
 pub async fn set_update_source(source: String) -> Result<(), String> {
   let normalized = source.trim().to_ascii_lowercase();
   if normalized != "github" && normalized != "gitee" {
@@ -913,7 +885,6 @@ fn normalize_source(value: Option<&str>) -> String {
 }
 
 /// The proxy prefix applied to plugin downloads, or `None` when unset.
-#[tauri::command]
 pub async fn get_plugin_download_prefix() -> Option<String> {
   load_config().unwrap_or_default().plugin_download_prefix
 }
@@ -932,7 +903,6 @@ pub fn plugin_download_prefix() -> Option<String> {
 /// local misconfiguration turn every plugin download into plain text — the
 /// sha256 check would still catch tampering, but there is no reason to ship a
 /// transport that invites it.
-#[tauri::command]
 pub async fn set_plugin_download_prefix(prefix: Option<String>) -> Result<(), String> {
   let normalized = match prefix {
     Some(value) if !value.trim().is_empty() => Some(normalize_download_prefix(&value)?),
@@ -987,7 +957,6 @@ pub fn normalize_download_prefix(raw: &str) -> Result<String, String> {
   Ok(normalized)
 }
 
-#[tauri::command]
 pub async fn get_ai_config() -> Result<String, String> {
   let (provider, model, base_url, name, models) = load_ai_config()?;
   Ok(
@@ -1002,7 +971,6 @@ pub async fn get_ai_config() -> Result<String, String> {
   )
 }
 
-#[tauri::command]
 pub async fn set_ai_config(config: String) -> Result<(), String> {
   let parsed: serde_json::Value =
     serde_json::from_str(&config).map_err(|e| format!("Invalid JSON: {}", e))?;

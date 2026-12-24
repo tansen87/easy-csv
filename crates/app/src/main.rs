@@ -1,0 +1,15 @@
+mod app;
+mod i18n;
+mod task;
+mod theme;
+
+use app::NativeApp;
+
+fn main() -> Result<(), cpui::Error> {
+  let (light, dark) = theme::themes();
+  let options = cpui::Options::new("Easy Csv — Native M0")
+    .size(1200.0, 800.0)
+    .min_size(720.0, 480.0)
+    .themes(light, dark);
+  cpui::run(options, NativeApp::new())
+}
