@@ -63,7 +63,9 @@ pub fn default_export_name(input_path: &str) -> String {
 }
 
 pub fn parent_dir(input_path: &str) -> Option<PathBuf> {
-  Path::new(input_path).parent().map(|path| path.to_path_buf())
+  Path::new(input_path)
+    .parent()
+    .map(|path| path.to_path_buf())
 }
 
 pub struct TaskEngine {

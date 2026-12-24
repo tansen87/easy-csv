@@ -108,7 +108,9 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "filter_placeholder") => "Filter expression, e.g. amount > 100",
     (Locale::Zh, "remove") => "移除",
     (Locale::En, "remove") => "Remove",
-    (Locale::Zh, "steps_empty_hint") => "还没有步骤：点「添加 Filter 步骤」创建一个 xan filter 步骤。",
+    (Locale::Zh, "steps_empty_hint") => {
+      "还没有步骤：点「添加 Filter 步骤」创建一个 xan filter 步骤。"
+    }
     (Locale::En, "steps_empty_hint") => {
       "No steps yet: click Add filter step to create an xan filter step."
     }
@@ -140,7 +142,9 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "run_ok") => "Run finished",
     (Locale::Zh, "result_rows") => "结果行数",
     (Locale::En, "result_rows") => "result rows",
-    (Locale::Zh, "result_truncated") => "结果超过 50,000 行，仅显示前 50,000 行（导出仍为完整结果）",
+    (Locale::Zh, "result_truncated") => {
+      "结果超过 50,000 行，仅显示前 50,000 行（导出仍为完整结果）"
+    }
     (Locale::En, "result_truncated") => {
       "Result exceeds 50,000 rows; showing the first 50,000 (export still has all rows)"
     }
@@ -154,6 +158,34 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "elapsed") => "elapsed",
     (Locale::Zh, "parse_failed") => "结果解析失败",
     (Locale::En, "parse_failed") => "Could not parse result",
+    (Locale::Zh, "flow_input_badge") => "输入",
+    (Locale::En, "flow_input_badge") => "IN",
+    (Locale::Zh, "flow_hint") => {
+      "左键拖节点/平移 · 滚轮缩放 · 右键连线/切割 · 双击适应 · Del / Ctrl+C V Z Y"
+    }
+    (Locale::En, "flow_hint") => {
+      "Drag node/pan · wheel zoom · right-drag connect/cut · dbl-click fit · Del / Ctrl+C V Z Y"
+    }
+    (Locale::Zh, "flow_notice_cycle") => "会形成循环，无法连接",
+    (Locale::En, "flow_notice_cycle") => "That connection would create a cycle",
+    (Locale::Zh, "flow_notice_duplicate") => "这两个节点已经连接",
+    (Locale::En, "flow_notice_duplicate") => "These nodes are already connected",
+    (Locale::Zh, "add_step") => "添加步骤",
+    (Locale::En, "add_step") => "Add step",
+    (Locale::Zh, "tool_pan") => "平移",
+    (Locale::En, "tool_pan") => "Pan",
+    (Locale::Zh, "tool_marquee") => "框选",
+    (Locale::En, "tool_marquee") => "Marquee",
+    (Locale::Zh, "palette_title") => "添加步骤",
+    (Locale::En, "palette_title") => "Add step",
+    (Locale::Zh, "palette_placeholder") => "搜索命令（目前可用：filter）",
+    (Locale::En, "palette_placeholder") => "Search commands (available: filter)",
+    (Locale::Zh, "palette_filter_desc") => "筛选 CSV 行（xan filter）",
+    (Locale::En, "palette_filter_desc") => "Filter CSV rows (xan filter)",
+    (Locale::Zh, "palette_no_match") => "没有匹配的命令",
+    (Locale::En, "palette_no_match") => "No matching commands",
+    (Locale::Zh, "palette_footnote") => "先接入 filter，其余命令随后迁移",
+    (Locale::En, "palette_footnote") => "filter first; more commands next",
     _ => "?",
   }
 }
@@ -212,6 +244,18 @@ mod tests {
       "export_failed",
       "elapsed",
       "parse_failed",
+      "flow_input_badge",
+      "flow_hint",
+      "flow_notice_cycle",
+      "flow_notice_duplicate",
+      "add_step",
+      "tool_pan",
+      "tool_marquee",
+      "palette_title",
+      "palette_placeholder",
+      "palette_filter_desc",
+      "palette_no_match",
+      "palette_footnote",
     ];
     for key in keys {
       for locale in [Locale::Zh, Locale::En] {

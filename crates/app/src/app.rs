@@ -4,16 +4,13 @@ use cpui::{App, Appearance, FileDialog, FileDialogOutcome, TableColumn, Ui};
 use easycsv_core::csv::{CsvData, ParsedTable};
 use easycsv_core::pipeline::ExecutionResult;
 
-use crate::i18n::{t, Language, Locale};
+use crate::flow::{FlowFileInfo, FlowState, Tool};
+use crate::i18n::{Language, Locale, t};
 use crate::task::{self, AppEvent, TaskEngine};
 
 struct LoadedCsv {
   path: String,
   data: CsvData,
-}
-
-struct FilterStep {
-  expression: String,
 }
 
 struct RunResult {
@@ -35,7 +32,7 @@ pub struct NativeApp {
   fallback_delimiter: String,
   force_delimiter: bool,
   no_headers: bool,
-  steps: Vec<FilterStep>,
+  flow: FlowState,
   running_run_id: Option<String>,
   running_started: Option<Instant>,
   result: Option<RunResult>,
@@ -68,7 +65,7 @@ impl NativeApp {
       fallback_delimiter,
       force_delimiter,
       no_headers,
-      steps: Vec::new(),
+      flow: FlowState::new(),
       running_run_id: None,
       running_started: None,
       result: None,
@@ -88,15 +85,13 @@ impl NativeApp {
     self.result = None;
     self.run_error = None;
     self.show_result = false;
-    self.steps.clear();
+    self.flow.reset();
     self.error = None;
     self.file = None;
     self.status = format!("{} {path}", t(locale, "loading"));
-    self.tasks.open_csv(
-      path,
-      self.fallback_delimiter.clone(),
-      self.force_delimiter,
-    );
+    self
+      .tasks
+      .open_csv(path, self.fallback_delimiter.clone(), self.force_delimiter);
   }
 
   fn start_run(&mut self) {
@@ -112,19 +107,23 @@ impl NativeApp {
       self.status = t(locale, "xan_needed").to_string();
       return;
     }
-    if self.steps.is_empty() {
+    let filter_steps = self.flow.pipeline_expressions();
+    if filter_steps.is_empty() {
       self.status = t(locale, "no_steps").to_string();
       return;
     }
-    let expressions: Vec<String> = self
-      .steps
+    if let Some((id, _)) = filter_steps
       .iter()
-      .map(|step| step.expression.trim().to_string())
-      .collect();
-    if expressions.iter().any(|expression| expression.is_empty()) {
+      .find(|(_, expression)| expression.trim().is_empty())
+    {
+      self.flow.select_only(*id);
       self.status = t(locale, "filter_expr_required").to_string();
       return;
     }
+    let expressions: Vec<String> = filter_steps
+      .iter()
+      .map(|(_, expression)| expression.trim().to_string())
+      .collect();
 
     let stamp = SystemTime::now()
       .duration_since(UNIX_EPOCH)
@@ -162,7 +161,10 @@ impl NativeApp {
           Ok(data) => {
             let rows = data.rows.len();
             let cols = data.columns;
-            self.file = Some(LoadedCsv { path: path.clone(), data });
+            self.file = Some(LoadedCsv {
+              path: path.clone(),
+              data,
+            });
             self.error = None;
             self.status = format!(
               "{path} · {rows} {} · {cols} {}",
@@ -298,12 +300,7 @@ fn one_line(text: &str) -> String {
   }
 }
 
-fn render_table(
-  ui: &mut Ui<'_>,
-  headers: &[String],
-  rows: &[Vec<String>],
-  locale: Locale,
-) {
+fn render_table(ui: &mut Ui<'_>, headers: &[String], rows: &[Vec<String>], locale: Locale) {
   let columns: Vec<TableColumn<'_>> = if headers.is_empty() {
     vec![TableColumn::new(t(locale, "no_headers")).w_fill()]
   } else {
@@ -356,7 +353,8 @@ impl App for NativeApp {
         FileDialogOutcome::Chosen(paths) => {
           if let (Some(path), Some(content)) = (
             paths.first(),
-            self.result
+            self
+              .result
               .as_ref()
               .map(|result| result.execution.output.clone()),
           ) {
@@ -379,8 +377,10 @@ impl App for NativeApp {
     let mut open_clicked = false;
     let mut appearance_changed = false;
     let mut language_changed = false;
-    let mut add_step = false;
-    let mut remove_step: Option<usize> = None;
+    let mut add_step_palette = false;
+    let mut tool_pan_clicked = false;
+    let mut tool_marquee_clicked = false;
+    let mut flow_changed = false;
     let mut run_clicked = false;
     let mut cancel_clicked = false;
     let mut export_clicked = false;
@@ -437,13 +437,13 @@ impl App for NativeApp {
           let csv = &file.data;
           ui.text(&file.path).text_sm().muted();
           ui.row().gap(12).items_center().children(|ui| {
-            ui.badge(format_args!("{} {}", csv.rows.len(), t(locale, "rows_cols")))
-              .primary();
             ui.badge(format_args!(
               "{} {}",
-              csv.columns,
-              t(locale, "columns")
-            ));
+              csv.rows.len(),
+              t(locale, "rows_cols")
+            ))
+            .primary();
+            ui.badge(format_args!("{} {}", csv.columns, t(locale, "columns")));
             ui.badge(format_args!(
               "{} '{}' ({})",
               t(locale, "delimiter"),
@@ -452,49 +452,42 @@ impl App for NativeApp {
             ));
           });
 
-          // ---- filter steps ----
-          ui.card().children(|ui| {
-            ui.row().w_fill().items_center().gap(8).children(|ui| {
-              ui.heading(t(locale, "steps_title"));
-              ui.spacer();
+          // ---- flow canvas toolbar + run / cancel / export ----
+          ui.row().w_fill().gap(8).items_center().children(|ui| {
+            if ui
+              .button(t(locale, "add_step"))
+              .small()
+              .outline()
+              .disabled(running)
+              .clicked()
+            {
+              add_step_palette = true;
+            }
+            if self.flow.tool == Tool::Pan {
+              if ui.button(t(locale, "tool_pan")).small().primary().clicked() {
+                tool_pan_clicked = true;
+              }
+            } else if ui.button(t(locale, "tool_pan")).small().outline().clicked() {
+              tool_pan_clicked = true;
+            }
+            if self.flow.tool == Tool::Marquee {
               if ui
-                .button(t(locale, "add_filter"))
+                .button(t(locale, "tool_marquee"))
                 .small()
-                .outline()
+                .primary()
                 .clicked()
               {
-                add_step = true;
+                tool_marquee_clicked = true;
               }
-            });
-            if self.steps.is_empty() {
-              ui.text(t(locale, "steps_empty_hint")).text_sm().muted();
-            } else {
-              for (index, step) in self.steps.iter_mut().enumerate() {
-                ui.row().w_fill().gap(8).items_center().children(|ui| {
-                  ui.badge(format_args!("{:02}", index + 1)).primary();
-                  ui.text("filter").text_sm().muted();
-                  let input = ui
-                    .text_input(&mut step.expression)
-                    .placeholder(t(locale, "filter_placeholder"))
-                    .w_fill();
-                  if input.submitted() {
-                    run_clicked = true;
-                  }
-                  if ui
-                    .button(t(locale, "remove"))
-                    .small()
-                    .outline()
-                    .clicked()
-                  {
-                    remove_step = Some(index);
-                  }
-                });
-              }
+            } else if ui
+              .button(t(locale, "tool_marquee"))
+              .small()
+              .outline()
+              .clicked()
+            {
+              tool_marquee_clicked = true;
             }
-          });
-
-          // ---- run / cancel / export actions ----
-          ui.row().w_fill().gap(10).items_center().children(|ui| {
+            ui.spacer();
             if ui
               .button(t(locale, "run"))
               .primary()
@@ -527,7 +520,6 @@ impl App for NativeApp {
                   export_clicked = true;
                 }
               }
-              ui.spacer();
               if self.show_result {
                 if ui
                   .button(t(locale, "view_source"))
@@ -547,6 +539,28 @@ impl App for NativeApp {
               }
             }
           });
+
+          // ---- M2 flow canvas ----
+          let file_name = std::path::Path::new(&file.path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&file.path)
+            .to_string();
+          let flow_info = FlowFileInfo {
+            name: file_name,
+            rows: csv.rows.len(),
+            cols: csv.columns,
+            delimiter: display_delimiter(&csv.delimiter),
+          };
+          let canvas_border = ui.theme().border;
+          ui.stack()
+            .w_fill()
+            .h(326.0)
+            .rounded(12.0)
+            .border(1.0, canvas_border)
+            .children(|ui| {
+              flow_changed = self.flow.ui(ui, locale, Some(&flow_info), running);
+            });
 
           // ---- result or source table ----
           if let Some(error) = &self.run_error {
@@ -619,15 +633,23 @@ impl App for NativeApp {
         });
     });
 
-    if add_step {
-      self.steps.push(FilterStep {
-        expression: String::new(),
-      });
+    if add_step_palette {
+      self.flow.open_palette();
+      ui.request_repaint();
     }
-    if let Some(index) = remove_step {
-      if index < self.steps.len() {
-        self.steps.remove(index);
-      }
+    if tool_pan_clicked {
+      self.flow.tool = Tool::Pan;
+    }
+    if tool_marquee_clicked {
+      self.flow.tool = Tool::Marquee;
+    }
+    if self.flow.take_run_request() && !running {
+      run_clicked = true;
+    }
+    if flow_changed && self.running_run_id.is_none() {
+      self.result = None;
+      self.run_error = None;
+      self.show_result = false;
     }
     if cancel_clicked {
       self.cancel_run();

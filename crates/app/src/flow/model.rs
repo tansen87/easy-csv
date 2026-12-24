@@ -1,0 +1,138 @@
+use std::collections::{HashMap, HashSet};
+use std::time::Instant;
+
+use cpui::Bitmap;
+
+use super::snapshot::CardSnapshot;
+
+pub type NodeId = u64;
+
+pub const INPUT_NODE_W: f32 = 232.0;
+pub const INPUT_NODE_H: f32 = 88.0;
+pub const FILTER_NODE_W: f32 = 304.0;
+pub const FILTER_NODE_H: f32 = 108.0;
+pub const NODE_R: f32 = 10.0;
+pub const CURVATURE: f32 = 0.25;
+pub const MIN_ZOOM: f32 = 0.45;
+pub const MAX_ZOOM: f32 = 1.8;
+
+pub const CUT_EDGE_PROXIMITY: f32 = 20.0;
+pub const SWEEP_MS: f32 = 380.0;
+pub const CLOSE_MS: f32 = 220.0;
+pub const EDGE_FADE_MS: f32 = 200.0;
+pub const NODE_FALL_MS: f32 = 740.0;
+pub const HOLD_RATIO: f32 = 0.12;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NodeKind {
+  Input,
+  Filter,
+}
+
+#[derive(Clone, Debug)]
+pub struct FlowNode {
+  pub id: NodeId,
+  pub kind: NodeKind,
+  /// Flow coordinates of the card's top-left corner.
+  pub pos: (f32, f32),
+  pub expression: String,
+}
+
+impl FlowNode {
+  pub fn size(&self) -> (f32, f32) {
+    match self.kind {
+      NodeKind::Input => (INPUT_NODE_W, INPUT_NODE_H),
+      NodeKind::Filter => (FILTER_NODE_W, FILTER_NODE_H),
+    }
+  }
+
+  pub fn center(&self) -> (f32, f32) {
+    let (w, h) = self.size();
+    (self.pos.0 + w / 2.0, self.pos.1 + h / 2.0)
+  }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct FlowEdge {
+  pub from: NodeId,
+  pub to: NodeId,
+}
+
+#[derive(Clone, Debug)]
+pub struct GraphSnapshot {
+  pub nodes: Vec<FlowNode>,
+  pub edges: Vec<FlowEdge>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Tool {
+  #[default]
+  Pan,
+  Marquee,
+}
+
+#[derive(Clone, Debug, Default)]
+pub enum Gesture {
+  #[default]
+  Idle,
+  DragNodes {
+    primary: NodeId,
+    start_pointer: (f32, f32),
+    origins: Vec<(NodeId, (f32, f32))>,
+    undo_before: GraphSnapshot,
+    moved: bool,
+  },
+  Pan {
+    start_pointer: (f32, f32),
+    start_pan: (f32, f32),
+  },
+  Marquee {
+    start_flow: (f32, f32),
+    cur_flow: (f32, f32),
+    additive: bool,
+    base: HashSet<NodeId>,
+  },
+  Connect {
+    from: NodeId,
+  },
+  /// Cutting is a straight line from the start point to the current pointer.
+  Cut {
+    start: (f32, f32),
+  },
+}
+
+/// The blade fading out for 220ms after release.
+pub struct ClosingCut {
+  pub start: (f32, f32),
+  pub end: (f32, f32),
+  pub started: Instant,
+}
+
+#[derive(Clone)]
+pub struct CutPart {
+  pub node_id: NodeId,
+  /// Local polygon in node flow coordinates (0..width, 0..height).
+  pub polygon: Vec<(f32, f32)>,
+  pub fall_dx: f32,
+  pub fall_dy: f32,
+  pub fall_rotation: f32,
+}
+
+pub struct CutAnim {
+  pub started: Instant,
+  pub hit_nodes: Vec<NodeId>,
+  pub hit_edges: Vec<FlowEdge>,
+  pub parts: Vec<CutPart>,
+  pub snapshots: HashMap<NodeId, CardSnapshot>,
+  pub edges_removed: bool,
+  pub nodes_removed: bool,
+}
+
+/// A rotated + polygon-clipped card half, ready to draw with `ui.image`.
+pub struct FallingHalf {
+  pub bitmap: Bitmap,
+  pub x: f32,
+  pub y: f32,
+  pub w: f32,
+  pub h: f32,
+}

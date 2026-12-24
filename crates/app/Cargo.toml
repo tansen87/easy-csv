@@ -12,9 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 easycsv-core = { path = "../core" }
-# M0 pins crates.io 0.4.3 so CI is reproducible. The right-button hold patch
-# (secondary_down/secondary_released) is only needed from M2 (canvas); before
-# M2 starts, switch this to the patched fork revision.
-cpui = "0.4.3"
+# Forked CPUI 0.4.3 + right-button hold/release patch (secondary_down/secondary_released),
+# branch easycsv-secondary, commit f4b108a.
+cpui = { git = "https://github.com/tansen87/cpui.git", rev = "f4b108aef7cce431c980d04b6dccae930fef0810" }
 tokio = { version = "^1.54.2", features = ["rt-multi-thread", "time"] }
 serde_json = "^1"

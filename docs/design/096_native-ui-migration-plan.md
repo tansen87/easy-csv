@@ -399,3 +399,21 @@ UI 线程（CPUI 每帧）
 2. 运行结果目前整段读入内存（`max_output_bytes = None`），仅适合中等输出；M3 结果/导出需要改为流式写临时文件 + 抽样预览（对齐现版 `MAX_OUTPUT_BYTES` + `output` 参数直写）。
 3. 筛选仅实现 `filter` 单命令；M2 才接入画布与完整 61+ 命令参数面板。中文 IME 候选窗/组字尚未用真实输入法自动化跑过（CPUI `text_input` 标准能力，Unicode 文本已验证），M2 前需人工确认一次。
 4. 测试用 `xan.exe` 放在 `target/debug/plugins/windows-x86_64/`（target 已忽略），未改动仓库分发资源。
+
+---
+
+## 13. M2 实施记录（2026-12-24，第一刀：画布 + filter 执行闭环）
+
+**状态：M2 已落地可交互的 CPUI 管道画布切片（本地工作区，未提交 Git）；61+ 命令、版本/模板/血缘/变量与 `cpui-test` 基线仍待后续 M2 迭代。**
+
+| 项 | 实际落地 |
+|---|---|
+| CPUI fork | `https://github.com/tansen87/cpui` 分支 `easycsv-secondary`，rev `f4b108aef7cce431c980d04b6dccae930fef0810`（4 文件右键补丁：`secondary_down` / `secondary_released` 与 context/pointer/input 重绘）；`crates/app/Cargo.toml` 已改为该 git fork 固定 rev，离线可构建。 |
+| 模块拆分 | `crates/app/src/flow/{mod,model,geometry,cut,snapshot,canvas}.rs`：`model` 节点/边/手势/动画状态；`geometry` 锚点/四方向 handle/贝塞尔控制点/线段矩形相交/点在多边形/环检测（BFS）+ 单测；`cut` 交点/中心角排序多边形/掉落向量/CSS cubic-bezier/直刀身绘制 + 单测；`snapshot` 2× Offscreen 卡片副本 + 预乘 alpha 双线性采样 + 逐像素逆变换/多边形裁剪生成 `Bitmap`；`canvas` `FlowState` 渲染与手势状态机。 |
+| 节点与连线 | 节点为缩放在 `.scale(zoom).translate(pan)` 子树里的**真实 CPUI 控件**（input 卡片只读显示文件名/行×列/分隔符；filter 卡片含序号 badge、`xan` 标记和真实 `text_input` 表达式框，回车触发运行）；点击/Shift 多选、左键拖节点、空白左键平移、工具轨「平移/框选」切换、滚轮以指针为锚缩放、双击空白 fitView；边为贝塞尔曲线 + 箭头；右键在节点上拖到另一节点连线（拒绝自连/重复边/BFS 环检测，顶部 notice 提示）；右键空白拖出直刀身切割；右键拖拽期间刀身/待删边红虚线/节点红色外描边 + 1px 接缝实时预览。 |
+| 选择 / 编辑 | 框选（可 Shift/⌘ 叠加）选中 filter 节点；`Ctrl+C / X / V` 复制/剪切/粘贴（重映射 id 并保留选区内边）；`Delete/Backspace` 删除；`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` 撤销重做（拖动与表达式输入按 1.2s 分组，最多 80 步）；复制仅按选中 filter、输入节点不可删/不可切；文本输入聚焦时让出 Delete/Ctrl+C/V/Z 给 CPUI 输入框。 |
+| 切刀保留文字 | 松手时对命中 filter 生成 `CardSnapshot`（`Offscreen::new_transparent(w,h,2.0)` + `Context::frame` 渲染与节点一致的卡片副本，保留 badge/title/表达式文字/底色边框）；740ms 掉落期每帧按切割多边形对快照做旋转/平移/裁剪并双线性采样为 `Bitmap::from_rgba`，用绝对定位 `ui.image` 绘制两片（A: `dx,dy,+rotation`；B: `-0.6dx,1.2dy,-rotation`，前 12% hold，后段 ease-out 淡出）；200ms 删边、740ms 删节点，220ms 刀身淡出；松手前卡片保持真实控件，文字可见。 |
+| 命令/参数面板 | `Ctrl+F` 或工具栏「添加步骤」打开命令面板（`palette_open`：搜索框 + 过滤后的命令行，Escape/取消关闭）；当前先接入 `filter`（点击行或回车在右侧空位添加节点、自动选中），节点卡即参数面板（内嵌表达式输入）；面板文案注明其余命令后续迁移。 |
+| 执行与结果联动 | `FlowState::pipeline_expressions()` 对 filter 节点按 filter↔filter 边做 Kahn 拓扑排序（同层按 x 排序，忽略 input 边）生成执行顺序；`app.rs` 替换 M1 线性 `steps`，canvas 更改（增删/拖动/连线/切割/表达式编辑/撤销重做）后由 `graph_changed` 清空旧结果并回到源表预览；运行仍走 `TaskEngine::run_filters` → xan → 结果表 / 错误卡 / 导出 CSV。运行中画布锁定编辑，仅允许查看/选择，防止执行期间改图。 |
+| 验证（Windows 实机） | `cargo test --offline --locked -p easycsv-app`：**12 passed**（新增 flow geometry/cut/snapshot/canvas 9 测 + 原 3 测）；`cargo build` 通过。实机流程：打开 CSV → 画布输入卡显示 → 命令面板添加 filter → 右键 input→filter 连线（贝塞尔+箭头）→ 在缩放节点内输入 `amount > 150` → 运行得 16 行 / 77.0ms / 导出按钮出现 → 右键斜切 filter：预览显示刀身/红框/接缝，松手两片带文字掉落并删边删节点，结果自动回到源表 → `Ctrl+Z` 恢复节点与文字 → 拖动节点、框选、Delete 删除、撤销恢复、滚轮 72% 缩放、双击 fit（~110%）、72% 缩放下切割落点/缩放正确 → 连两条 filter 后反向连线被拒并显示「会形成循环，无法连接」。截图在 `target/m2_*.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① 命令面板当前只有 `filter`，完整 61+ 命令元数据/参数表单（080/081/031）未迁；② 版本/模板/血缘/变量基础版未做；③ `cpui-test` 仍未接入（本机离线未配置该 crate）；④ 100 节点帧率与切刀单帧耗时未做基准（当前命中节点通常 1–3 个，快照按需生成）；⑤ 切刀亮暗主题与 150% DPI 截图对照未跑；⑥ 真实中文 IME 组字仍待人工确认；⑦ 画布当前只渲染打开文件后的 input + filter 节点，更多节点类型（输出/结果表/join 等）随 M2 后续命令接入。 |
