@@ -526,3 +526,37 @@ UI 线程（CPUI 每帧）
 | 合并工作簿输出格式 | `SimpleToolsState` 增加 `output_format`（默认 `xlsx`）；非 `multi_sheet` 时表单显示 XLSX/CSV 下拉，输出默认文件名/扩展名随格式变化；`multi_sheet` 强制 `xlsx`；`ExcelMergeRequest.output_format` 使用有效格式。 |
 | 验证 | `cargo test --offline --locked -p easycsv-app`：**36 passed**（新增模板 JSON 往返/坏负载解析 1 测）；`cargo fmt -p easycsv-app` 已跑；Windows 实机：工具菜单显示 11 项（含模板、DuckDB 表）；打开模板对话框，输入名称后空画布保存提示「当前画布没有可保存的步骤」；模板保存/应用与 DuckDB 列表未做完整实机自动化。截图 `target/m4iter_19_menu_final.png`、`m4iter_20_templates.png`、`m4iter_21_templates_save.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① 批量筛选/批量转换（旧 `batch-search`/`batch-from`/`batch-to`）仍为画布 native 命令，未接原生工具；② DuckDB 预览只显示前 8 列/前 50 行且本机缺插件未做端到端；③ 模板未兼容旧 `snapshot`，保存操作不阻止覆盖同名模板；④ 简单工具无取消；⑤ 格式转换关闭对话框后重开可恢复状态，但应用退出会丢失运行中任务（与旧版一致）。 |
+
+---
+
+## 20. M5 实施记录（2026-12-24，第一刀：设置面板自动保存 + 每日更新检查）
+
+**状态：M5 第一个垂直切片已落地（本地工作区，未提交 Git）：右侧设置 Sheet（分组/搜索/300ms 防抖自动保存/关闭 flush）+ 启动每日一次静默检查与手动检查客户端（GitHub/Gitee，仅检查与打开下载页）。帮助中心、快捷键录制、插件管理/下载前缀、图表/词云、AI 面板/流式/历史、表达式编辑器与自更新下载安装仍待后续 M5 迭代。**
+
+| 项 | 实际落地 |
+|---|---|
+| 设置入口与布局 | 顶栏「工具」右侧新增「设置」按钮，打开 CPUI 右侧 Sheet（`side(Right).size(760)`，替代 480px 模态，避免宽表单被裁切）；左侧分组导航「数据/运行/日志/更新」，右侧滚动内容；顶部搜索框按中英文标题/描述/关键词过滤跨组行，清空搜索回到当前分组。 |
+| 设置项 | 数据：默认分隔符（`,`/`;`/Tab/`|`）、无表头、自动识别分隔符；运行：最大并发运行数（1–16）、双击适应画布、执行完成通知；日志：日志保留天数（0–365，0 不落盘）、运行开始时展开日志；更新：更新源（GitHub/Gitee）、每天自动检查更新、立即检查（含结果显示/说明/打开下载页）。 |
+| 自动保存（设计 091 原生版） | 删除手动保存：每个控件改动立即写入 `SettingsState` 并按字段记录 `DebounceQueue` 时间戳，300ms 到期后合并为一次整份 `AppConfig` 保存（未知字段如 `plugin_download_prefix`/`shortcuts` 原样保留）；无输入时用 `ui.request_repaint_after` 定时触发到期保存；关闭 Sheet（按钮/Esc/遮罩）时 `flush()` 立即写出待保存改动；写失败保留界面值、红字提示并可「重试保存」并弹 Toast；「恢复默认」全部字段回默认并进入同一自动保存队列；底栏显示自动保存说明与最近保存时间。 |
+| 运行态应用 | 保存后即时应用：默认分隔符、强制分隔符（`auto_detect_delimiter=false`）、无表头、最大并发数（更新 `Workbench::max_concurrent`）；`double_click_fit_view`、`show_execution_notification`、`log_retention_days`、`auto_show_log_panel` 当前只持久化，行为接线留后续。 |
+| 更新检查客户端 | 新增 core `update.rs`：GitHub `releases?per_page=20` / Gitee v5 releases API，取最高 semver（忽略非 semver 标签），按平台选择安装包资产（Windows `-setup.exe` > `.msi` > `.exe`，跳过 uninstall 与源码包），校验下载 URL 主机（GitHub/Gitee 各自白名单），返回 `UpdateInfo {available, version, current_version, notes, date, download_url, asset_name, page_url, source}`；`open_release_url` 仅允许打开 github.com/gitee.com 的 https 链接。 |
+| 每日一次（设计 092 原生版） | core `config` 新增 `auto_update_last_check_date`（本地 `YYYY-MM-DD`）；启动时 `schedule_daily_update_check` 延迟 5s，仅当开关开启且当天未检查时请求，**发起时**即记录当天日期（失败当天不重试）；手动「立即检查」不受每日限制但同样记录日期；静默检查失败不打扰，发现新版本弹常驻 Toast（引导到 设置→更新）；手动检查失败/结果显示在设置更新组。 |
+| 任务通道 | `AppEvent` 新增 `SettingsLoaded` / `SettingsSaved { config, result }` / `UpdateChecked { manual, result }`；`TaskEngine::{load_settings, save_settings, schedule_daily_update_check, check_update_now}`；`AppConfig` 派生 `Clone`；设置读取/保存走 `spawn_blocking` 避免阻塞 UI。 |
+| 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**228 passed**（新增 update 模块 6 测：最高 semver、同/旧版本不可用、Windows/Linux 安装包选择与主机校验、Gitee 仅接受 Gitee 资产、每日一次判定、URL 主机拒绝）；`cargo test --offline --locked -p easycsv-app`：**40 passed**（新增设置 4 测：防抖按字段合并、flush 立即写出、配置往返保留未知字段、恢复默认标记队列）；Windows 实机：顶栏「设置」打开右侧 Sheet 正常加载；切换「无表头」后 80ms 查询 `config.db` 尚未写入、700ms 后写入 `no_headers=true`（验证 300ms 防抖）；再次切换后立即关闭，`config.db` 立刻写入 `no_headers=false`（验证关闭 flush）；搜索 `gitee` 只显示更新源行；更新组「立即检查」请求 GitHub 返回「已是最新版本 (0.8.9)」（当前版本 0.8.9）；启动后 `config.db` 出现 `auto_update_last_check_date=2026-12-24`（验证每日一次记录）。截图 `target/m5iter_00_launch.png` … `m5iter_08_flush_close.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① 搜索过滤标题/描述/关键词，未做分组命中高亮与键盘上下选择；② 设置面板未包含语言/主题/主题色（顶栏已有语言/外观选择器）与 AI 配置；③ 快捷键录制、插件管理（安装/更新/卸载）与下载加速前缀行、帮助中心、图表 7 种+词云+导出、AI 面板/流式/历史、表达式编辑器均未做；④ 更新客户端只做「检查 + 打开下载页」，自下载/安装/验签留 M6；⑤ 每日检查日期存 `config.db` 而非旧版 localStorage，旧版未读该键，双轨期间两边各记各的；⑥ 若 5s 内退出应用则不发起检查，与旧版定时器语义一致。 |
+
+---
+
+## 21. M5 实施记录（2026-12-24，第二刀：可自定义快捷键 + 录制）
+
+**状态：设置面板新增「快捷键」分组（设计 083 原生版）：13 个动作注册表、键帽录制/校验/冲突拒绝/Esc 取消/冲突提示/全部恢复默认，修改即时自动保存并即时生效。目前启动时直接分发的动作是 打开文件、新建标签页、执行、模板、日志抽屉、结果面板；其余动作（保存/导入/导出管道、撤销/重做、命令面板、AI 面板）键位可改并持久化，但分发仍待接各自模块。**
+
+| 项 | 实际落地 |
+|---|---|
+| 注册表与 combo | 新增 `crates/app/src/shortcuts.rs`：`ShortcutAction` 13 项（与旧版 `SHORTCUT_ACTION_IDS` 同顺序/默认值：Mod+O/N/S/I/E/Z/Y/R/T/F、Alt+Q/R/A），`ShortcutMap` 支持 `from_json`（未知 id 丢弃、缺失/非字符串回落默认、坏 JSON 整表回落）、`to_json`、`get/set`、`conflict`、`differs_from_default`；combo ↔ CPUI `Shortcut` 互转（`combo_to_shortcut`/`combo_from_shortcut`，覆盖字母、方向键、Esc/Enter/Tab/Backspace/Delete/Space、F1–F12）；`is_usable_combo` 强制含 Mod/Alt 或 F1–F99；`combo_label` 生成键帽文本。 |
+| 设置 UI | 设置 Sheet 新增第 2 组「快捷键」；顶部提示「点击键位后按下新组合，Esc 取消；修改立即保存并生效」，改过任意键位时右侧出现「全部恢复默认」；13 行动作标题 + 说明 + 150px 键帽按钮。搜索 `shortcut/hotkey/快捷键/键位` 或动作名均可命中，搜索时保留快捷键组标题一次。 |
+| 录制行为 | 点键帽进入录制态（按钮主色显示「按下按键…」）；捕获 CPUI `input.shortcuts`：Esc 取消录制并**保持设置 Sheet 打开**（`ui.open_dialog` 抵消框架 dismiss，且不触发关闭 flush）；裸字母/仅 Shift 经 `input.text` 判定为无效，显示「需要 Ctrl / Cmd 或 Alt 组合（或 F1–F12）」并继续录制；与已有动作冲突时拒绝并显示「与以下动作冲突: <动作名>」，键位保持原值；合法组合立即写入 `SettingsValues.shortcuts` 并标记 `shortcuts` 字段，走 300ms 防抖整份保存（关闭 Sheet 仍 flush）。 |
+| 持久化与即时生效 | 配置仍存 `AppConfig.shortcuts` JSON blob（键顺序按 13 个 id 序列化）；`SettingsValues::from_config/to_config` 读写该字段（旧 JSON 中未知 id 丢弃，其余字段如 `plugin_download_prefix` 保留）；NativeApp 启动从 config 读取 `ShortcutMap`，`SettingsSaved` 成功时同步替换内存表；`render_settings_dialog` 打开期间/录制中不触发全局分发。 |
+| 原生分发 | `app.rs` 在每帧开头遍历注册表用 `ui.shortcut_pressed(combo_to_shortcut(...))` 收集命中：打开文件→原生文件对话框（实测 Ctrl+O 打开）、新建标签页、执行（有文件且未运行时启动当前 tab）、模板对话框、日志抽屉/结果面板（切换 `wb.dock_open` 与当前 tab `dock_tab`）。保存/导入/导出管道、撤销/重做、命令面板、AI 面板暂未接原生分发（命令面板仍由画布自己的 Ctrl+F 处理，不受自定义绑定影响，属已知差异）。 |
+| 验证 | `cargo test --offline --locked -p easycsv-app`：**45 passed**（新增 shortcuts 5 测：默认表、merge 过滤/坏 JSON、JSON 往返、裸键拒绝与冲突检测、combo ↔ CPUI Shortcut 全 13 项往返）；`cargo check` 无警告。Windows 实机：设置快捷键组显示 13 个默认键帽；把「打开文件」录为 `Ctrl+Shift+O` 后 `config.db.shortcuts.openFile=Mod+Shift+O`；把「保存管道」录为已被占用的 `Ctrl+O` 时红字提示「与以下动作冲突: 新建标签页」且保持录制；录制中按 Esc 取消且设置 Sheet 不关闭；点「全部恢复默认」后自定义绑定清除；关闭设置后按 `Ctrl+O` 弹出原生「打开 CSV」文件对话框（验证自定义快捷键分发）。截图 `target/m5iter_09_settings_nav.png` … `m5iter_16_shortcut_dispatch.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① 组合仅支持「修饰键 + 单键」，不含序列/鼠标侧键；② 仅 6 个动作已接原生分发，其余键位可录制但不触发，命令面板/撤销重做仍用各模块内置键；③ 录制中裸键提示依赖 `input.text`，部分键盘布局/IME 组合下可能直接被吞无提示；④ 设置搜索未包含快捷键动作标题以外的别名（如具体动作 id 已加入隐藏关键词）；⑤ 快捷键组不在底部「恢复默认」范围（与旧版一致，恢复默认在组内）。 |

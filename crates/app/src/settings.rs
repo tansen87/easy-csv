@@ -1,0 +1,956 @@
+//! M5 settings dialog: grouped settings with search and autosave.
+//!
+//! Mirrors design 091 (no manual save; 300ms per-field debounce, flush on close)
+//! and 090/092 (single update source + daily auto check switch). The dialog
+//! only edits fields the native shell actually honours; shortcuts/plugin
+//! management/AI/theme-accent stay for later M5 cuts.
+
+use std::time::{Duration, Instant};
+
+use cpui::{Key, KeyCode, Side, Ui};
+use easycsv_core::config::AppConfig;
+use easycsv_core::update::UpdateInfo;
+
+use crate::i18n::{Locale, t};
+use crate::shortcuts::{
+  ShortcutAction, ShortcutMap, combo_from_shortcut, combo_label, is_usable_combo,
+};
+
+pub const SETTINGS_DIALOG_KEY: &str = "settings";
+pub const SETTINGS_WRITE_DEBOUNCE: Duration = Duration::from_millis(300);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SettingsGroup {
+  Data,
+  Shortcuts,
+  Run,
+  Logs,
+  Update,
+}
+
+impl SettingsGroup {
+  pub const ALL: [SettingsGroup; 5] = [
+    SettingsGroup::Data,
+    SettingsGroup::Shortcuts,
+    SettingsGroup::Run,
+    SettingsGroup::Logs,
+    SettingsGroup::Update,
+  ];
+
+  pub fn title_key(self) -> &'static str {
+    match self {
+      SettingsGroup::Data => "settings_group_data",
+      SettingsGroup::Shortcuts => "settings_group_shortcuts",
+      SettingsGroup::Run => "settings_group_run",
+      SettingsGroup::Logs => "settings_group_logs",
+      SettingsGroup::Update => "settings_group_update",
+    }
+  }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingsValues {
+  pub default_delimiter: String,
+  pub no_headers: bool,
+  pub auto_detect_delimiter: bool,
+  pub max_concurrent_runs: u32,
+  pub double_click_fit_view: bool,
+  pub log_retention_days: u32,
+  pub auto_show_log_panel: bool,
+  pub show_execution_notification: bool,
+  pub update_source: String,
+  pub auto_check_update: bool,
+  pub shortcuts: ShortcutMap,
+}
+
+impl SettingsValues {
+  pub fn from_config(config: &AppConfig) -> Self {
+    SettingsValues {
+      default_delimiter: config
+        .default_delimiter
+        .clone()
+        .unwrap_or_else(|| ",".to_string()),
+      no_headers: config.no_headers.unwrap_or(false),
+      auto_detect_delimiter: config.auto_detect_delimiter.unwrap_or(true),
+      max_concurrent_runs: config
+        .max_concurrent_runs
+        .unwrap_or(crate::workbench::DEFAULT_MAX_CONCURRENT as u32)
+        .clamp(1, crate::workbench::MAX_CONCURRENT_LIMIT as u32),
+      double_click_fit_view: config.double_click_fit_view.unwrap_or(true),
+      log_retention_days: config.log_retention_days.unwrap_or(7).min(365),
+      auto_show_log_panel: config.auto_show_log_panel.unwrap_or(false),
+      show_execution_notification: config.show_execution_notification.unwrap_or(true),
+      update_source: match config.update_source.as_deref() {
+        Some("gitee") => "gitee".to_string(),
+        _ => "github".to_string(),
+      },
+      auto_check_update: config.auto_check_update.unwrap_or(true),
+      shortcuts: ShortcutMap::from_json(config.shortcuts.as_deref()),
+    }
+  }
+
+  pub fn default_values() -> Self {
+    Self::from_config(&AppConfig::default())
+  }
+
+  /// Applies edited fields onto the loaded config so unknown/not-yet-UI fields
+  /// (`plugin_download_prefix`, `shortcuts`, ...) are preserved.
+  pub fn to_config(&self, base: &AppConfig) -> AppConfig {
+    let mut config = base.clone();
+    config.default_delimiter = Some(self.default_delimiter.clone());
+    config.no_headers = Some(self.no_headers);
+    config.auto_detect_delimiter = Some(self.auto_detect_delimiter);
+    config.max_concurrent_runs = Some(self.max_concurrent_runs.clamp(1, 16));
+    config.double_click_fit_view = Some(self.double_click_fit_view);
+    config.log_retention_days = Some(self.log_retention_days.min(365));
+    config.auto_show_log_panel = Some(self.auto_show_log_panel);
+    config.show_execution_notification = Some(self.show_execution_notification);
+    config.update_source = Some(self.update_source.clone());
+    config.auto_check_update = Some(self.auto_check_update);
+    config.shortcuts = Some(self.shortcuts.to_json());
+    config
+  }
+}
+
+/// Per-field debounce timestamps. A field marked again inside the window only
+/// moves that field's timestamp; the first field to reach the delay triggers
+/// one full-config save that also persists any later pending values.
+#[derive(Default, Debug)]
+pub struct DebounceQueue {
+  pending: std::collections::BTreeMap<&'static str, Instant>,
+}
+
+impl DebounceQueue {
+  pub fn mark(&mut self, field: &'static str, now: Instant) {
+    self.pending.insert(field, now);
+  }
+
+  pub fn has_pending(&self) -> bool {
+    !self.pending.is_empty()
+  }
+
+  pub fn next_due(&self, delay: Duration) -> Option<Duration> {
+    self
+      .pending
+      .values()
+      .map(|at| delay.saturating_sub(at.elapsed()))
+      .min()
+  }
+
+  /// Removes and returns all entries that have reached `delay`.
+  pub fn take_ready(&mut self, now: Instant, delay: Duration) -> Vec<&'static str> {
+    let ready: Vec<&'static str> = self
+      .pending
+      .iter()
+      .filter(|(_, at)| now.duration_since(**at) >= delay)
+      .map(|(field, _)| *field)
+      .collect();
+    for field in &ready {
+      self.pending.remove(field);
+    }
+    ready
+  }
+
+  /// Close/flush: returns whether anything was pending and clears the queue.
+  pub fn flush(&mut self) -> bool {
+    let had = !self.pending.is_empty();
+    self.pending.clear();
+    had
+  }
+
+  pub fn clear(&mut self) {
+    self.pending.clear();
+  }
+}
+
+pub enum SettingsAction {
+  Load,
+  Save(AppConfig),
+  CheckUpdate(String),
+  OpenUrl(String),
+}
+
+pub struct SettingsState {
+  pub loaded: bool,
+  pub loading: bool,
+  pub saving: bool,
+  pub values: SettingsValues,
+  pub base: AppConfig,
+  pub queue: DebounceQueue,
+  pub last_saved_at: Option<String>,
+  pub error: Option<String>,
+  pub search: String,
+  pub group: SettingsGroup,
+  pub checking_update: bool,
+  pub update_result: Option<UpdateInfo>,
+  pub update_error: Option<String>,
+  pub recording: Option<ShortcutAction>,
+  pub shortcut_error: Option<String>,
+}
+
+impl Default for SettingsState {
+  fn default() -> Self {
+    SettingsState {
+      loaded: false,
+      loading: false,
+      saving: false,
+      values: SettingsValues::default_values(),
+      base: AppConfig::default(),
+      queue: DebounceQueue::default(),
+      last_saved_at: None,
+      error: None,
+      search: String::new(),
+      group: SettingsGroup::Data,
+      checking_update: false,
+      update_result: None,
+      update_error: None,
+      recording: None,
+      shortcut_error: None,
+    }
+  }
+}
+
+impl SettingsState {
+  pub fn open(&mut self) {
+    // Loading is kicked off by the first render of the open sheet; resetting
+    // here would suppress that render-time trigger.
+  }
+
+  pub fn apply_loaded(&mut self, result: Result<AppConfig, String>) {
+    self.loading = false;
+    self.loaded = true;
+    match result {
+      Ok(config) => {
+        self.values = SettingsValues::from_config(&config);
+        self.base = config;
+        self.error = None;
+      }
+      Err(error) => {
+        self.error = Some(error);
+      }
+    }
+  }
+
+  pub fn apply_saved(&mut self, result: Result<(), String>, config: AppConfig) {
+    self.saving = false;
+    match result {
+      Ok(()) => {
+        self.base = config;
+        self.last_saved_at = Some(crate::workbench::now_local_string());
+        self.error = None;
+      }
+      Err(error) => {
+        self.error = Some(error);
+      }
+    }
+  }
+
+  pub fn apply_update(&mut self, manual: bool, result: Result<UpdateInfo, String>) {
+    self.checking_update = false;
+    match result {
+      Ok(info) => {
+        self.update_result = Some(info);
+        self.update_error = None;
+      }
+      Err(error) => {
+        if manual {
+          self.update_error = Some(error);
+        }
+      }
+    }
+  }
+
+  pub fn mark(&mut self, field: &'static str) {
+    self.queue.mark(field, Instant::now());
+  }
+
+  fn reset_defaults(&mut self) {
+    let now = Instant::now();
+    self.values = SettingsValues::default_values();
+    for field in [
+      "shortcuts",
+      "default_delimiter",
+      "no_headers",
+      "auto_detect_delimiter",
+      "max_concurrent_runs",
+      "double_click_fit_view",
+      "log_retention_days",
+      "auto_show_log_panel",
+      "show_execution_notification",
+      "update_source",
+      "auto_check_update",
+    ] {
+      self.queue.mark(field, now);
+    }
+  }
+
+  fn matches(&self, group: SettingsGroup, title: &str, desc: &str, keywords: &str) -> bool {
+    let query = self.search.trim().to_lowercase();
+    if query.is_empty() {
+      return true;
+    }
+    let group_name = t(Locale::En, group.title_key()).to_lowercase();
+    let group_zh = t(Locale::Zh, group.title_key()).to_lowercase();
+    format!(
+      "{} {} {} {} {}",
+      group_name, group_zh, title, desc, keywords
+    )
+    .to_lowercase()
+    .contains(&query)
+  }
+}
+
+pub fn render_settings_dialog(
+  ui: &mut Ui<'_>,
+  state: &mut SettingsState,
+  locale: Locale,
+  active_tool_running: bool,
+) -> Vec<SettingsAction> {
+  let mut actions = Vec::new();
+  if !ui.is_dialog_open(SETTINGS_DIALOG_KEY) {
+    return actions;
+  }
+  let mut escape_cancelled_recording = false;
+  if let Some(action) = state.recording {
+    if let Some(shortcut) = ui.input().shortcuts.first().copied() {
+      if shortcut.key == KeyCode::Named(Key::Escape) && !shortcut.mods.ctrl && !shortcut.mods.cmd {
+        state.recording = None;
+        state.shortcut_error = None;
+        escape_cancelled_recording = true;
+      } else if let Some(combo) = combo_from_shortcut(shortcut) {
+        if !is_usable_combo(&combo) {
+          state.shortcut_error = Some(t(locale, "shortcut_needs_modifier").to_string());
+        } else if let Some(other) = state.values.shortcuts.conflict(&combo, action) {
+          state.shortcut_error = Some(format!(
+            "{}: {}",
+            t(locale, "shortcut_conflict"),
+            t(locale, other.title_key())
+          ));
+        } else {
+          state.values.shortcuts.set(action, combo);
+          state.mark("shortcuts");
+          state.recording = None;
+          state.shortcut_error = None;
+        }
+      }
+    }
+    if state.recording == Some(action) {
+      // CPUI only lists modifier combos in `shortcuts`; a bare letter lands in
+      // `text`. Keep recording active and tell the user why it was rejected.
+      if ui.input().text.chars().any(|ch| !ch.is_control()) {
+        state.shortcut_error = Some(t(locale, "shortcut_needs_modifier").to_string());
+      }
+    }
+  }
+  if !state.loaded && !state.loading {
+    state.loading = true;
+    actions.push(SettingsAction::Load);
+  }
+  if state.loaded {
+    let now = Instant::now();
+    let ready = state.queue.take_ready(now, SETTINGS_WRITE_DEBOUNCE);
+    if !ready.is_empty() {
+      // A full-config save persists the ready field plus any newer pending
+      // values in the same write.
+      state.queue.clear();
+      state.saving = true;
+      actions.push(SettingsAction::Save(state.values.to_config(&state.base)));
+    } else if state.queue.has_pending() {
+      if let Some(remaining) = state.queue.next_due(SETTINGS_WRITE_DEBOUNCE) {
+        ui.request_repaint_after(remaining);
+      }
+    }
+  }
+
+  let theme = ui.theme();
+  let mut close_clicked = false;
+  let mut reset_clicked = false;
+  let mut retry_clicked = false;
+  let mut check_update_clicked = false;
+  let mut open_url: Option<String> = None;
+  let mut reset_shortcuts_clicked = false;
+
+  ui.sheet(SETTINGS_DIALOG_KEY)
+    .title(t(locale, "settings_title"))
+    .side(Side::Right)
+    .size(760.0)
+    .children(|ui| {
+      if state.loading {
+        ui.row().gap(8).items_center().children(|ui| {
+          let _ = ui.spinner();
+          ui.text(t(locale, "settings_loading")).muted();
+        });
+      }
+      ui.text_input(&mut state.search)
+        .placeholder(t(locale, "settings_search_placeholder"))
+        .w_fill()
+        .response();
+      let query_empty = state.search.trim().is_empty();
+      ui.row().w_fill().fill().gap(14).children(|ui| {
+        ui.column().w(148.0).fill().gap(4).children(|ui| {
+          for group in SettingsGroup::ALL {
+            let label = t(locale, group.title_key());
+            let selected = query_empty && state.group == group;
+            let clicked = if selected {
+              ui.button(label).small().primary().w_fill().clicked()
+            } else {
+              ui.button(label).small().outline().w_fill().clicked()
+            };
+            if clicked {
+              state.group = group;
+              state.search.clear();
+            }
+          }
+        });
+        ui.column().fill().children(|ui| {
+          ui.scroll().w_fill().fill().gap(10.0).children(|ui| {
+            render_groups(
+              ui,
+              state,
+              locale,
+              query_empty,
+              &mut check_update_clicked,
+              &mut open_url,
+              &mut reset_shortcuts_clicked,
+            );
+          });
+        });
+      });
+      if let Some(message) = &state.error {
+        ui.text(format!(
+          "{}: {}",
+          t(locale, "settings_save_failed"),
+          message
+        ))
+        .text_sm()
+        .text_color(theme.danger);
+      }
+      ui.row().w_fill().gap(8).items_center().children(|ui| {
+        let note = if state.saving {
+          t(locale, "settings_auto_save_saving").to_string()
+        } else if let Some(at) = &state.last_saved_at {
+          format!("{} · {}", t(locale, "settings_auto_save_note"), at)
+        } else {
+          t(locale, "settings_auto_save_note").to_string()
+        };
+        ui.text(note).text_sm().muted();
+        if let Some(_message) = &state.error {
+          if ui
+            .button(t(locale, "settings_retry_save"))
+            .small()
+            .outline()
+            .clicked()
+          {
+            retry_clicked = true;
+          }
+        }
+        ui.spacer();
+        if ui
+          .button(t(locale, "settings_reset_defaults"))
+          .small()
+          .outline()
+          .disabled(state.loading || state.saving || active_tool_running)
+          .clicked()
+        {
+          reset_clicked = true;
+        }
+        if ui
+          .button(t(locale, "convert_close"))
+          .small()
+          .outline()
+          .clicked()
+        {
+          close_clicked = true;
+        }
+      });
+    });
+
+  if reset_clicked && state.loaded {
+    state.reset_defaults();
+    ui.request_repaint_after(SETTINGS_WRITE_DEBOUNCE);
+  }
+  if retry_clicked && state.loaded {
+    state.saving = true;
+    state.error = None;
+    actions.push(SettingsAction::Save(state.values.to_config(&state.base)));
+  }
+  if check_update_clicked {
+    state.checking_update = true;
+    state.update_error = None;
+    actions.push(SettingsAction::CheckUpdate(
+      state.values.update_source.clone(),
+    ));
+  }
+  if let Some(url) = open_url {
+    actions.push(SettingsAction::OpenUrl(url));
+  }
+  if reset_shortcuts_clicked {
+    state.values.shortcuts.reset_defaults();
+    state.shortcut_error = None;
+    state.mark("shortcuts");
+    ui.request_repaint_after(SETTINGS_WRITE_DEBOUNCE);
+  }
+
+  let dismissed = ui.dialog_dismissed(SETTINGS_DIALOG_KEY) && !escape_cancelled_recording;
+  if escape_cancelled_recording {
+    // Escape only cancelled recording; keep the settings sheet open.
+    ui.open_dialog(SETTINGS_DIALOG_KEY);
+  }
+  if (close_clicked || dismissed) && state.loaded {
+    if state.queue.flush() {
+      state.saving = true;
+      actions.push(SettingsAction::Save(state.values.to_config(&state.base)));
+    } else if state.loaded {
+      // Persist the latest values even if the timer already fired and cleared
+      // the queue but the async save has not finished yet? The in-flight save
+      // already carries the last values, so nothing extra is needed.
+    }
+  }
+  if close_clicked {
+    ui.close_dialog(SETTINGS_DIALOG_KEY);
+  }
+  actions
+}
+
+#[allow(unused_assignments)]
+fn render_groups(
+  ui: &mut Ui<'_>,
+  state: &mut SettingsState,
+  locale: Locale,
+  query_empty: bool,
+  check_update_clicked: &mut bool,
+  open_url: &mut Option<String>,
+  reset_shortcuts_clicked: &mut bool,
+) {
+  for group in SettingsGroup::ALL {
+    if query_empty && state.group != group {
+      continue;
+    }
+    let group_title = t(locale, group.title_key());
+    let mut shown = query_empty;
+    if shown {
+      state_marker(ui, locale, group_title);
+    }
+    match group {
+      SettingsGroup::Data => {
+        let title = t(locale, "settings_delimiter");
+        let desc = t(locale, "settings_delimiter_desc");
+        if state.matches(
+          group,
+          title,
+          desc,
+          "delimiter separator tab comma 分隔符 逗号",
+        ) {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            let options = vec![
+              (",".to_string(), ",".to_string()),
+              (";".to_string(), ";".to_string()),
+              ("\t".to_string(), "Tab".to_string()),
+              ("|".to_string(), "|".to_string()),
+            ];
+            if ui
+              .select(&mut state.values.default_delimiter, &options)
+              .w(120.0)
+              .changed()
+            {
+              state.mark("default_delimiter");
+            }
+          });
+        }
+        let title = t(locale, "settings_no_headers");
+        let desc = t(locale, "settings_no_headers_desc");
+        if state.matches(group, title, desc, "header headers 表头 无表头") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui.checkbox(&mut state.values.no_headers, "").changed() {
+              state.mark("no_headers");
+            }
+          });
+        }
+        let title = t(locale, "settings_auto_detect");
+        let desc = t(locale, "settings_auto_detect_desc");
+        if state.matches(group, title, desc, "detect delimiter 自动识别 分隔符") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .checkbox(&mut state.values.auto_detect_delimiter, "")
+              .changed()
+            {
+              state.mark("auto_detect_delimiter");
+            }
+          });
+        }
+      }
+      SettingsGroup::Shortcuts => {
+        let theme = ui.theme();
+        let hint_desc = t(locale, "shortcut_hint");
+        if state.matches(
+          group,
+          t(locale, "settings_group_shortcuts"),
+          hint_desc,
+          "shortcut hotkey 快捷键 键位",
+        ) {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          ui.row().w_fill().gap(8).items_center().children(|ui| {
+            ui.text(hint_desc).text_sm().muted();
+            if state.values.shortcuts.differs_from_default() {
+              ui.spacer();
+              if ui
+                .button(t(locale, "shortcut_reset_all"))
+                .small()
+                .outline()
+                .clicked()
+              {
+                *reset_shortcuts_clicked = true;
+              }
+            }
+          });
+          if let Some(error) = &state.shortcut_error {
+            ui.text(error.clone()).text_sm().text_color(theme.danger);
+          }
+        }
+        for action in ShortcutAction::ALL {
+          let title = t(locale, action.title_key());
+          let desc = t(locale, "shortcut_desc");
+          let keywords = format!(
+            "shortcut hotkey shortcut_action 快捷键 键位 {}",
+            action.id()
+          );
+          if state.matches(group, title, desc, &keywords) {
+            if !shown {
+              state_marker(ui, locale, group_title);
+              shown = true;
+            }
+            let recording = state.recording == Some(action);
+            let label = if recording {
+              t(locale, "shortcut_recording").to_string()
+            } else {
+              combo_label(state.values.shortcuts.get(action))
+            };
+            setting_row(ui, title, desc, |ui| {
+              let clicked = if recording {
+                ui.button(label).small().primary().w(150.0).clicked()
+              } else {
+                ui.button(label).small().outline().w(150.0).clicked()
+              };
+              if clicked {
+                state.recording = Some(action);
+                state.shortcut_error = None;
+              }
+            });
+          }
+        }
+      }
+      SettingsGroup::Run => {
+        let title = t(locale, "settings_max_concurrent");
+        let desc = t(locale, "settings_max_concurrent_desc");
+        if state.matches(group, title, desc, "concurrency parallel queue 并发 队列") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .number_input(&mut state.values.max_concurrent_runs, 1..=16)
+              .w(96.0)
+              .changed()
+            {
+              state.mark("max_concurrent_runs");
+            }
+          });
+        }
+        let title = t(locale, "settings_double_click_fit");
+        let desc = t(locale, "settings_double_click_fit_desc");
+        if state.matches(group, title, desc, "double click fit zoom 双击 适应 画布") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .checkbox(&mut state.values.double_click_fit_view, "")
+              .changed()
+            {
+              state.mark("double_click_fit_view");
+            }
+          });
+        }
+        let title = t(locale, "settings_notifications");
+        let desc = t(locale, "settings_notifications_desc");
+        if state.matches(group, title, desc, "notification toast 通知 提示") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .checkbox(&mut state.values.show_execution_notification, "")
+              .changed()
+            {
+              state.mark("show_execution_notification");
+            }
+          });
+        }
+      }
+      SettingsGroup::Logs => {
+        let title = t(locale, "settings_log_retention");
+        let desc = t(locale, "settings_log_retention_desc");
+        if state.matches(group, title, desc, "log retention days 日志 保留 天") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .number_input(&mut state.values.log_retention_days, 0..=365)
+              .w(96.0)
+              .changed()
+            {
+              state.mark("log_retention_days");
+            }
+          });
+        }
+        let title = t(locale, "settings_auto_log_panel");
+        let desc = t(locale, "settings_auto_log_panel_desc");
+        if state.matches(group, title, desc, "log drawer auto 日志 自动 展开") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .checkbox(&mut state.values.auto_show_log_panel, "")
+              .changed()
+            {
+              state.mark("auto_show_log_panel");
+            }
+          });
+        }
+      }
+      SettingsGroup::Update => {
+        let title = t(locale, "settings_update_source");
+        let desc = t(locale, "settings_update_source_desc");
+        if state.matches(group, title, desc, "update source github gitee 更新源") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            let options = vec![
+              ("github".to_string(), "GitHub".to_string()),
+              ("gitee".to_string(), "Gitee".to_string()),
+            ];
+            if ui
+              .select(&mut state.values.update_source, &options)
+              .w(140.0)
+              .changed()
+            {
+              state.mark("update_source");
+            }
+          });
+        }
+        let title = t(locale, "settings_auto_check_update");
+        let desc = t(locale, "settings_auto_check_update_desc");
+        if state.matches(group, title, desc, "update auto daily check 自动 更新 每天") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .checkbox(&mut state.values.auto_check_update, "")
+              .changed()
+            {
+              state.mark("auto_check_update");
+            }
+          });
+        }
+        let title = t(locale, "settings_check_update");
+        let desc = t(locale, "settings_check_update_desc");
+        if state.matches(group, title, desc, "update check now 检查 更新 版本") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if state.checking_update {
+              let _ = ui.spinner();
+            } else if ui
+              .button(t(locale, "settings_check_update_now"))
+              .small()
+              .primary()
+              .clicked()
+            {
+              *check_update_clicked = true;
+            }
+          });
+          render_update_status(ui, state, locale, open_url);
+        }
+      }
+    }
+  }
+}
+
+fn render_update_status(
+  ui: &mut Ui<'_>,
+  state: &SettingsState,
+  locale: Locale,
+  open_url: &mut Option<String>,
+) {
+  let theme = ui.theme();
+  if let Some(error) = &state.update_error {
+    ui.text(format!(
+      "{}: {}",
+      t(locale, "settings_update_failed"),
+      error
+    ))
+    .text_sm()
+    .text_color(theme.danger);
+  }
+  if let Some(info) = &state.update_result {
+    ui.row().w_fill().gap(6).items_center().children(|ui| {
+      let summary = if info.available {
+        format!(
+          "{} v{} ({} {})",
+          t(locale, "settings_update_available"),
+          info.version,
+          t(locale, "settings_current_version"),
+          info.current_version
+        )
+      } else {
+        format!(
+          "{} ({})",
+          t(locale, "settings_update_latest"),
+          info.current_version
+        )
+      };
+      ui.text(summary).text_sm().text_color(theme.foreground);
+      if info.available {
+        ui.spacer();
+        if ui
+          .button(t(locale, "settings_open_release_page"))
+          .small()
+          .outline()
+          .clicked()
+        {
+          *open_url = Some(info.page_url.clone());
+        }
+      }
+    });
+    if info.available && !info.notes.trim().is_empty() {
+      ui.text(info.notes.clone()).text_sm().muted();
+    }
+  }
+}
+
+fn state_marker(ui: &mut Ui<'_>, locale: Locale, group_title: &str) {
+  ui.text(group_title).font_medium().muted();
+  let _ = locale;
+}
+
+fn setting_row(ui: &mut Ui<'_>, title: &str, desc: &str, control: impl FnOnce(&mut Ui<'_>)) {
+  let theme = ui.theme();
+  ui.column()
+    .w_fill()
+    .p(10)
+    .rounded(8)
+    .border(1.0, theme.border)
+    .children(|ui| {
+      ui.row().w_fill().gap(12).items_center().children(|ui| {
+        ui.column().fill().gap(2).children(|ui| {
+          ui.text(title).font_medium().text_color(theme.foreground);
+          ui.text(desc).text_sm().text_color(theme.muted_foreground);
+        });
+        control(ui);
+      });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn debounce_merges_same_field_and_keeps_fields_independent() {
+    let t0 = Instant::now();
+    let mut queue = DebounceQueue::default();
+    queue.mark("a", t0);
+    queue.mark("b", t0 + Duration::from_millis(100));
+    queue.mark("a", t0 + Duration::from_millis(150));
+    // a was re-marked at +150, so at +300 neither 300ms elapsed for a, but b
+    // started at +100 so b is only at 200ms — nothing due yet.
+    let ready = queue.take_ready(t0 + Duration::from_millis(400), SETTINGS_WRITE_DEBOUNCE);
+    assert_eq!(ready, vec!["b"]);
+    assert!(queue.has_pending());
+    let ready = queue.take_ready(t0 + Duration::from_millis(500), SETTINGS_WRITE_DEBOUNCE);
+    assert_eq!(ready, vec!["a"]);
+    assert!(!queue.has_pending());
+  }
+
+  #[test]
+  fn debounce_flush_writes_pending_immediately() {
+    let mut queue = DebounceQueue::default();
+    assert!(!queue.flush());
+    queue.mark("x", Instant::now());
+    assert!(queue.has_pending());
+    assert!(queue.flush());
+    assert!(!queue.has_pending());
+  }
+
+  #[test]
+  fn values_round_trip_preserves_unknown_config_fields() {
+    let mut base = AppConfig::default();
+    base.plugin_download_prefix = Some("https://mirror.example/".to_string());
+    base.shortcuts = Some(r#"{"openFile":"Mod+Shift+O"}"#.to_string());
+    let mut values = SettingsValues::from_config(&base);
+    values.default_delimiter = ";".to_string();
+    values.no_headers = true;
+    values.max_concurrent_runs = 2;
+    values.update_source = "gitee".to_string();
+    values.auto_check_update = false;
+    values
+      .shortcuts
+      .set(ShortcutAction::ToggleLogs, "Alt+L".to_string());
+    let config = values.to_config(&base);
+    assert_eq!(config.default_delimiter.as_deref(), Some(";"));
+    assert_eq!(config.no_headers, Some(true));
+    assert_eq!(config.max_concurrent_runs, Some(2));
+    assert_eq!(config.update_source.as_deref(), Some("gitee"));
+    assert_eq!(config.auto_check_update, Some(false));
+    assert_eq!(
+      config.plugin_download_prefix.as_deref(),
+      Some("https://mirror.example/")
+    );
+    let saved_shortcuts = ShortcutMap::from_json(config.shortcuts.as_deref());
+    assert_eq!(saved_shortcuts.get(ShortcutAction::OpenFile), "Mod+Shift+O");
+    assert_eq!(saved_shortcuts.get(ShortcutAction::ToggleLogs), "Alt+L");
+  }
+
+  #[test]
+  fn reset_defaults_marks_queue() {
+    let mut state = SettingsState::default();
+    state.values.max_concurrent_runs = 9;
+    state.values.no_headers = true;
+    state
+      .values
+      .shortcuts
+      .set(ShortcutAction::Undo, "Alt+U".to_string());
+    state.reset_defaults();
+    assert_eq!(state.values, SettingsValues::default_values());
+    assert!(!state.values.shortcuts.differs_from_default());
+    assert!(state.queue.has_pending());
+  }
+}

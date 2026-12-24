@@ -10,7 +10,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
   pub default_delimiter: Option<String>,
   pub no_headers: Option<bool>,
@@ -24,10 +24,10 @@ pub struct AppConfig {
   /// Checking never installs anything by itself.
   pub auto_check_update: Option<bool>,
   /// The single source host for app updates, the plugin catalog and plugin
-/// downloads: `"github"` (default) or `"gitee"`. GitHub app updates go through
-/// `tauri-plugin-updater`; Gitee app updates are served by the commands in
-/// `update.rs` (public API, no credential stored). Plugins follow the same value
-/// (`plugin_catalog.rs` / `plugin_install.rs`).
+  /// downloads: `"github"` (default) or `"gitee"`. GitHub app updates go through
+  /// `tauri-plugin-updater`; Gitee app updates are served by the commands in
+  /// `update.rs` (public API, no credential stored). Plugins follow the same value
+  /// (`plugin_catalog.rs` / `plugin_install.rs`).
   pub update_source: Option<String>,
   /// Optional URL prefix prepended to plugin download URLs, for users behind a
   /// slow or blocked route to GitHub. Purely a transport hint:
@@ -880,6 +880,17 @@ pub async fn set_update_source(source: String) -> Result<(), String> {
   let mut config = load_config()?;
   config.update_source = Some(normalized);
   save_config(&config)
+}
+
+/// Local calendar day (`YYYY-MM-DD`) of the last update check (design 092).
+pub fn get_last_update_check_date() -> Option<String> {
+  get_config_string(crate::update::LAST_UPDATE_CHECK_KEY)
+}
+
+/// Records the check date at check initiation, so a failed first attempt does
+/// not retry on every launch during the same day.
+pub async fn set_last_update_check_date(date: &str) -> Result<(), String> {
+  set_config_string(crate::update::LAST_UPDATE_CHECK_KEY, date)
 }
 
 /// The single source host, read outside a command context (catalog fetch and

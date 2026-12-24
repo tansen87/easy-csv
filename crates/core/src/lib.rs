@@ -18,4 +18,5 @@ pub mod samples;
 pub mod session;
 pub mod storage;
 pub mod tabular;
+pub mod update;
 pub mod xan;

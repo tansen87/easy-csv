@@ -1,6 +1,8 @@
 mod app;
 mod flow;
 mod i18n;
+mod settings;
+mod shortcuts;
 mod task;
 mod theme;
 mod tools;

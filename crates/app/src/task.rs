@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
 
+use easycsv_core::config::AppConfig;
 use easycsv_core::convert::{
   ConvertProgressEvent, ConvertRequest, ConvertScanResult, ConvertSummary,
 };
@@ -17,6 +18,7 @@ use easycsv_core::events::{CoreEvent, EventSink};
 use easycsv_core::excel_merge::ExcelMergeRequest;
 use easycsv_core::pipeline::{CommandParameter, ExecutionResult, PipelineCommand};
 use easycsv_core::tabular::{DuckdbTableInfo, TabularData};
+use easycsv_core::update::UpdateInfo;
 
 use crate::i18n::{Locale, t};
 use tokio::runtime::Runtime;
@@ -72,6 +74,15 @@ pub enum AppEvent {
   TemplatesLoaded(Result<String, String>),
   DuckdbTablesLoaded(Result<Vec<DuckdbTableInfo>, String>),
   DuckdbPreviewLoaded(Result<TabularData, String>),
+  SettingsLoaded(Result<AppConfig, String>),
+  SettingsSaved {
+    config: AppConfig,
+    result: Result<(), String>,
+  },
+  UpdateChecked {
+    manual: bool,
+    result: Result<UpdateInfo, String>,
+  },
 }
 
 /// Single-shot file tool jobs (M4 remaining tools) executed off the UI thread.
@@ -410,6 +421,69 @@ impl TaskEngine {
       )
       .await;
       let _ = tx.send(AppEvent::DuckdbPreviewLoaded(result));
+    });
+  }
+
+  pub fn load_settings(&mut self) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = tokio::task::spawn_blocking(easycsv_core::config::load_config)
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()));
+      let _ = tx.send(AppEvent::SettingsLoaded(result));
+    });
+  }
+
+  pub fn save_settings(&mut self, config: AppConfig) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let to_save = config.clone();
+      let result = tokio::task::spawn_blocking(move || easycsv_core::config::save_config(&to_save))
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()));
+      let _ = tx.send(AppEvent::SettingsSaved { config, result });
+    });
+  }
+
+  /// Schedules the startup silent update check: 5s delay, switched on, and at
+  /// most once per local calendar day (the date is recorded at initiation, so
+  /// a failed check does not retry all day).
+  pub fn schedule_daily_update_check(&mut self, current_version: String) {
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+      let config = easycsv_core::config::load_config().unwrap_or_default();
+      let enabled = config.auto_check_update.unwrap_or(true);
+      let today = easycsv_core::update::local_today();
+      let last = easycsv_core::config::get_last_update_check_date();
+      if !easycsv_core::update::should_auto_check(enabled, last.as_deref(), &today) {
+        return;
+      }
+      let _ = easycsv_core::config::set_last_update_check_date(&today).await;
+      let source =
+        easycsv_core::update::normalize_source(config.update_source.as_deref().unwrap_or("github"));
+      let result = easycsv_core::update::check_update(source, &current_version).await;
+      let _ = tx.send(AppEvent::UpdateChecked {
+        manual: false,
+        result,
+      });
+    });
+  }
+
+  /// Manual check ignores the daily limit but still records today's date.
+  pub fn check_update_now(&mut self, source: String, current_version: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let today = easycsv_core::update::local_today();
+      let _ = easycsv_core::config::set_last_update_check_date(&today).await;
+      let result = easycsv_core::update::check_update(&source, &current_version).await;
+      let _ = tx.send(AppEvent::UpdateChecked {
+        manual: true,
+        result,
+      });
     });
   }
 

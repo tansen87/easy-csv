@@ -1,8 +1,12 @@
-use cpui::{App, Appearance, FileDialog, FileDialogOutcome, Shortcut, Ui};
+﻿use cpui::{App, Appearance, FileDialog, FileDialogOutcome, Shortcut, Ui};
+use easycsv_core::config::AppConfig;
 use easycsv_core::csv::CsvData;
+use easycsv_core::update::UpdateInfo;
 
 use crate::flow::{FlowFileInfo, Tool};
 use crate::i18n::{Language, Locale, t};
+use crate::settings::{SETTINGS_DIALOG_KEY, SettingsAction, SettingsState, render_settings_dialog};
+use crate::shortcuts::{ShortcutAction, ShortcutMap, combo_to_shortcut};
 use crate::task::{self, AppEvent, TaskEngine};
 use crate::tools::ToolsState;
 use crate::tools::convert::{CONVERT_DIALOG_KEY, LastConvertRecord, render_convert_dialog};
@@ -30,6 +34,9 @@ pub struct NativeApp {
   force_delimiter: bool,
   wb: Workbench,
   tools: ToolsState,
+  settings: SettingsState,
+  shortcuts: ShortcutMap,
+  pending_update_toast: Option<(String, String, bool)>,
   export_dialog_tab: Option<String>,
   auto_export_tab: Option<String>,
 }
@@ -47,9 +54,11 @@ impl NativeApp {
     wb.set_no_headers(no_headers);
     let last_convert = easycsv_core::config::get_convert_last_record()
       .and_then(|json| LastConvertRecord::from_json(&json));
+    let shortcuts = ShortcutMap::from_json(config.shortcuts.as_deref());
     let mut tasks = TaskEngine::new();
     tasks.check_xan();
     tasks.load_history();
+    tasks.schedule_daily_update_check(env!("CARGO_PKG_VERSION").to_string());
 
     let language = Language::System;
     let locale = language.resolve();
@@ -64,9 +73,26 @@ impl NativeApp {
       force_delimiter,
       wb,
       tools: ToolsState::new(last_convert),
+      settings: SettingsState::default(),
+      shortcuts,
+      pending_update_toast: None,
       export_dialog_tab: None,
       auto_export_tab: None,
     }
+  }
+
+  fn apply_settings_runtime(&mut self, config: &AppConfig) {
+    self.fallback_delimiter = config
+      .default_delimiter
+      .clone()
+      .unwrap_or_else(|| ",".to_string());
+    self.force_delimiter = config.auto_detect_delimiter == Some(false);
+    self.wb.set_no_headers(config.no_headers.unwrap_or(false));
+    self.wb.max_concurrent = config
+      .max_concurrent_runs
+      .unwrap_or(crate::workbench::DEFAULT_MAX_CONCURRENT as u32)
+      .clamp(1, crate::workbench::MAX_CONCURRENT_LIMIT as u32)
+      as usize;
   }
 
   fn drain_events(&mut self) {
@@ -209,6 +235,43 @@ impl NativeApp {
         AppEvent::DuckdbPreviewLoaded(result) => {
           self.tools.duckdb.apply_preview(result);
         }
+        AppEvent::SettingsLoaded(result) => {
+          self.settings.apply_loaded(result);
+        }
+        AppEvent::SettingsSaved { config, result } => {
+          if result.is_err() {
+            self.pending_update_toast = Some((
+              t(locale, "settings_save_failed").to_string(),
+              result.as_ref().err().cloned().unwrap_or_default(),
+              false,
+            ));
+          }
+          let ok = result.is_ok();
+          if ok {
+            self.shortcuts = ShortcutMap::from_json(config.shortcuts.as_deref());
+            self.apply_settings_runtime(&config);
+          }
+          self.settings.apply_saved(result, config);
+        }
+        AppEvent::UpdateChecked { manual, result } => {
+          let info_for_toast: Option<UpdateInfo> = match &result {
+            Ok(info) if info.available => Some(info.clone()),
+            _ => None,
+          };
+          let error_for_toast = result.as_ref().err().cloned();
+          self.settings.apply_update(manual, result);
+          if !manual {
+            if let Some(info) = info_for_toast {
+              self.pending_update_toast = Some((
+                format!("{} v{}", t(locale, "toast_update_available"), info.version),
+                t(locale, "toast_update_available_desc").to_string(),
+                true,
+              ));
+            }
+            // Silent failures never interrupt the user (design 092).
+            let _ = error_for_toast;
+          }
+        }
       }
     }
   }
@@ -275,6 +338,17 @@ impl App for NativeApp {
   fn ui(&mut self, ui: &mut Ui<'_>) {
     self.drain_events();
     let locale = self.language.resolve();
+
+    let mut shortcut_hits: Vec<ShortcutAction> = Vec::new();
+    if self.settings.recording.is_none() && !ui.is_dialog_open(SETTINGS_DIALOG_KEY) {
+      for action in ShortcutAction::ALL {
+        if let Some(shortcut) = combo_to_shortcut(self.shortcuts.get(action)) {
+          if ui.shortcut_pressed(shortcut) {
+            shortcut_hits.push(action);
+          }
+        }
+      }
+    }
 
     if self.appearance_dirty {
       ui.set_appearance(self.appearance);
@@ -424,19 +498,20 @@ impl App for NativeApp {
     let active_status = self.wb.tabs[active_idx].status.clone();
     let simple_mode = self.wb.simple_mode;
 
-    let mut open_clicked = false;
+    let mut open_clicked = shortcut_hits.contains(&ShortcutAction::OpenFile);
     let mut sample_clicked = false;
     let mut appearance_changed = false;
     let mut language_changed = false;
     let mut switch_tab: Option<usize> = None;
     let mut close_tab: Option<usize> = None;
-    let mut new_tab_clicked = false;
+    let mut new_tab_clicked = shortcut_hits.contains(&ShortcutAction::OpenNewTab);
     let mut toggle_simple_to: Option<bool> = None;
     let mut add_step_palette = false;
     let mut tool_pan_clicked = false;
     let mut tool_marquee_clicked = false;
     let mut flow_changed = false;
-    let mut run_requested = false;
+    let mut run_requested =
+      shortcut_hits.contains(&ShortcutAction::Execute) && has_file && !active_running;
     let mut run_clicked = false;
     let mut cancel_clicked = false;
     let mut export_clicked_tab: Option<String> = None;
@@ -447,8 +522,31 @@ impl App for NativeApp {
     let mut open_convert_menu = false;
     let mut open_convert_excel = false;
     let mut open_simple_tool: Option<SimpleTool> = None;
-    let mut open_templates = false;
+    let mut open_templates = shortcut_hits.contains(&ShortcutAction::OpenTemplates);
     let mut open_duckdb = false;
+    let mut open_settings = false;
+
+    for action in &shortcut_hits {
+      match action {
+        ShortcutAction::ToggleLogs => {
+          if self.wb.dock_open && self.wb.tabs[active_idx].dock_tab == DockTab::Logs {
+            self.wb.dock_open = false;
+          } else {
+            self.wb.tabs[active_idx].dock_tab = DockTab::Logs;
+            self.wb.dock_open = true;
+          }
+        }
+        ShortcutAction::ToggleResults => {
+          if self.wb.dock_open && self.wb.tabs[active_idx].dock_tab == DockTab::Result {
+            self.wb.dock_open = false;
+          } else {
+            self.wb.tabs[active_idx].dock_tab = DockTab::Result;
+            self.wb.dock_open = true;
+          }
+        }
+        _ => {}
+      }
+    }
 
     if has_file && !simple_mode {
       let shortcuts = ui.input().shortcuts.clone();
@@ -529,6 +627,10 @@ impl App for NativeApp {
               open_duckdb = true;
             }
           });
+
+          if ui.button(t(locale, "menu_settings")).outline().clicked() {
+            open_settings = true;
+          }
 
           let xan_text = match self.xan {
             Some(true) => t(locale, "xan_ready"),
@@ -903,6 +1005,10 @@ impl App for NativeApp {
     if open_duckdb {
       ui.open_dialog(DUCKDB_DIALOG_KEY);
     }
+    if open_settings {
+      self.settings.open();
+      ui.open_dialog(SETTINGS_DIALOG_KEY);
+    }
     let template_actions =
       render_templates_dialog(ui, &mut self.tools.templates, locale, active_running);
     for action in template_actions {
@@ -971,6 +1077,38 @@ impl App for NativeApp {
     }
     if let Some((path, table)) = duckdb_actions.load_preview {
       self.tasks.read_duckdb_preview(path, table);
+    }
+    let settings_actions = render_settings_dialog(ui, &mut self.settings, locale, false);
+    for action in settings_actions {
+      match action {
+        SettingsAction::Load => self.tasks.load_settings(),
+        SettingsAction::Save(config) => {
+          self.apply_settings_runtime(&config);
+          self.tasks.save_settings(config);
+        }
+        SettingsAction::CheckUpdate(source) => {
+          self
+            .tasks
+            .check_update_now(source, env!("CARGO_PKG_VERSION").to_string());
+        }
+        SettingsAction::OpenUrl(url) => {
+          if let Err(error) = easycsv_core::update::open_release_url(&url) {
+            self.settings.error = Some(format!(
+              "{}: {}",
+              t(locale, "settings_open_failed"),
+              one_line(&error)
+            ));
+          }
+        }
+      }
+    }
+    if let Some((title, description, persistent)) = self.pending_update_toast.take() {
+      let toast = ui.toast(title).description(description).primary();
+      if persistent {
+        toast.persistent();
+      } else {
+        toast.duration(std::time::Duration::from_secs(6));
+      }
     }
 
     // ---- post-frame actions ----
