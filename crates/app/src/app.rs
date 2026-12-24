@@ -6,6 +6,10 @@ use crate::i18n::{Language, Locale, t};
 use crate::task::{self, AppEvent, TaskEngine};
 use crate::tools::ToolsState;
 use crate::tools::convert::{CONVERT_DIALOG_KEY, LastConvertRecord, render_convert_dialog};
+use crate::tools::simple::{
+  PICK_A_KEY, PICK_B_KEY, PICK_OUT_DIR_KEY, PICK_OUT_FILE_KEY, PICK_ROOTS_FILES_KEY,
+  PICK_ROOTS_FOLDER_KEY, PickTarget, SimpleTool, render_simple_dialog,
+};
 use crate::workbench::render::{SimpleActions, render_bottom_dock, render_simple};
 use crate::workbench::viewdock::{ViewDockActions, render_view_dock};
 use crate::workbench::{
@@ -189,6 +193,9 @@ impl NativeApp {
             self.tasks.save_convert_last_record(json);
           }
         }
+        AppEvent::SimpleToolFinished { tool_id, result } => {
+          self.tools.simple.apply_finished(&tool_id, result);
+        }
       }
     }
   }
@@ -364,6 +371,24 @@ impl App for NativeApp {
         }
       }
     }
+    for (key, target) in [
+      (PICK_A_KEY, PickTarget::InputA),
+      (PICK_B_KEY, PickTarget::InputB),
+      (PICK_ROOTS_FILES_KEY, PickTarget::RootsFiles),
+      (PICK_ROOTS_FOLDER_KEY, PickTarget::RootsFolder),
+      (PICK_OUT_FILE_KEY, PickTarget::OutPath),
+      (PICK_OUT_DIR_KEY, PickTarget::OutDir),
+    ] {
+      if let Some(outcome) = ui.file_dialog_outcome(key) {
+        if let FileDialogOutcome::Chosen(paths) = outcome {
+          let paths: Vec<String> = paths
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect();
+          self.tools.simple.apply_pick(target, &paths);
+        }
+      }
+    }
 
     let active_idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
     self.wb.active = active_idx;
@@ -397,6 +422,7 @@ impl App for NativeApp {
     let mut view_actions = ViewDockActions::default();
     let mut open_convert_menu = false;
     let mut open_convert_excel = false;
+    let mut open_simple_tool: Option<SimpleTool> = None;
 
     if has_file && !simple_mode {
       let shortcuts = ui.input().shortcuts.clone();
@@ -444,6 +470,11 @@ impl App for NativeApp {
             }
             if ui.menu_item(t(locale, "tool_convert_excel")).clicked() {
               open_convert_excel = true;
+            }
+            for tool in SimpleTool::ALL {
+              if ui.menu_item(t(locale, tool.title_key())).clicked() {
+                open_simple_tool = Some(tool);
+              }
             }
           });
 
@@ -805,6 +836,13 @@ impl App for NativeApp {
     }
     if convert_actions.clear_last {
       self.tasks.clear_convert_last_record();
+    }
+    if let Some(tool) = open_simple_tool {
+      self.tools.simple.open(tool);
+      ui.open_dialog(tool.dialog_key());
+    }
+    if let Some((tool_id, job)) = render_simple_dialog(ui, &mut self.tools.simple, locale) {
+      self.tasks.run_simple_tool(tool_id, locale, job);
     }
 
     // ---- post-frame actions ----

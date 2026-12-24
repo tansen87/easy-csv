@@ -490,3 +490,24 @@ UI 线程（CPUI 每帧）
 | 任务通道 | `TaskEngine` 新增 `scan_convert_sources` / `convert_files`（`ConvertSink` 实现 `EventSink`，把 `CoreEvent::ConvertProgress` 转 `AppEvent::ConvertProgress`）/ `cancel_convert` / `reveal_paths` / `save_convert_last_record` / `clear_convert_last_record`；`drain()` 对进度事件不递减 pending，保证转换期间持续重绘、完成事件才结束挂起状态。 |
 | 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**222 passed**；`cargo test --offline --locked -p easycsv-app`：**33 passed**（新增默认目标、上次记录 JSON 往返、进度/取消状态与取消请求 3 测）；`cargo check` 无警告。Windows 实机：① 打开示例 CSV → 工具 → 转为 Excel → 自动得到 `easy-csv-sample-sales.csv` 1 个文件且目标 Excel → 开始转换成功 `成功 1 · 失败 0 · 跳过 0 · 0.0s`，写盘 `target/debug/samples/easy-csv-sample-sales.xlsx`（11,349 bytes），状态行显示 `→ easy-csv-sample-sales.xlsx 成功`；② 工具 → 格式转换（空状态）可打开对话框且开始按钮禁用，记忆上次目标；③ 添加文件选择 `a.csv`/`b.json`（添加文件夹原生选择器也已验证可打开）；选 CSV 目标批量运行：`a.csv` 跳过、非法 JSON（UTF-8 BOM）失败且逐文件错误隔离（`成功 0 · 失败 1 · 跳过 1`），修正 JSON 后重跑 `b.json → b.csv` 成功（`成功 1 · 失败 0 · 跳过 1`），`target/convert-test/b.csv` 19 bytes。截图 `target/m4iter_00_sample_tools.png` … `m4iter_15_batch_ok.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① 文件夹递归扫描与取消按钮依赖 core 既有测试（本轮仅实机验证原生选择器打开与添加文件路径，未自动化跑大文件取消）；② 仅实现 9 项目标格式主列表，P1 高级选项（强制分隔符、JSON nulls/omit、Markdown limit、select 等）未做；③ 上次记录仅保存摘要/目标/输出路径，不保存源文件列表；④ 其余 11 个工具、工具运行中计时（077）、失败项复制、拖拽多文件进对话框与旧版工具入口顺序对齐仍待 M4 后续迭代；⑤ 对话框正文固定 440 高滚动区，极端小窗口（<700 高）可能需继续压缩。 |
+
+---
+
+## 18. M4 实施记录（2026-12-24，第二刀：其余 7 个文件工具）
+
+**状态：M4 已补齐 core 现成能力覆盖的 7 个文件工具（本地工作区，未提交 Git）；DuckDB 表浏览、模板对话框、批量筛选/转换、工具运行中计时（077）与合并工作簿的高级 sheet 勾选/格式选择仍待后续。**
+
+| 项 | 实际落地 |
+|---|---|
+| 工具菜单 | 「工具」下拉菜单扩展为 9 项：格式转换、转为 Excel、合并工作簿、分离好/坏行、按行拆分、编码转换、CSV 对比、清洗特殊字符、按组枚举；每项打开独立 CPUI 模态对话框。 |
+| 统一表单骨架 | 新增 `tools/simple.rs`：`SimpleTool` 枚举（id/标题/说明）+ `SimpleToolsState`（切换工具重置表单；保留结果/错误/运行态；文件对话框回填 `apply_pick`）；对话框宽 480、正文 `scroll().h(410)` + 结果自动 `scroll_to_end`、底部「关闭/运行」；运行中显示 spinner 与实时耗时；表单校验（必需文件/整数/分组列/sheet 过滤等）在 `build_job` 本地返回本地化错误。 |
+| 合并工作簿 | 支持添加多个工作簿或文件夹（递归 checkbox、移除单项/清空）；输出形态 `single`（合并为一张表）/`by_sheet`（按 sheet 拆文件，需填输出 sheet 名列表与输出目录，索引工作表与输出 sheet） / `multi_sheet`（一个工作簿多 sheet）；sheet 模式 `first`/`all`/`name`（name 时填 sheet 名）；列对齐 `union`/`strict`；输出工作簿默认 `merged_output.xlsx` / `merged_multi.xlsx`；结果显示输出来源/行数/列/耗时/警告/跳过。 |
+| 分离好/坏行 | 输入文件、分隔符、预期列数（空=自动）、跳过行数、输出目录（空=源目录）、无表头；调用 core `separate_csv`（quoting 开、非流式），结果给出好/坏行数与各自路径。 |
+| 按行拆分 | 输入文件、每文件行数（默认 10000，必须 >0）、输出目录、无表头；调用 core `split_lines`，结果给出文件数/总行数/前 5 个 part 路径。 |
+| 编码转换 | 输入文件、源/目标编码下拉（utf-8/gbk/gb18030/utf-16le/utf-16be/latin1）、输出文件（默认 `<stem>_<目标编码>.csv` 可改/另存）；调用 core `convert_csv_encoding`，结果给出输出路径与读/写字节数。 |
+| CSV 对比 | 文件 A/文件 B、分隔符、关键列索引（可选，0 起逗号分隔）；调用 core `diff_csv_files`（整行匹配或主键匹配），结果给出相同/缺失/新增/修改计数与关键列索引。 |
+| 清洗特殊字符 | 输入/输出文件（默认 `<stem>_cleaned.csv`）；复选 移除 CR/合并空行/制表符转空格/移除引号/合并引号内换行 + 自定义移除字符；调用 core `clean_special_chars`，结果给出输出/行数/删除与替换字符数/未闭合引号行/耗时。 |
+| 按组枚举 | 输入文件、分组列、序号列名（默认 `index`）、分隔符、跳过行数、输出目录、按分组排序 checkbox；调用 core `enumerate_by_group`（quoting=true, flexible=false），结果给出输出/行数/分组数/列映射/耗时。 |
+| 任务通道 | `SimpleToolJob` 7 变体由 `TaskEngine::run_simple_tool(tool_id, locale, job)` 在 tokio 上执行，结果格式化为多行本地化摘要经 `AppEvent::SimpleToolFinished { tool_id, result }` 返回；`SimpleToolsState::apply_finished` 校验当前 tool_id 后回填。 |
+| 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**222 passed**；`cargo test --offline --locked -p easycsv-app`：**35 passed**（新增简单工具切换重置/必填校验/CSV 对比关键列、合并工作簿 by_sheet 校验 2 测）；Windows 实机：工具菜单完整显示 9 项；打开「按行拆分」→ 通过原生文件选择器选入示例 CSV（219 行）→ 每文件 100 行 → 运行显示「文件数: 3 → .../samples · 行数: 219 · 耗时: 0.00s」并列出 3 个 part 路径，磁盘生成 `easy-csv-sample-sales_part1/2/3.csv`（3625/3630/720 bytes）。其余 6 个工具复用同一骨架与 core 已有单测，未逐个实机跑。截图 `target/m4iter_16_tools_menu_all.png` … `m4iter_18_split_done.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① 简单工具无取消按钮（core 对应 API 未暴露取消，除格式转换外）；② 合并工作簿仅输出 xlsx，输出形态三选在单选/多 sheet 时未支持选输出格式，by_sheet 的 sheet 过滤用逗号文本输入而非勾选列表，高级 source_column/out_delimiter 固定默认；③ CSV 对比仅显示计数，不显示逐行差异表；清洗/按组/分离/编码沿用 core 默认参数（如 quoting/flexible 固定）；④ DuckDB 表、模板对话框、批量筛选/转换、工具运行中计时（077）、失败项复制、拖拽文件进工具仍待 M4 后续；⑤ 每个工具独立对话框而非统一工作台，切换工具会重置表单（不记忆上次输入，除格式转换外）。 |

@@ -14,7 +14,10 @@ use easycsv_core::convert::{
 };
 use easycsv_core::csv::{CsvData, ParsedTable};
 use easycsv_core::events::{CoreEvent, EventSink};
+use easycsv_core::excel_merge::ExcelMergeRequest;
 use easycsv_core::pipeline::{CommandParameter, ExecutionResult, PipelineCommand};
+
+use crate::i18n::{Locale, t};
 use tokio::runtime::Runtime;
 
 pub struct PipelineOutcome {
@@ -60,6 +63,63 @@ pub enum AppEvent {
   ConvertFinished {
     run_id: String,
     result: Result<ConvertSummary, String>,
+  },
+  SimpleToolFinished {
+    tool_id: String,
+    result: Result<String, String>,
+  },
+}
+
+/// Single-shot file tool jobs (M4 remaining tools) executed off the UI thread.
+pub enum SimpleToolJob {
+  MergeExcel(ExcelMergeRequest),
+  Separate {
+    path: String,
+    delimiter: String,
+    expected_columns: Option<String>,
+    skiprows: usize,
+    out_dir: Option<String>,
+    no_headers: bool,
+  },
+  SplitLines {
+    path: String,
+    lines_per_file: usize,
+    out_dir: Option<String>,
+    no_headers: bool,
+  },
+  Encoding {
+    input_path: String,
+    output_path: String,
+    source_encoding: String,
+    target_encoding: String,
+  },
+  CsvDiff {
+    file_a: String,
+    file_b: String,
+    delimiter_a: String,
+    delimiter_b: String,
+    key_columns: Option<Vec<usize>>,
+  },
+  Clean {
+    path: String,
+    out_path: String,
+    remove_cr: bool,
+    merge_blank_lines: bool,
+    tab_to_space: bool,
+    remove_quotes: bool,
+    custom_chars: Option<String>,
+    merge_quoted_newlines: bool,
+  },
+  GroupEnum {
+    path: String,
+    group_by_column: String,
+    index_column: String,
+    sorted: bool,
+    skiprows: usize,
+    quoting: bool,
+    flexible: bool,
+    delimiter: Option<String>,
+    out_dir: Option<String>,
   },
 }
 
@@ -288,6 +348,257 @@ impl TaskEngine {
   pub fn clear_convert_last_record(&self) {
     self.runtime.spawn(async move {
       let _ = easycsv_core::config::clear_convert_last_record();
+    });
+  }
+
+  pub fn run_simple_tool(&mut self, tool_id: String, locale: Locale, job: SimpleToolJob) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = match job {
+        SimpleToolJob::MergeExcel(request) => {
+          easycsv_core::excel_merge::merge_excel_sources(request)
+            .await
+            .map(|result| {
+              let mut lines = vec![
+                format!(
+                  "{}: {}",
+                  t(locale, "tool_result_output"),
+                  result.output_path
+                ),
+                format!(
+                  "{}: {} · {}: {} · {}: {}",
+                  t(locale, "tool_result_sources"),
+                  result.source_file_count,
+                  t(locale, "tool_result_sheets"),
+                  result.sheet_count,
+                  t(locale, "tool_result_rows"),
+                  result.total_rows
+                ),
+                format!(
+                  "{}: {}",
+                  t(locale, "tool_result_cols"),
+                  result.header.join(", ")
+                ),
+                format!(
+                  "{}: {:.2}s",
+                  t(locale, "tool_result_elapsed"),
+                  result.elapsed_ms as f32 / 1000.0
+                ),
+              ];
+              for output in result.outputs.iter().skip(1) {
+                lines.push(format!(
+                  "{}: {}",
+                  t(locale, "tool_result_output"),
+                  output.path
+                ));
+              }
+              for warning in result.warnings.iter().take(3) {
+                lines.push(format!(
+                  "{}: {}",
+                  t(locale, "tool_result_warnings"),
+                  warning
+                ));
+              }
+              for skipped in result.skipped.iter().take(3) {
+                lines.push(format!("{}: {}", t(locale, "tool_result_skipped"), skipped));
+              }
+              lines.join("\n")
+            })
+        }
+        SimpleToolJob::Separate {
+          path,
+          delimiter,
+          expected_columns,
+          skiprows,
+          out_dir,
+          no_headers,
+        } => easycsv_core::csv::separate_csv(
+          path,
+          delimiter,
+          true,
+          expected_columns,
+          skiprows,
+          out_dir,
+          None,
+          Some(no_headers),
+        )
+        .await
+        .map(|result| {
+          format!(
+            "{}: {} ({})\n{}: {} ({})\n{}: {}\n{}: {:.2}s",
+            t(locale, "tool_result_good"),
+            result.good_rows,
+            result.good_path,
+            t(locale, "tool_result_bad"),
+            result.bad_rows,
+            result.bad_path,
+            t(locale, "tool_result_cols"),
+            result.expected_columns,
+            t(locale, "tool_result_elapsed"),
+            result.elapsed_ms as f32 / 1000.0
+          )
+        }),
+        SimpleToolJob::SplitLines {
+          path,
+          lines_per_file,
+          out_dir,
+          no_headers,
+        } => easycsv_core::csv::split_lines(path, lines_per_file, out_dir, Some(no_headers))
+          .await
+          .map(|result| {
+            let mut lines = vec![
+              format!(
+                "{}: {} → {}",
+                t(locale, "tool_result_files"),
+                result.file_count,
+                result.output_dir
+              ),
+              format!(
+                "{}: {} · {}: {:.2}s",
+                t(locale, "tool_result_rows"),
+                result.total_rows,
+                t(locale, "tool_result_elapsed"),
+                result.elapsed_ms as f32 / 1000.0
+              ),
+            ];
+            lines.extend(result.output_paths.iter().take(5).cloned());
+            lines.join("\n")
+          }),
+        SimpleToolJob::Encoding {
+          input_path,
+          output_path,
+          source_encoding,
+          target_encoding,
+        } => easycsv_core::csv::convert_csv_encoding(
+          input_path,
+          output_path,
+          source_encoding,
+          target_encoding,
+        )
+        .await
+        .map(|result| {
+          format!(
+            "{}: {}\n{}: {} B / {} B · {}: {:.2}s",
+            t(locale, "tool_result_output"),
+            result.output_path,
+            t(locale, "tool_result_bytes"),
+            result.bytes_read,
+            result.bytes_written,
+            t(locale, "tool_result_elapsed"),
+            result.elapsed_ms as f32 / 1000.0
+          )
+        }),
+        SimpleToolJob::CsvDiff {
+          file_a,
+          file_b,
+          delimiter_a,
+          delimiter_b,
+          key_columns,
+        } => {
+          easycsv_core::csv::diff_csv_files(file_a, file_b, delimiter_a, delimiter_b, key_columns)
+            .await
+            .map(|result| {
+              format!(
+                "{}: {}\n{}: {} · {}: {} · {}: {} · {}: {}",
+                t(locale, "tool_result_same"),
+                result.equal_count,
+                t(locale, "tool_result_removed"),
+                result.removed_count,
+                t(locale, "tool_result_added"),
+                result.added_count,
+                t(locale, "tool_result_modified"),
+                result.modified_count,
+                t(locale, "tool_result_key_cols"),
+                if result.key_cols.is_empty() {
+                  "-".to_string()
+                } else {
+                  result
+                    .key_cols
+                    .iter()
+                    .map(|index| index.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+                }
+              )
+            })
+        }
+        SimpleToolJob::Clean {
+          path,
+          out_path,
+          remove_cr,
+          merge_blank_lines,
+          tab_to_space,
+          remove_quotes,
+          custom_chars,
+          merge_quoted_newlines,
+        } => easycsv_core::csv::clean_special_chars(
+          path,
+          out_path,
+          remove_cr,
+          merge_blank_lines,
+          tab_to_space,
+          remove_quotes,
+          custom_chars,
+          Some(merge_quoted_newlines),
+        )
+        .await
+        .map(|result| {
+          format!(
+            "{}: {}\n{}: {} · {}: {} · {}: {}\n{}: {} · {}: {:.2}s",
+            t(locale, "tool_result_output"),
+            result.output_path,
+            t(locale, "tool_result_rows"),
+            result.rows,
+            t(locale, "tool_result_removed_chars"),
+            result.removed_chars,
+            t(locale, "tool_result_replaced_chars"),
+            result.replaced_chars,
+            t(locale, "tool_result_unclosed"),
+            result.unclosed_lines,
+            t(locale, "tool_result_elapsed"),
+            result.elapsed_ms as f32 / 1000.0
+          )
+        }),
+        SimpleToolJob::GroupEnum {
+          path,
+          group_by_column,
+          index_column,
+          sorted,
+          skiprows,
+          quoting,
+          flexible,
+          delimiter,
+          out_dir,
+        } => easycsv_core::csv::enumerate_by_group(
+          path,
+          group_by_column,
+          index_column,
+          Some(sorted),
+          Some(skiprows),
+          Some(quoting),
+          Some(flexible),
+          delimiter,
+          out_dir,
+        )
+        .await
+        .map(|result| {
+          format!(
+            "{}: {}\n{}: {} · {}: {} · {}: {}\n{}: {:.2}s",
+            t(locale, "tool_result_output"),
+            result.output_path,
+            t(locale, "tool_result_rows"),
+            result.total_rows,
+            t(locale, "tool_result_groups"),
+            result.group_count,
+            t(locale, "tool_result_cols"),
+            format!("{} → {}", result.group_by_column, result.index_column),
+            t(locale, "tool_result_elapsed"),
+            result.elapsed_ms as f32 / 1000.0
+          )
+        }),
+      };
+      let _ = tx.send(AppEvent::SimpleToolFinished { tool_id, result });
     });
   }
 
