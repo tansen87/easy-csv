@@ -30,6 +30,7 @@ pub enum SimpleTool {
 }
 
 impl SimpleTool {
+  #[allow(dead_code)]
   pub const ALL: [SimpleTool; 7] = [
     SimpleTool::MergeExcel,
     SimpleTool::Separate,

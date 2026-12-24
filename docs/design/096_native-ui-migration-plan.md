@@ -605,3 +605,50 @@ UI 线程（CPUI 每帧）
 | 清理 | 移除两个编辑器里原有的 `.highlight()` 背景区间与 `sql_highlight_ranges`；说明/图例文案从「语法底色」改为「语法着色」。 |
 | 验证 | `cargo test --offline --locked -p easycsv-app`：**57 passed**；`cargo check` 无警告。Windows 实机：添加 DuckDB 节点 → 打开 SQL 编辑器 → 输入 `SELECT * FROM input`，`SELECT`/`FROM` 显示为橙红、`input` 为蓝色、光标与文字对齐正常（截图 `target/m5iter_36_color_overlay.png`）。 |
 | 已知取舍 / 遗留 | ① 叠加层未复刻 mysql2csv 的自绘滚动条与行号栏（长 SQL 仍随光标滚动，但无可见滚动条滑块）；② 未做鼠标选择拖拽时实时高亮刷新之外的额外优化，选区按 text_selection 每帧重绘；③ IME preedit 期间回退 CPUI 单色绘制（与参考项目一致）；④ filter 卡片/简易模式单行输入仍保留背景底色方案（未做叠加层，避免画布节点内自绘复杂度）；⑤ 关键字颜色固定按参考项目调色板，不随主题色（accent）变化。 |
+
+---
+
+## 25. M6 实施记录（2026-12-24，第一刀：无边框窗口 + 壳层对齐 React 界面）
+
+**状态：开始 M6，先完成无边框窗口与主壳层（标题栏/菜单栏/标签条/空状态）向 Tauri+React 界面靠拢；托盘/单实例/窗口状态持久化/拖放/打包仍留后续刀。**
+
+| 项 | 实际落地 |
+|---|---|
+| 无边框窗口 | `main.rs`：`Options::new("Easy Csv")`、`.decorations(false)`、`.centered()`、最小尺寸对齐 640×420；Windows 下由 CPUI 0.4.3 的 sizing frame（`platform/windows/frame.rs`）保留系统投影/圆角与外侧拖边缩放，不额外引入 Win32 crate。 |
+| 自绘标题栏 | `app.rs` 顶栏改为 36px chrome 行（`theme::chrome` = background 混 3.5% foreground，`theme::chrome_border` 发丝线），整行 `.drag_window()`：空白处左键拖动、双击最大化/还原、右键系统窗口菜单；左侧品牌 "Easy Csv" + 简易/高级分段开关 + 命令面板入口（`› 搜索命令…`）+ 文件/编辑/查看/工具/帮助/运行菜单；右侧搜索/日志/右侧面板/设置图标、分隔线、最小化/最大化还原/关闭（46×36，最大化按钮调用 `.maximize_button()` 支持 Win11 Snap Layouts，关闭按钮自绘，hover 红底 `#C42B1C` 白图标，调用 `ui.request_close()`）。非激活窗口标题灰化。 |
+| 菜单动作 | 文件：打开 CSV(Ctrl O)/新建标签页(Ctrl N)/模板(Ctrl T)；编辑：撤销(Ctrl Z)/重做(Ctrl Y)（`FlowState::can_undo/can_redo/undo/redo` 改为 pub）；查看：四个右侧面板（带 Alt 1-4 快捷键与勾选）、日志面板（Alt R）/结果面板、外观与语言子菜单（沿用原顶栏的选择能力）；工具：对比/编码/分离/清洗/拆行/按组 → 格式转换/转为 Excel/合并工作簿 → 模板/DuckDB 数据表（运行中条目继续显示 ● 计时）；帮助：打开示例/检查更新；运行放在菜单后。 |
+| 标签条 | 改为 32px 紧凑行：选中标签为 accent 10% 混 surface 的圆角药丸、未选中为透明；关闭按钮与「+ 新建标签页」ghost；高级模式右侧保留 概/版/缘/量 快捷面板按钮。 |
+| 空状态 | 对齐 React `EmptyState`（设计 032）：居中 860px 两栏，左侧格式说明/标题/副标题/打开 CSV + 打开示例按钮 + Ctrl O / Ctrl F 提示，右侧 430×268 示例销售表（8 行真实示例数据，最后一行空金额用 warning 高亮）。 |
+| 工作区/状态栏 | 画布从固定 268px 改为 `fill()` 填满剩余高度；移除画布上方的文件路径与行/列/分隔符徽章行（信息仍在标签状态栏与日志）；状态栏右侧由原生壳说明改为 xan 状态（可用/未找到/检查中）。 |
+| 验证 | `cargo check` 无警告、`cargo test --offline --locked -p easycsv-app` 通过、`pnpm check:index` 通过。Windows 实机：无边框窗口启动居中；标题栏拖动（(360,116)→(270,161)）、双击最大化（1200×800→1920×1040 客户区）、最大化按钮与还原、关闭按钮 hover 变红并可关闭进程均通过；文件菜单、编辑菜单、空状态示例表、打开示例后的满高画布截图确认（`target/m6_02_empty.png`、`m6_06_maximized.png`、`m6_08_sample.png`、`m6_10_close_hover.png`）。 |
+| 已知取舍 / 遗留 | ① 画布内部节点尺寸/浮动输入卡、底部日志抽屉的右下浮层形态仍是 M2/M3 的现有实现，未逐像素复刻 React 画布（节点布局/切刀/抽屉形态留 M7 视觉矩阵统一）；② 窗口位置/大小记忆、最小化到托盘、单实例、文件拖放未做；③ 工具菜单中「合并工作簿」放在第二组而不是第一组，符合 Tauri 的新分组；④ 关闭按钮保留 tooltip（React 版无），不影响布局；⑤ 语言/外观从顶栏移到「查看」子菜单，原生设置面板仍未包含这两项。 |
+
+---
+
+## 26. M6 实施记录（2026-12-24，第二刀：Ctrl+F 命令面板对齐 React）
+
+**状态：Ctrl+F / 顶栏搜索框的命令面板从画布左上角 480px 小卡片改为 React CommandPalette（设计 073/074）布局：标题栏下方居中的 620px 浮层、菜单栏输入框、14 类目录、搜索页、快捷键页脚。**
+
+| 项 | 实际落地 |
+|---|---|
+| 菜单栏输入框 | 顶栏 › 搜索命令、步骤或文件 改为真实单行 	ext_input（unframed、mono，嵌在 26px 圆角边框容器里，聚焦/打开时边框用 accent 45%）；自动绑定当前标签页 low.palette_query，点击/输入即打开面板并把焦点留在输入框；Ctrl+F 打开/关闭由 FlowState 处理，下一帧自动聚焦输入框；关闭/接受命令时清空 query（与 React isOpen 副作用一致）。 |
+| 面板浮层 | 独立到根 ui.stack() 覆盖层（不放进画布，避免被裁剪与左对齐）：全窗口透明点击层（点外部关闭），面板绝对居中、top=42px、宽 620px、圆角 12px、popover 底色 + 边框 + 阴影，与 React 的位置/宽度一致。 |
+| 目录与搜索 | 空查询显示 目录 · 按分类 与 14 个分类组（01 探查…14 插件，组头含序号/名称/数量，命令行 34px 高、名称 mono + 描述、当前项 accent 10% 底色与左侧 2px accent 指示条）；输入即切换 搜索 · query 与 命中 / 总数，按「名称精确 > 名称前缀 > 名称包含 > 描述包含 > 分类包含」排序；不可运行命令保留但置灰并标注「原生，暂未接入」/插件标注。 |
+| 键盘与页脚 | ↑/↓ 循环选择、Enter 执行当前命令并添加节点/选中、Esc 首次清空查询再次关闭、外部点击关闭；底部 34px 页脚用 18px 键帽显示 ↑ ↓ 移动、↵ 执行、esc 关闭。 |
+| 状态拆分 | FlowState：palette_open/palette_query/palette_selected 公开供壳层渲染；移除画布内旧 palette 绘制与 palette_pick/palette_close，新增 pick_palette_command（关闭面板 + 添加节点 + 标记 graph_changed）；command_runnable 公开；打开/关闭/切换均重置选中与查询。 |
+| 验证 | cargo check 无警告、cargo test -p easycsv-app（57 passed）、cargo test -p easycsv-core --lib（228 passed）、pnpm check:index 通过。实机：Ctrl+F 打开目录面板（	arget/m6_11_ctrlf.png）、输入 ilter 搜索并按名称排序（m6_12_ctrlf_search.png/m6_13_filter_search.png）、Enter 添加 filter 节点并关闭清空输入框（m6_14_added.png）、Esc 先清空再关闭（m6_15_esc_clear.png）。 |
+| 已知取舍 / 遗留 | ① 目录暂时只含 61 条命令分类，未像 React 版在空查询目录末尾追加「当前管道 / 最近文件 / 标签页」分组，也未做匹配字符加粗高亮与鼠标悬停跟随；② 640px 最小宽度下 620px 面板仍居中但边距较紧；③ 命令描述为单行截断（52 字符）。 |
+
+---
+
+## 27. M6 实施记录（2026-12-24，第三刀：标题栏搜索居中 + Easy Csv 文字切换模式）
+
+**状态：去掉标题栏占位的「简易/高级」分段开关（减少标题栏空间），搜索框改为标题栏水平居中；点击 `Easy Csv` 文字切换简易/高级模式，并改文字颜色为品牌 accent 蓝。**
+
+| 项 | 实际落地 |
+|---|---|
+| 居中搜索框 | 标题栏改为三段等分：左侧 `w_fill` 组（Easy Csv + 文件/编辑/查看/工具/帮助/运行）、中间固定 320px 搜索框、右侧 `w_fill` 组（图标 + 窗口按钮），左右等宽保证搜索框在任意窗口宽度都严格居中（顶部 5px、高 26px，与 React CommandBar 一致）；窗口宽度 < 960px 或简易模式隐藏中间搜索框，窄窗口在右侧显示搜索图标（对齐 React 的 `.command-field-compact` 折叠规则）。 |
+| Easy Csv 切换模式 | 删除 24px 分段开关；`Easy Csv` 改为 26px 可点击容器（hover 时 accent 10% 圆角底），点击切换 `simple_mode`（高级↔简易），tooltip 提示「点击切换简易 / 高级模式」；文字改为 `theme.accent`（非激活窗口 72% 透明度），与周围菜单的默认前景色区分开。 |
+| 窄窗口命令面板 | 宽度 < 960px 或简易模式时没有标题栏输入框，Ctrl+F/搜索图标打开的面板顶部补 44px 查询行（`›` + 自动聚焦的 text_input + 发丝线），宽屏仍沿用标题栏居中输入框；输入后目录/搜索页正常刷新。 |
+| 验证 | `cargo check` 无警告、`cargo test -p easycsv-app`（57 passed）、`cargo test -p easycsv-core --lib`（228 passed）、`pnpm check:index` 通过。实机 1200×800：搜索框居中且面板顶在标题栏下方（`target/m6_17_centered_search.png`）；点击 Easy Csv 切到简易模式（`m6_18_simple_mode.png`）；缩到 784×592 后搜索框折叠为右侧图标、点击 Easy Csv 切回高级、Ctrl+F 面板带内置查询行（`m6_19_narrow_palette.png`）。 |
+| 已知取舍 | ① 窄于 960px 时右侧搜索图标与日志/面板/设置并排，图标组比宽屏多一个；② 简易模式下隐藏标题栏搜索框与日志/面板图标（React 同样在简易模式隐藏命令栏）；③ `Easy Csv` 蓝字为统一 accent 色，未按当前模式换色。 |

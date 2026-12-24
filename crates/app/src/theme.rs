@@ -56,3 +56,14 @@ pub fn dark() -> Theme {
   t.radius_lg = 12.0;
   t
 }
+
+/// Window chrome (title/menu row): one step away from the desk toward the ink,
+/// matching the React shell's `--chrome` token.
+pub fn chrome(t: &Theme) -> Color {
+  t.background.mix(t.foreground, 0.035)
+}
+
+/// Hairline under the title/menu row.
+pub fn chrome_border(t: &Theme) -> Color {
+  t.border.mix(t.background, 0.25)
+}

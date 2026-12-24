@@ -153,8 +153,9 @@ pub struct FlowState {
   undo_stack: Vec<GraphSnapshot>,
   redo_stack: Vec<GraphSnapshot>,
   clipboard: Option<(Vec<FlowNode>, Vec<FlowEdge>)>,
-  palette_open: bool,
-  palette_query: String,
+  pub palette_open: bool,
+  pub palette_query: String,
+  pub palette_selected: usize,
   panel_node: Option<NodeId>,
   notice: Option<(String, Instant)>,
   edit_group: Option<(NodeId, Instant)>,
@@ -174,7 +175,7 @@ impl Default for FlowState {
   }
 }
 
-fn command_runnable(spec: &commands::CommandSpec) -> bool {
+pub fn command_runnable(spec: &commands::CommandSpec) -> bool {
   // Core pipelines handle the DuckDB step natively (all-duckdb chain or
   // sequential materialization); the palette previously treated every native
   // command as unwired.
@@ -204,6 +205,7 @@ impl FlowState {
       clipboard: None,
       palette_open: false,
       palette_query: String::new(),
+      palette_selected: 0,
       panel_node: None,
       notice: None,
       edit_group: None,
@@ -238,6 +240,7 @@ impl FlowState {
     self.clipboard = None;
     self.palette_open = false;
     self.palette_query.clear();
+    self.palette_selected = 0;
     self.panel_node = None;
     self.notice = None;
     self.edit_group = None;
@@ -253,11 +256,21 @@ impl FlowState {
     if self.cut_anim.is_none() {
       self.palette_open = true;
       self.palette_query.clear();
+      self.palette_selected = 0;
     }
   }
 
   pub fn close_palette(&mut self) {
     self.palette_open = false;
+    self.palette_query.clear();
+    self.palette_selected = 0;
+  }
+
+  /// Accept a command from the app-level command palette overlay.
+  pub fn pick_palette_command(&mut self, command_id: &str) {
+    self.close_palette();
+    self.add_command_node(command_id);
+    self.graph_changed = true;
   }
 
   pub fn take_run_request(&mut self) -> bool {
@@ -310,7 +323,15 @@ impl FlowState {
     self.next_id = self.next_id.max(max_id + 1);
   }
 
-  fn undo(&mut self) {
+  pub fn can_undo(&self) -> bool {
+    !self.undo_stack.is_empty()
+  }
+
+  pub fn can_redo(&self) -> bool {
+    !self.redo_stack.is_empty()
+  }
+
+  pub fn undo(&mut self) {
     if let Some(snap) = self.undo_stack.pop() {
       self.redo_stack.push(self.snapshot());
       self.restore(snap);
@@ -318,7 +339,7 @@ impl FlowState {
     }
   }
 
-  fn redo(&mut self) {
+  pub fn redo(&mut self) {
     if let Some(snap) = self.redo_stack.pop() {
       self.undo_stack.push(self.snapshot());
       self.restore(snap);
@@ -882,6 +903,7 @@ impl FlowState {
     self.edit_group = None;
     self.palette_open = false;
     self.palette_query.clear();
+    self.palette_selected = 0;
     self.panel_node = None;
     self.notice = None;
     self.graph_changed = true;
@@ -1274,8 +1296,6 @@ impl FlowState {
     let mut edit_change: Option<(NodeId, String)> = None;
     let mut run_submitted = false;
     let mut back_double_clicked = false;
-    let mut palette_pick: Option<String> = None;
-    let mut palette_close = false;
     let mut requested_panel: Option<NodeId> = None;
     let mut panel_close = false;
     let mut param_edits: Vec<(NodeId, String, String)> = Vec::new();
@@ -1506,86 +1526,6 @@ impl FlowState {
       ui.canvas(Sizing::FILL, Sizing::FILL)
         .pointer_events_none()
         .paint(|p| self.paint_front(p, locale, now, ptr_local));
-
-      // Command palette (above the overlay so its controls get input first).
-      if self.palette_open && !locked {
-        ui.stack()
-          .absolute()
-          .left(12.0)
-          .top(12.0)
-          .w(480.0)
-          .children(|ui| {
-            ui.card().w_fill().children(|ui| {
-              ui.heading(t(locale, "palette_title"));
-              let resp = ui
-                .text_input(&mut self.palette_query)
-                .placeholder(t(locale, "palette_placeholder"))
-                .autofocus()
-                .w_fill()
-                .response();
-              let query = self.palette_query.trim().to_lowercase();
-              let matched: Vec<&CommandSpec> = commands::all_commands()
-                .iter()
-                .filter(|spec| {
-                  query.is_empty()
-                    || spec.id.to_lowercase().contains(&query)
-                    || spec.name.to_lowercase().contains(&query)
-                    || spec.description.to_lowercase().contains(&query)
-                    || spec
-                      .description_cn
-                      .as_deref()
-                      .is_some_and(|cn| cn.to_lowercase().contains(&query))
-                    || spec.category.to_lowercase().contains(&query)
-                })
-                .collect();
-              if resp.submitted() {
-                if let Some(first) = matched.iter().find(|spec| command_runnable(spec)) {
-                  palette_pick = Some(first.id.clone());
-                }
-              }
-              if matched.is_empty() {
-                ui.text(t(locale, "palette_no_match")).text_sm().muted();
-              } else {
-                let zh = locale == Locale::Zh;
-                ui.scroll().w_fill().h(156.0).gap(4.0).children(|ui| {
-                  for spec in &matched {
-                    let desc = spec.description_for(zh);
-                    let mut label = format!("{} · {}", spec.name, desc);
-                    if !command_runnable(spec) {
-                      label = format!("{} ({})", label, t(locale, "palette_native_tag"));
-                    } else if spec.is_plugin() {
-                      label = format!("{} ({})", label, t(locale, "palette_plugin_tag"));
-                    }
-                    let runnable = command_runnable(spec);
-                    if ui
-                      .button(label)
-                      .w_fill()
-                      .outline()
-                      .disabled(!runnable || locked)
-                      .clicked()
-                    {
-                      palette_pick = Some(spec.id.clone());
-                    }
-                  }
-                });
-              }
-              ui.row().w_fill().gap(8).items_center().children(|ui| {
-                ui.text(format!(
-                  "{} · {} / {}",
-                  t(locale, "palette_footnote"),
-                  matched.len(),
-                  commands::all_commands().len()
-                ))
-                .text_sm()
-                .muted();
-                ui.spacer();
-                if ui.button(t(locale, "cancel")).small().outline().clicked() {
-                  palette_close = true;
-                }
-              });
-            });
-          });
-      }
 
       // Parameter panel anchored to the right of the selected command node.
       if !self.palette_open {
@@ -1827,27 +1767,32 @@ impl FlowState {
       self.palette_open = !self.palette_open;
       if self.palette_open {
         self.palette_query.clear();
+        self.palette_selected = 0;
+      } else {
+        self.palette_query.clear();
+        self.palette_selected = 0;
       }
       changed = true;
     }
     if esc {
       if self.palette_open {
-        self.palette_open = false;
+        if !self.palette_query.is_empty() {
+          self.palette_query.clear();
+          self.palette_selected = 0;
+          changed = true;
+        } else {
+          self.palette_open = false;
+          self.palette_selected = 0;
+          changed = true;
+        }
       } else if self.panel_node.is_some() {
         self.panel_node = None;
       } else if !matches!(self.gesture, Gesture::Idle) {
         self.cancel_gesture();
       }
-      changed = true;
-    }
-    if let Some(command_id) = palette_pick {
-      self.close_palette();
-      self.add_command_node(&command_id);
-      changed = true;
-    }
-    if palette_close {
-      self.close_palette();
-      changed = true;
+      if !self.palette_open {
+        changed = true;
+      }
     }
 
     if self.palette_open {

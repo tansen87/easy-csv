@@ -827,3 +827,6 @@ AI 助手前端逻辑,RAG 检索与提示词构建(`services/ai/`):
 ; **§22 M5 第三刀已落地**: 表达式编辑器 Sheet（`expression/{mod,editor,functions}.rs`：tokenizer 语法底色、214 个 xan 函数补全、列补全、Tab/↑↓/Esc/点击插入、函数签名/参数提示）+ filter 卡片/简易模式 `ƒx` 入口与应用回填；app 51 测通过
 ; **§23 M5 第四刀已落地**: DuckDB SQL 专用编辑器（`expression/duckdb{,_data}.rs`：101 关键字/54 函数/5 表函数/8 模板、SQL 语法底色、`input`/列/函数/关键字补全、Tab/↑↓/Esc/点击、模板替换 `table_name`）+ `duckdb` 命令节点参数面板入口 + 调色板放开 duckdb；app 57 测通过
 ; **§24 M5 第五刀已落地**: 参照 mysql2csv 新增 `expression/overlay.rs`，DuckDB SQL 与表达式编辑器改用无边框 textarea + `App::paint` 自绘前景着色（关键字橙红/函数青绿/字符串绿/数字棕橙/input与列蓝/注释灰，含选区与光标），移除背景底色高亮；app 57 测通过
+; **§25 M6 第一刀已落地**: `main.rs` 无边框+居中+640×420；`app.rs` 36px 自绘 chrome 标题栏（`.drag_window()` 拖动/双击最大化、Tauri 式菜单 文件/编辑/查看/工具/帮助/运行、右侧搜索/日志/面板/设置图标、46×36 最小化/最大化(Snap)/关闭红 hover）、紧凑标签条、左右分栏空状态与示例表、满高画布；`theme.rs` 增 `chrome/chrome_border`；`FlowState::can_undo/can_redo/undo/redo` 公开
+; **§26 Ctrl+F 面板已对齐 React**: `app.rs` 顶栏改真实搜索框 + 根 stack 620px 居中浮层（14 类目录、排序搜索、↑↓/Enter/Esc 键帽页脚、点外关闭），`FlowState` palette 状态公开并移除画布内旧卡片；57+228 测通过
+; **§27 标题栏再收紧**: 搜索框三段等分布局严格居中（<960px/简易模式折叠为右侧图标，面板内置 44px 查询行），删除简易/高级分段开关，点击 Easy Csv 蓝字（accent）切换模式并带 tooltip
