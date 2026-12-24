@@ -560,3 +560,19 @@ UI 线程（CPUI 每帧）
 | 原生分发 | `app.rs` 在每帧开头遍历注册表用 `ui.shortcut_pressed(combo_to_shortcut(...))` 收集命中：打开文件→原生文件对话框（实测 Ctrl+O 打开）、新建标签页、执行（有文件且未运行时启动当前 tab）、模板对话框、日志抽屉/结果面板（切换 `wb.dock_open` 与当前 tab `dock_tab`）。保存/导入/导出管道、撤销/重做、命令面板、AI 面板暂未接原生分发（命令面板仍由画布自己的 Ctrl+F 处理，不受自定义绑定影响，属已知差异）。 |
 | 验证 | `cargo test --offline --locked -p easycsv-app`：**45 passed**（新增 shortcuts 5 测：默认表、merge 过滤/坏 JSON、JSON 往返、裸键拒绝与冲突检测、combo ↔ CPUI Shortcut 全 13 项往返）；`cargo check` 无警告。Windows 实机：设置快捷键组显示 13 个默认键帽；把「打开文件」录为 `Ctrl+Shift+O` 后 `config.db.shortcuts.openFile=Mod+Shift+O`；把「保存管道」录为已被占用的 `Ctrl+O` 时红字提示「与以下动作冲突: 新建标签页」且保持录制；录制中按 Esc 取消且设置 Sheet 不关闭；点「全部恢复默认」后自定义绑定清除；关闭设置后按 `Ctrl+O` 弹出原生「打开 CSV」文件对话框（验证自定义快捷键分发）。截图 `target/m5iter_09_settings_nav.png` … `m5iter_16_shortcut_dispatch.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① 组合仅支持「修饰键 + 单键」，不含序列/鼠标侧键；② 仅 6 个动作已接原生分发，其余键位可录制但不触发，命令面板/撤销重做仍用各模块内置键；③ 录制中裸键提示依赖 `input.text`，部分键盘布局/IME 组合下可能直接被吞无提示；④ 设置搜索未包含快捷键动作标题以外的别名（如具体动作 id 已加入隐藏关键词）；⑤ 快捷键组不在底部「恢复默认」范围（与旧版一致，恢复默认在组内）。 |
+
+---
+
+## 22. M5 实施记录（2026-12-24，第三刀：表达式编辑器）
+
+**状态：原生表达式编辑器 Sheet 已落地（本地工作区，未提交 Git）：CPUI 多行等宽输入 + 字节区间语法底色 + 旧版 214 个 xan 函数目录补全 + 列补全 + 函数签名/参数序号提示 + Tab/↑↓/Esc/点击插入；从 filter 卡片与简易模式 filter 行的 `ƒx` 按钮打开，应用后回填 FlowState filter 节点。普通单行 filter 输入也接入语法底色。**
+
+| 项 | 实际落地 |
+|---|---|
+| 纯逻辑（`expression/mod.rs`） | 移植旧 `highlight.ts` 的 tokenizer（whitespace/#comment/三引号字符串与 b 前缀/数字含小数指数/标识符 @列 与 word?/关键字/Functions 判定/正则/多字符操作符/标点/unknown，byte 范围覆盖全文）；`completion(expression, caret, columns)` 前缀补全（函数 > 关键字 > 列 > 操作符排序、按 label 去重、上限 20、空词/数字开头不补全）；`insert_completion`、`detect_function_context(函数名, 参数序号)`、`function_by_name`/`function_signature`、`highlight_ranges`（关键字/函数/字符串/数字/列/注释/操作符/未知使用主题色 alpha 底色）。 |
+| 函数目录（`expression/functions.rs`） | 从旧版 `src/data/functions.ts` 的 `xanFunctions` 生成 214 项 `FunctionSpec { name, params, description, category }` 与 `XAN_KEYWORDS`，签名/参数与旧版一致。 |
+| 编辑器 Sheet（`expression/editor.rs`） | 右侧 Sheet `size(600)`，标题/说明/可用列摘要（前 12 列 + 省略号）/多行 `textarea().mono().h(210).autofocus()`；输入带 token 底色高亮；输入当前词弹出最多 20 条补全列表（类型码 fn/kw/col/op + 签名/说明，选中项主色按钮）；Tab 接受当前建议、↑↓ 切换、点击插入、Esc 先清空建议不关闭 Sheet；显示函数签名、分类与当前参数序号；「应用」回填（空表达式禁用）与关闭。 |
+| Tab 焦点修复 | CPUI 在 frame 末尾还会按 `Key::Tab` 移动焦点，导致按 Tab 接受补全后输入框失焦；新增 `refocus` 标记在下一帧再次 `ui.focus(&resp)`，实机验证 Tab 后继续输入生效。 |
+| 入口与回填 | 高级画布 filter 节点输入行改为「带语法底色输入 + `ƒx` 按钮」；简易模式 filter 行同样加 `ƒx` 按钮并带语法底色；`FlowState.expression_edit_request` / `SimpleActions.open_expression` 请求；App 读取活动 tab 的 filter 表达式与 CSV headers 打开 Sheet，Apply 时按 tab_id 找到目标并调用 `FlowState::set_filter_expression`（记录撤销、invalidate 结果），运行中不覆盖。 |
+| 验证 | `cargo test --offline --locked -p easycsv-app`：**51 passed**（新增 expression 6 测：tokenizer 分类与全文覆盖、函数/列/二进制/正则、补全前缀与排序/去重、空词/数字不补全与插入范围、函数上下文参数序号、214 项目录与签名）；`cargo check` 无警告。Windows 实机：打开示例 CSV → 简易模式 → 添加步骤 → 点击 filter 行 `ƒx` 打开表达式编辑器（显示 5 列可用列）；输入 `lo` 出现 `log / log10 / log2 / log_dist / lower` 补全；按 Tab 插入 `log(` 并显示 `log(x, base?) · Natural or custom base logarithm · number · 参数 1`，继续输入 `amount) > 1` 生效；点击「应用」后 Sheet 关闭，简易模式 filter 行显示带语法底色的 `log( amount) > 1`（测试输入带前导空格，表达式本身有效）。截图 `target/m5iter_17_sample_flow.png` … `m5iter_27_expr_applied.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① CPUI 文本输入只支持背景区间高亮（无逐字符前景色），语法高亮以 token 底色呈现而非旧版文字着色；② ↑↓ 切换补全会同时让 textarea 光标上下移动（接受时用 `select_text` 重置到插入点），未吞掉编辑键；③ 仅覆盖 filter 表达式入口，命令节点参数面板中的 expression 参数尚未挂 ƒx（命令节点的通用参数文本输入未替换为表达式编辑器）；④ 多行输入在 filter 卡片单行输入中只显示首行/滚动，折叠展示未做；⑤ 函数目录为静态移植，后续 xan 升级需重新生成；⑥ 无 DuckDB SQL 专用编辑器（旧 DuckdbEditor 未移植）。 |

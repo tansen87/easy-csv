@@ -1,4 +1,5 @@
 mod app;
+mod expression;
 mod flow;
 mod i18n;
 mod settings;

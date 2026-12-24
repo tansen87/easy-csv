@@ -794,6 +794,38 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "shortcut_action_toggle_results") => "Results panel",
     (Locale::Zh, "shortcut_action_toggle_ai") => "AI 面板",
     (Locale::En, "shortcut_action_toggle_ai") => "AI panel",
+    (Locale::Zh, "expression_title") => "表达式编辑器",
+    (Locale::En, "expression_title") => "Expression editor",
+    (Locale::Zh, "expression_desc") => {
+      "编辑 filter 表达式；输入时显示函数/列补全，Tab 接受、↑↓ 选择、Esc 关闭建议。"
+    }
+    (Locale::En, "expression_desc") => {
+      "Edit the filter expression; function/column completions appear while typing (Tab accepts, ↑↓ selects, Esc closes suggestions)."
+    }
+    (Locale::Zh, "expression_no_columns") => "未加载列（打开 CSV 后可补全列名）",
+    (Locale::En, "expression_no_columns") => {
+      "No columns loaded (open a CSV to complete column names)"
+    }
+    (Locale::Zh, "expression_columns") => "可用列：",
+    (Locale::En, "expression_columns") => "Columns:",
+    (Locale::Zh, "expression_param") => "参数",
+    (Locale::En, "expression_param") => "parameter",
+    (Locale::Zh, "expression_hint") => "例如：amount > 100 and region == \"West\"",
+    (Locale::En, "expression_hint") => "For example: amount > 100 and region == \"West\"",
+    (Locale::Zh, "expression_no_match") => "没有匹配项",
+    (Locale::En, "expression_no_match") => "No matches for",
+    (Locale::Zh, "expression_suggest_hint") => "补全建议 · Tab 接受 · ↑↓ 选择 · 点击插入",
+    (Locale::En, "expression_suggest_hint") => {
+      "Suggestions · Tab accepts · ↑↓ selects · click inserts"
+    }
+    (Locale::Zh, "expression_highlight_legend") => {
+      "语法底色：关键字 / 函数 / 字符串 / 数字 / 列 / 注释"
+    }
+    (Locale::En, "expression_highlight_legend") => {
+      "Token tint: keyword / function / string / number / column / comment"
+    }
+    (Locale::Zh, "expression_apply") => "应用",
+    (Locale::En, "expression_apply") => "Apply",
     (Locale::Zh, "tab_untitled") => "未命名",
     (Locale::En, "tab_untitled") => "Untitled",
     (Locale::Zh, "tab_new") => "新建标签页",
@@ -1238,6 +1270,16 @@ mod tests {
       "shortcut_action_toggle_logs",
       "shortcut_action_toggle_results",
       "shortcut_action_toggle_ai",
+      "expression_title",
+      "expression_desc",
+      "expression_no_columns",
+      "expression_columns",
+      "expression_param",
+      "expression_hint",
+      "expression_no_match",
+      "expression_suggest_hint",
+      "expression_highlight_legend",
+      "expression_apply",
       "tab_untitled",
       "tab_new",
       "run_queued",

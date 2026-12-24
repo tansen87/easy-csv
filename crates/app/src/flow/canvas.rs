@@ -164,6 +164,7 @@ pub struct FlowState {
   canvas_size: (f32, f32),
   run_requested: bool,
   graph_changed: bool,
+  pub expression_edit_request: Option<NodeId>,
 }
 
 impl Default for FlowState {
@@ -204,6 +205,7 @@ impl FlowState {
       canvas_size: (800.0, 340.0),
       run_requested: false,
       graph_changed: false,
+      expression_edit_request: None,
     };
     s.reset();
     s
@@ -1350,6 +1352,7 @@ impl FlowState {
                 let expression = &mut self.nodes[i].expression;
                 let old_expr = expression.clone();
                 let mut input_resp: Option<cpui::Response> = None;
+                let mut expression_edit_clicked = false;
                 ui.column()
                   .absolute()
                   .left(pos.0)
@@ -1369,14 +1372,25 @@ impl FlowState {
                       ui.spacer();
                       ui.text("xan").text_sm().text_color(theme.muted_foreground);
                     });
-                    input_resp = Some(
-                      ui.text_input(expression)
+                    ui.row().w_fill().gap(4).items_center().children(|ui| {
+                      let highlights = crate::expression::highlight_ranges(expression, &theme);
+                      let mut input = ui
+                        .text_input(expression)
                         .placeholder(t(locale, "filter_placeholder"))
                         .w_fill()
-                        .disabled(locked)
-                        .response(),
-                    );
+                        .disabled(locked);
+                      for (range, color) in highlights {
+                        input = input.highlight(range, color);
+                      }
+                      input_resp = Some(input.response());
+                      if ui.button("ƒx").small().outline().disabled(locked).clicked() {
+                        expression_edit_clicked = true;
+                      }
+                    });
                   });
+                if expression_edit_clicked {
+                  self.expression_edit_request = Some(id);
+                }
                 if let Some(resp) = input_resp {
                   if resp.changed() && expression.clone() != old_expr {
                     edit_change = Some((id, old_expr));

@@ -363,6 +363,7 @@ fn render_runs(ui: &mut Ui<'_>, history: &[HistoryRecord], locale: Locale) -> bo
 #[derive(Default)]
 pub struct SimpleActions {
   pub run_export: bool,
+  pub open_expression: Option<NodeId>,
 }
 
 /// Simple mode: left source preview + right linear filter steps sharing the
@@ -424,17 +425,31 @@ pub fn render_simple(
           ui.row().w_fill().gap(8).items_center().children(|ui| {
             ui.badge(format!("{:02}", index + 1)).primary();
             let mut value = expression.clone();
-            let resp = ui
+            let theme = ui.theme();
+            let highlights = crate::expression::highlight_ranges(&value, &theme);
+            let mut input = ui
               .text_input(&mut value)
               .placeholder(t(locale, "filter_placeholder"))
               .w_fill()
-              .disabled(running)
-              .response();
+              .disabled(running);
+            for (range, color) in highlights {
+              input = input.highlight(range, color);
+            }
+            let resp = input.response();
             if resp.changed() && &value != expression {
               edits.push((*id, value));
             }
             if resp.submitted() {
               actions.run_export = true;
+            }
+            if ui
+              .button("ƒx")
+              .small()
+              .outline()
+              .disabled(running)
+              .clicked()
+            {
+              actions.open_expression = Some(*id);
             }
             if ui
               .button(t(locale, "simple_remove"))

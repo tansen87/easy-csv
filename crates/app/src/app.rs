@@ -1,8 +1,12 @@
-﻿use cpui::{App, Appearance, FileDialog, FileDialogOutcome, Shortcut, Ui};
+use cpui::{App, Appearance, FileDialog, FileDialogOutcome, Shortcut, Ui};
 use easycsv_core::config::AppConfig;
 use easycsv_core::csv::CsvData;
 use easycsv_core::update::UpdateInfo;
 
+use crate::expression::{
+  EXPRESSION_DIALOG_KEY, ExpressionDialogAction, ExpressionEditorState, ExpressionTarget,
+  render_expression_dialog,
+};
 use crate::flow::{FlowFileInfo, Tool};
 use crate::i18n::{Language, Locale, t};
 use crate::settings::{SETTINGS_DIALOG_KEY, SettingsAction, SettingsState, render_settings_dialog};
@@ -36,6 +40,7 @@ pub struct NativeApp {
   tools: ToolsState,
   settings: SettingsState,
   shortcuts: ShortcutMap,
+  expression: ExpressionEditorState,
   pending_update_toast: Option<(String, String, bool)>,
   export_dialog_tab: Option<String>,
   auto_export_tab: Option<String>,
@@ -75,6 +80,7 @@ impl NativeApp {
       tools: ToolsState::new(last_convert),
       settings: SettingsState::default(),
       shortcuts,
+      expression: ExpressionEditorState::default(),
       pending_update_toast: None,
       export_dialog_tab: None,
       auto_export_tab: None,
@@ -953,6 +959,36 @@ impl App for NativeApp {
         });
     });
 
+    let flow_expr_request = self
+      .wb
+      .tabs
+      .get_mut(active_idx)
+      .and_then(|tab| tab.flow.expression_edit_request.take());
+    if let Some(node_id) = flow_expr_request.or(simple_actions.open_expression) {
+      let tab = &self.wb.tabs[active_idx];
+      let node = tab
+        .flow
+        .nodes
+        .iter()
+        .find(|node| node.id == node_id && node.kind == crate::flow::model::NodeKind::Filter);
+      if let Some(node) = node {
+        let columns = tab
+          .file
+          .as_ref()
+          .map(|file| file.data.headers.clone())
+          .unwrap_or_default();
+        self.expression.open(
+          ExpressionTarget {
+            tab_id: tab.id.clone(),
+            node_id,
+          },
+          node.expression.clone(),
+          columns,
+        );
+        ui.open_dialog(EXPRESSION_DIALOG_KEY);
+      }
+    }
+
     if open_convert_excel {
       self.tools.convert.apply_last_if_needed();
       self.tools.convert.target = "xlsx".to_string();
@@ -1099,6 +1135,26 @@ impl App for NativeApp {
               one_line(&error)
             ));
           }
+        }
+      }
+    }
+    if let Some(action) = render_expression_dialog(ui, &mut self.expression, locale) {
+      match action {
+        ExpressionDialogAction::Apply { target, value } => {
+          if let Some(idx) = self.wb.tabs.iter().position(|tab| tab.id == target.tab_id) {
+            if self.wb.tabs[idx].run.is_none() {
+              self.wb.tabs[idx]
+                .flow
+                .set_filter_expression(target.node_id, value);
+              self.wb.invalidate_result(idx);
+            }
+          }
+          self.expression.close();
+          ui.close_dialog(EXPRESSION_DIALOG_KEY);
+        }
+        ExpressionDialogAction::Cancel => {
+          self.expression.close();
+          ui.close_dialog(EXPRESSION_DIALOG_KEY);
         }
       }
     }
