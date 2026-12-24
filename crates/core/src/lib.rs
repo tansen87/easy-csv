@@ -3,6 +3,7 @@
 //! Extracted from `src-tauri/src`: no Tauri, no CPUI, no windowing. Both the legacy
 //! Tauri shell and the native CPUI shell call these modules directly.
 
+pub mod commands;
 pub mod config;
 pub mod convert;
 pub mod csv;

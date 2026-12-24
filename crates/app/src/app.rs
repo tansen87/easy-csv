@@ -566,7 +566,7 @@ impl App for NativeApp {
             let canvas_border = ui.theme().border;
             ui.stack()
               .w_fill()
-              .h(228.0)
+              .h(268.0)
               .rounded(12.0)
               .border(1.0, canvas_border)
               .children(|ui| {

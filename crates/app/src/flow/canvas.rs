@@ -2,13 +2,15 @@
 //! edges, right-drag connect, right-drag cut (card text preserved through an
 //! offscreen snapshot), marquee selection, undo/redo and clipboard.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use cpui::{
   Color, CursorIcon, FillRule, Font, Key, LineCap, Painter, Path, Rect, Shortcut, Sizing,
   StrokeStyle, Theme, Ui,
 };
+use easycsv_core::commands::{self, CommandSpec};
+use easycsv_core::pipeline::{CommandParameter, PipelineCommand};
 
 use crate::i18n::{Locale, t};
 
@@ -24,9 +26,9 @@ use super::geometry::{
 use super::model::{
   CLOSE_MS, CUT_EDGE_PROXIMITY, ClosingCut, CutAnim, CutPart, EDGE_FADE_MS, FallingHalf, FlowEdge,
   FlowNode, Gesture, GraphSnapshot, MAX_ZOOM, MIN_ZOOM, NODE_FALL_MS, NODE_R, NodeId, NodeKind,
-  SWEEP_MS, Tool,
+  SWEEP_MS, StepCommand, Tool,
 };
-use super::snapshot::{render_falling_half, snapshot_filter_card};
+use super::snapshot::{render_falling_half, snapshot_step_card};
 
 #[derive(Clone, Debug)]
 pub struct FlowFileInfo {
@@ -48,11 +50,69 @@ impl FlowFileInfo {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// One-line parameter summary for a command card (non-empty values only).
+fn command_summary(node: &FlowNode, zh: bool) -> String {
+  let Some(spec) = commands::find_command(&node.command_id) else {
+    return node.command_id.clone();
+  };
+  let mut parts = Vec::new();
+  for param in &spec.parameters {
+    let value = node.params.get(&param.name).map(|v| v.trim()).unwrap_or("");
+    if param.is_flag() {
+      if value == "true" || value == "1" {
+        parts.push(format!("--{}", param.name));
+      }
+    } else if !value.is_empty() {
+      parts.push(format!("{}={}", param.name, value));
+    }
+  }
+  if parts.is_empty() {
+    spec.description_for(zh).to_string()
+  } else {
+    parts.join(" · ")
+  }
+}
+
 fn flow_curve(ss: Side, sp: (f32, f32), ts: Side, tp: (f32, f32)) -> ((f32, f32), (f32, f32)) {
   (
     ctrl(ss, sp.0, sp.1, tp.0, tp.1),
     ctrl(ts, tp.0, tp.1, sp.0, sp.1),
   )
+}
+
+/// Serialize one command's params according to the embedded metadata order.
+pub fn serialize_command_params(
+  spec: &CommandSpec,
+  params: &BTreeMap<String, String>,
+) -> Vec<CommandParameter> {
+  spec
+    .parameters
+    .iter()
+    .map(|param| {
+      let raw = params
+        .get(&param.name)
+        .cloned()
+        .unwrap_or_else(|| param.default_value());
+      let value = if param.is_flag() {
+        if raw == "true" || raw == "1" {
+          "true".to_string()
+        } else {
+          String::new()
+        }
+      } else {
+        raw.trim().to_string()
+      };
+      CommandParameter {
+        name: param.name.clone(),
+        value,
+        is_positional: if param.is_positional() {
+          Some(true)
+        } else {
+          None
+        },
+      }
+    })
+    .collect()
 }
 
 fn draw_arrow(p: &mut Painter<'_>, from: (f32, f32), tip: (f32, f32), color: Color) {
@@ -95,6 +155,7 @@ pub struct FlowState {
   clipboard: Option<(Vec<FlowNode>, Vec<FlowEdge>)>,
   palette_open: bool,
   palette_query: String,
+  panel_node: Option<NodeId>,
   notice: Option<(String, Instant)>,
   edit_group: Option<(NodeId, Instant)>,
   control_rects: Vec<Rect>,
@@ -134,6 +195,7 @@ impl FlowState {
       clipboard: None,
       palette_open: false,
       palette_query: String::new(),
+      panel_node: None,
       notice: None,
       edit_group: None,
       control_rects: Vec::new(),
@@ -148,12 +210,7 @@ impl FlowState {
   }
 
   pub fn reset(&mut self) {
-    self.nodes = vec![FlowNode {
-      id: 1,
-      kind: NodeKind::Input,
-      pos: (48.0, 72.0),
-      expression: String::new(),
-    }];
+    self.nodes = vec![FlowNode::input(1, (48.0, 72.0))];
     self.edges.clear();
     self.next_id = 2;
     self.selected.clear();
@@ -170,6 +227,7 @@ impl FlowState {
     self.clipboard = None;
     self.palette_open = false;
     self.palette_query.clear();
+    self.panel_node = None;
     self.notice = None;
     self.edit_group = None;
     self.control_rects.clear();
@@ -223,6 +281,9 @@ impl FlowState {
     self.edges = snap.edges;
     let ids: HashSet<NodeId> = self.nodes.iter().map(|n| n.id).collect();
     self.selected.retain(|id| ids.contains(id));
+    if self.panel_node.is_some_and(|id| !ids.contains(&id)) {
+      self.panel_node = None;
+    }
     self.max_id_from_nodes();
     self.gesture = Gesture::Idle;
     self.pending_edges.clear();
@@ -258,7 +319,7 @@ impl FlowState {
     let nodes: Vec<FlowNode> = self
       .nodes
       .iter()
-      .filter(|n| n.kind == NodeKind::Filter && self.selected.contains(&n.id))
+      .filter(|n| n.is_step() && self.selected.contains(&n.id))
       .cloned()
       .collect();
     if nodes.is_empty() {
@@ -306,7 +367,7 @@ impl FlowState {
     let ids: Vec<NodeId> = self
       .nodes
       .iter()
-      .filter(|n| n.kind == NodeKind::Filter && self.selected.contains(&n.id))
+      .filter(|n| n.is_step() && self.selected.contains(&n.id))
       .map(|n| n.id)
       .collect();
     if ids.is_empty() || self.cut_anim.is_some() {
@@ -319,11 +380,14 @@ impl FlowState {
       .edges
       .retain(|e| !set.contains(&e.from) && !set.contains(&e.to));
     self.selected.clear();
+    if self.panel_node.is_some_and(|id| set.contains(&id)) {
+      self.panel_node = None;
+    }
     self.graph_changed = true;
   }
 
   fn cut_selection(&mut self) {
-    if self.selected.iter().any(|id| self.is_filter(*id)) {
+    if self.selected.iter().any(|id| self.is_step(*id)) {
       self.copy_selection();
       self.delete_selection();
     }
@@ -336,59 +400,83 @@ impl FlowState {
       .any(|n| n.id == id && n.kind == NodeKind::Filter)
   }
 
-  pub fn add_filter_node(&mut self) {
-    if self.cut_anim.is_some() {
-      return;
-    }
-    self.record_undo();
-    let existing_filters = self
-      .nodes
-      .iter()
-      .filter(|n| n.kind == NodeKind::Filter)
-      .count();
-    let pos = if let Some(max_x) = self
+  fn is_step(&self, id: NodeId) -> bool {
+    self.nodes.iter().any(|n| n.id == id && n.is_step())
+  }
+
+  fn next_step_position(&self) -> (f32, f32) {
+    let existing_steps = self.nodes.iter().filter(|n| n.is_step()).count();
+    if let Some(max_x) = self
       .nodes
       .iter()
       .map(|n| n.pos.0 + n.size().0)
       .reduce(f32::max)
     {
-      let y = if existing_filters == 0 {
-        self
-          .nodes
-          .iter()
-          .find(|n| n.kind == NodeKind::Input)
-          .map(|n| n.pos.1 + 12.0)
-          .unwrap_or(72.0)
+      let base = self
+        .nodes
+        .iter()
+        .find(|n| n.kind == NodeKind::Input)
+        .map(|n| n.pos.1)
+        .unwrap_or(72.0);
+      let y = if existing_steps == 0 {
+        base + 12.0
       } else {
-        let base = self
-          .nodes
-          .iter()
-          .find(|n| n.kind == NodeKind::Input)
-          .map(|n| n.pos.1)
-          .unwrap_or(72.0);
-        base + 12.0 + ((existing_filters - 1) % 4) as f32 * 132.0
+        base + 12.0 + ((existing_steps - 1) % 4) as f32 * 132.0
       };
       (max_x + 56.0, y)
     } else {
       (60.0, 60.0)
-    };
+    }
+  }
+
+  pub fn add_filter_node(&mut self) {
+    if self.cut_anim.is_some() {
+      return;
+    }
+    self.record_undo();
+    let pos = self.next_step_position();
     let id = self.next_id;
     self.next_id += 1;
-    self.nodes.push(FlowNode {
-      id,
-      kind: NodeKind::Filter,
-      pos,
-      expression: String::new(),
-    });
+    self.nodes.push(FlowNode::filter(id, pos));
     self.selected.clear();
     self.selected.insert(id);
     self.graph_changed = true;
   }
 
-  fn filter_ordinal(&self, id: NodeId) -> usize {
+  /// Add any xan-runnable command from the embedded catalog, pre-filled with
+  /// its metadata defaults, and open its parameter panel.
+  pub fn add_command_node(&mut self, command_id: &str) -> Option<NodeId> {
+    if self.cut_anim.is_some() {
+      return None;
+    }
+    let spec = commands::find_command(command_id)?;
+    if !spec.runnable_via_xan() {
+      self.set_notice("Native-only command is not wired yet", Instant::now());
+      return None;
+    }
+    self.record_undo();
+    let pos = self.next_step_position();
+    let id = self.next_id;
+    self.next_id += 1;
+    self.nodes.push(FlowNode::command(id, pos, spec));
+    self.selected.clear();
+    self.selected.insert(id);
+    self.panel_node = Some(id);
+    self.graph_changed = true;
+    Some(id)
+  }
+
+  pub fn open_panel(&mut self, id: NodeId) {
+    if self.is_step(id) {
+      self.select_only(id);
+      self.panel_node = Some(id);
+    }
+  }
+
+  fn step_ordinal(&self, id: NodeId) -> usize {
     let mut count = 0;
     for node in &self.nodes {
-      if node.kind == NodeKind::Filter {
+      if node.is_step() {
         count += 1;
       }
       if node.id == id {
@@ -479,17 +567,13 @@ impl FlowState {
     );
   }
 
-  /// Expressions in execution order (Kahn over Filter↔Filter edges, ties by x).
-  pub fn pipeline_expressions(&self) -> Vec<(NodeId, String)> {
-    let filters: Vec<&FlowNode> = self
-      .nodes
-      .iter()
-      .filter(|n| n.kind == NodeKind::Filter)
-      .collect();
-    if filters.is_empty() {
+  /// All step nodes in execution order (Kahn over step↔step edges, ties by x).
+  fn step_order(&self) -> Vec<NodeId> {
+    let steps: Vec<&FlowNode> = self.nodes.iter().filter(|n| n.is_step()).collect();
+    if steps.is_empty() {
       return Vec::new();
     }
-    let ids: HashSet<NodeId> = filters.iter().map(|n| n.id).collect();
+    let ids: HashSet<NodeId> = steps.iter().map(|n| n.id).collect();
     let mut indegree: HashMap<NodeId, usize> = ids.iter().map(|&id| (id, 0)).collect();
     let mut outgoing: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
     for edge in &self.edges {
@@ -498,7 +582,7 @@ impl FlowState {
         *indegree.entry(edge.to).or_insert(0) += 1;
       }
     }
-    let mut ready: Vec<NodeId> = filters
+    let mut ready: Vec<NodeId> = steps
       .iter()
       .filter(|n| indegree.get(&n.id).copied().unwrap_or(0) == 0)
       .map(|n| n.id)
@@ -536,8 +620,8 @@ impl FlowState {
         });
       }
     }
-    if order.len() < filters.len() {
-      let mut rest: Vec<&FlowNode> = filters
+    if order.len() < steps.len() {
+      let mut rest: Vec<&FlowNode> = steps
         .iter()
         .copied()
         .filter(|n| !order.contains(&n.id))
@@ -551,25 +635,63 @@ impl FlowState {
       order.extend(rest.into_iter().map(|n| n.id));
     }
     order
+  }
+
+  /// Filter expressions in execution order (simple mode / legacy tests).
+  pub fn pipeline_expressions(&self) -> Vec<(NodeId, String)> {
+    self
+      .step_order()
       .into_iter()
-      .filter_map(|id| self.node_by_id(id).map(|n| (id, n.expression.clone())))
+      .filter_map(|id| {
+        self
+          .node_by_id(id)
+          .filter(|n| n.kind == NodeKind::Filter)
+          .map(|n| (id, n.expression.clone()))
+      })
       .collect()
+  }
+
+  pub fn step_commands(&self) -> Vec<StepCommand> {
+    let mut out = Vec::new();
+    for (index, id) in self.step_order().into_iter().enumerate() {
+      let Some(node) = self.node_by_id(id) else {
+        continue;
+      };
+      let Some(spec) = commands::find_command(node.command_name()) else {
+        continue;
+      };
+      let mut merged = spec.default_params();
+      if node.kind == NodeKind::Filter {
+        merged.insert("expression".to_string(), node.expression.clone());
+      } else {
+        merged.extend(node.params.clone());
+      }
+      let missing_required = spec.missing_required(&merged);
+      let command = PipelineCommand {
+        name: spec.name.clone(),
+        id: Some(format!("step-{}-{}", index + 1, spec.name)),
+        parameters: serialize_command_params(spec, &merged),
+      };
+      out.push(StepCommand {
+        node_id: id,
+        command_id: spec.id.clone(),
+        missing_required,
+        command,
+      });
+    }
+    out
   }
 
   pub fn select_only(&mut self, id: NodeId) {
     self.selected.clear();
-    if self.is_filter(id) {
+    if self.is_step(id) {
       self.selected.insert(id);
     }
   }
 
   /// Filter nodes in execution order (simple mode uses the same pipeline as canvas).
   pub fn filter_nodes(&self) -> Vec<(NodeId, String)> {
-    self
-      .pipeline_expressions()
-      .into_iter()
-      .filter_map(|(id, _)| self.node_by_id(id).map(|n| (id, n.expression.clone())))
-      .collect()
+    self.pipeline_expressions()
   }
 
   pub fn set_filter_expression(&mut self, id: NodeId, value: String) {
@@ -630,6 +752,48 @@ impl FlowState {
   pub fn remove_simple_filter(&mut self, id: NodeId) {
     self.remove_filter_node(id);
     self.ensure_simple_chain();
+  }
+
+  /// Update a command parameter; grouped with the same 1.2s undo window as
+  /// expression edits.
+  pub fn set_command_param(&mut self, id: NodeId, name: &str, value: String) {
+    let Some(index) = self.node_index(id) else {
+      return;
+    };
+    if self.nodes[index].kind != NodeKind::Command {
+      return;
+    }
+    let old = self.nodes[index]
+      .params
+      .get(name)
+      .cloned()
+      .unwrap_or_default();
+    if old == value {
+      return;
+    }
+    let now = Instant::now();
+    let new_group = match self.edit_group {
+      Some((gid, when)) => gid != id || now.duration_since(when) > Duration::from_millis(1200),
+      None => true,
+    };
+    self.edit_group = Some((id, now));
+    if new_group {
+      let mut snap = self.snapshot();
+      if let Some(node) = snap.nodes.iter_mut().find(|n| n.id == id) {
+        if old.is_empty() {
+          node.params.remove(name);
+        } else {
+          node.params.insert(name.to_string(), old);
+        }
+      }
+      self.record_snapshot_undo(snap);
+    }
+    if value.is_empty() {
+      self.nodes[index].params.remove(name);
+    } else {
+      self.nodes[index].params.insert(name.to_string(), value);
+    }
+    self.graph_changed = true;
   }
 
   fn record_expression_undo(&mut self, id: NodeId, old_expression: String, now: Instant) {
@@ -817,8 +981,14 @@ impl FlowState {
         continue;
       };
       let (poly_a, poly_b) = generate_cut_polygons(p1, p2, w, h);
-      let ordinal = self.filter_ordinal(id);
-      if let Some(snap) = snapshot_filter_card(theme, ordinal, &node.expression, w, h) {
+      let ordinal = self.step_ordinal(id);
+      let title = node.command_name().to_string();
+      let body = if node.kind == NodeKind::Filter {
+        node.expression.clone()
+      } else {
+        command_summary(node, false)
+      };
+      if let Some(snap) = snapshot_step_card(theme, ordinal, &title, &body, w, h) {
         snapshots.insert(id, snap);
       }
       for (idx, polygon) in [poly_a, poly_b].into_iter().enumerate() {
@@ -897,8 +1067,11 @@ impl FlowState {
     let mut edit_change: Option<(NodeId, String)> = None;
     let mut run_submitted = false;
     let mut back_double_clicked = false;
-    let mut palette_add = false;
+    let mut palette_pick: Option<String> = None;
     let mut palette_close = false;
+    let mut requested_panel: Option<NodeId> = None;
+    let mut panel_close = false;
+    let mut param_edits: Vec<(NodeId, String, String)> = Vec::new();
 
     ui.stack().fill().children(|ui| {
       let back = ui
@@ -977,7 +1150,7 @@ impl FlowState {
                   });
               }
               NodeKind::Filter => {
-                let ordinal = self.filter_ordinal(id);
+                let ordinal = self.step_ordinal(id);
                 let expression = &mut self.nodes[i].expression;
                 let old_expr = expression.clone();
                 let mut input_resp: Option<cpui::Response> = None;
@@ -1021,6 +1194,72 @@ impl FlowState {
                   control_rects.push(resp.rect());
                 }
               }
+              NodeKind::Command => {
+                let ordinal = self.step_ordinal(id);
+                let title = self.nodes[i].command_id.clone();
+                let zh = locale == Locale::Zh;
+                let summary = command_summary(&self.nodes[i], zh);
+                let missing = self.nodes[i].params.clone();
+                let missing_required = commands::find_command(&title)
+                  .map(|spec| spec.missing_required(&missing))
+                  .unwrap_or_default();
+                let body = if missing_required.is_empty() {
+                  summary
+                } else {
+                  format!(
+                    "{}: {}",
+                    t(locale, "step_missing_params"),
+                    missing_required.join(", ")
+                  )
+                };
+                let body: String = if body.chars().count() > 26 {
+                  format!("{}…", body.chars().take(26).collect::<String>())
+                } else {
+                  body
+                };
+                let mut params_btn: Option<cpui::Response> = None;
+                ui.column()
+                  .absolute()
+                  .left(pos.0)
+                  .top(pos.1)
+                  .w(w)
+                  .h(h)
+                  .p(12)
+                  .gap(6)
+                  .rounded(NODE_R)
+                  .bg(theme.surface)
+                  .border(border_w, border)
+                  .shadow_md()
+                  .children(|ui| {
+                    ui.row().gap(6).items_center().children(|ui| {
+                      ui.badge(format!("{:02}", ordinal)).primary();
+                      ui.text(title.clone())
+                        .font_medium()
+                        .text_color(theme.foreground);
+                      ui.spacer();
+                      params_btn = Some(
+                        ui.button(t(locale, "params_btn"))
+                          .small()
+                          .outline()
+                          .disabled(locked)
+                          .response(),
+                      );
+                    });
+                    ui.text(body.clone())
+                      .text_sm()
+                      .text_color(if missing_required.is_empty() {
+                        theme.muted_foreground
+                      } else {
+                        theme.danger
+                      });
+                  });
+                if let Some(resp) = params_btn {
+                  control_rects.push(resp.rect());
+                  if resp.clicked() {
+                    requested_panel = Some(id);
+                  }
+                }
+              }
             }
           }
         });
@@ -1054,35 +1293,71 @@ impl FlowState {
           .absolute()
           .left(12.0)
           .top(12.0)
-          .w(388.0)
+          .w(480.0)
           .children(|ui| {
             ui.card().w_fill().children(|ui| {
               ui.heading(t(locale, "palette_title"));
               let resp = ui
                 .text_input(&mut self.palette_query)
                 .placeholder(t(locale, "palette_placeholder"))
+                .autofocus()
                 .w_fill()
                 .response();
+              let query = self.palette_query.trim().to_lowercase();
+              let matched: Vec<&CommandSpec> = commands::all_commands()
+                .iter()
+                .filter(|spec| {
+                  query.is_empty()
+                    || spec.id.to_lowercase().contains(&query)
+                    || spec.name.to_lowercase().contains(&query)
+                    || spec.description.to_lowercase().contains(&query)
+                    || spec
+                      .description_cn
+                      .as_deref()
+                      .is_some_and(|cn| cn.to_lowercase().contains(&query))
+                    || spec.category.to_lowercase().contains(&query)
+                })
+                .collect();
               if resp.submitted() {
-                palette_add = true;
-              }
-              let query = self.palette_query.trim().to_ascii_lowercase();
-              let matches =
-                query.is_empty() || "filter".contains(&query) || "筛选".contains(&query);
-              if matches {
-                if ui
-                  .button(format!("filter · {}", t(locale, "palette_filter_desc")))
-                  .w_fill()
-                  .outline()
-                  .clicked()
-                {
-                  palette_add = true;
+                if let Some(first) = matched.iter().find(|spec| spec.runnable_via_xan()) {
+                  palette_pick = Some(first.id.clone());
                 }
-              } else {
+              }
+              if matched.is_empty() {
                 ui.text(t(locale, "palette_no_match")).text_sm().muted();
+              } else {
+                let zh = locale == Locale::Zh;
+                ui.scroll().w_fill().h(156.0).gap(4.0).children(|ui| {
+                  for spec in &matched {
+                    let desc = spec.description_for(zh);
+                    let mut label = format!("{} · {}", spec.name, desc);
+                    if !spec.runnable_via_xan() {
+                      label = format!("{} ({})", label, t(locale, "palette_native_tag"));
+                    } else if spec.is_plugin() {
+                      label = format!("{} ({})", label, t(locale, "palette_plugin_tag"));
+                    }
+                    let runnable = spec.runnable_via_xan();
+                    if ui
+                      .button(label)
+                      .w_fill()
+                      .outline()
+                      .disabled(!runnable || locked)
+                      .clicked()
+                    {
+                      palette_pick = Some(spec.id.clone());
+                    }
+                  }
+                });
               }
               ui.row().w_fill().gap(8).items_center().children(|ui| {
-                ui.text(t(locale, "palette_footnote")).text_sm().muted();
+                ui.text(format!(
+                  "{} · {} / {}",
+                  t(locale, "palette_footnote"),
+                  matched.len(),
+                  commands::all_commands().len()
+                ))
+                .text_sm()
+                .muted();
                 ui.spacer();
                 if ui.button(t(locale, "cancel")).small().outline().clicked() {
                   palette_close = true;
@@ -1091,18 +1366,183 @@ impl FlowState {
             });
           });
       }
+
+      // Parameter panel anchored to the right of the selected command node.
+      if !self.palette_open {
+        if let Some(pid) = self.panel_node {
+          if let Some((command_id, pos, node_w, mut params)) = self.node_by_id(pid).and_then(|n| {
+            if n.kind != NodeKind::Command {
+              return None;
+            }
+            Some((n.command_id.clone(), n.pos, n.size().0, n.params.clone()))
+          }) {
+            if let Some(spec) = commands::find_command(&command_id) {
+              let (nx, ny) = self.to_screen(pos);
+              let panel_w = 360.0_f32.min((self.canvas_size.0 - 16.0).max(200.0));
+              let panel_h = (self.canvas_size.1 - 16.0).clamp(140.0, 244.0);
+              let left = (nx + node_w * self.view_zoom + 10.0)
+                .clamp(8.0, (self.canvas_size.0 - panel_w - 8.0).max(8.0));
+              let top = ny.clamp(8.0, (self.canvas_size.1 - panel_h - 8.0).max(8.0));
+              let scroll_h = (panel_h - 92.0).max(48.0);
+              let zh = locale == Locale::Zh;
+              ui.stack()
+                .absolute()
+                .left(left)
+                .top(top)
+                .w(panel_w)
+                .children(|ui| {
+                  ui.card().w_fill().children(|ui| {
+                    ui.row().w_fill().gap(8).items_center().children(|ui| {
+                      ui.text(spec.name.clone())
+                        .font_medium()
+                        .text_color(theme.foreground);
+                      ui.spacer();
+                      let close_resp = ui.button("×").small().outline().disabled(locked).response();
+                      control_rects.push(close_resp.rect());
+                      if close_resp.clicked() {
+                        panel_close = true;
+                      }
+                    });
+                    ui.text(spec.description_for(zh))
+                      .text_sm()
+                      .text_color(theme.muted_foreground);
+                    if spec.parameters.is_empty() {
+                      ui.text(t(locale, "panel_no_params"))
+                        .text_sm()
+                        .text_color(theme.muted_foreground);
+                    } else {
+                      ui.scroll().w_fill().h(scroll_h).gap(6.0).children(|ui| {
+                        for param in &spec.parameters {
+                          let current = params
+                            .get(&param.name)
+                            .cloned()
+                            .unwrap_or_else(|| param.default_value());
+                          let label = if param.required {
+                            format!("{} *", param.name)
+                          } else {
+                            param.name.clone()
+                          };
+                          if param.is_flag() {
+                            let mut checked = current == "true" || current == "1";
+                            let resp = ui
+                              .checkbox(&mut checked, format!("--{}", param.name))
+                              .disabled(locked)
+                              .response();
+                            control_rects.push(resp.rect());
+                            if resp.focused() {
+                              editing_node = Some(pid);
+                            }
+                            if resp.changed() {
+                              params.insert(
+                                param.name.clone(),
+                                if checked { "true" } else { "" }.to_string(),
+                              );
+                              param_edits.push((
+                                pid,
+                                param.name.clone(),
+                                if checked { "true" } else { "" }.to_string(),
+                              ));
+                            }
+                          } else if param.is_select() {
+                            let mut value = current;
+                            let mut options: Vec<(String, String)> = Vec::new();
+                            if !param.required {
+                              options.push((String::new(), "—".to_string()));
+                            }
+                            if !value.is_empty() && !param.options.contains(&value) {
+                              options.push((value.clone(), value.clone()));
+                            }
+                            for opt in &param.options {
+                              options.push((opt.clone(), opt.clone()));
+                            }
+                            ui.column().w_fill().gap(2.0).children(|ui| {
+                              ui.text(label.clone())
+                                .text_sm()
+                                .text_color(theme.muted_foreground);
+                              let resp = ui
+                                .select(&mut value, &options)
+                                .w_fill()
+                                .disabled(locked)
+                                .response();
+                              control_rects.push(resp.rect());
+                              if resp.focused() {
+                                editing_node = Some(pid);
+                              }
+                              if resp.changed() {
+                                params.insert(param.name.clone(), value.clone());
+                                param_edits.push((pid, param.name.clone(), value.clone()));
+                              }
+                            });
+                          } else {
+                            let placeholder = if zh {
+                              param
+                                .description_cn
+                                .clone()
+                                .filter(|d| !d.is_empty())
+                                .unwrap_or_else(|| param.description.clone())
+                            } else {
+                              param.description.clone()
+                            };
+                            let mut value = current;
+                            ui.column().w_fill().gap(2.0).children(|ui| {
+                              ui.text(label.clone())
+                                .text_sm()
+                                .text_color(theme.muted_foreground);
+                              let resp = ui
+                                .text_input(&mut value)
+                                .placeholder(placeholder.clone())
+                                .w_fill()
+                                .disabled(locked)
+                                .response();
+                              control_rects.push(resp.rect());
+                              if resp.focused() {
+                                editing_node = Some(pid);
+                              }
+                              if resp.changed() {
+                                params.insert(param.name.clone(), value.clone());
+                                param_edits.push((pid, param.name.clone(), value.clone()));
+                              }
+                            });
+                          }
+                        }
+                      });
+                    }
+                  });
+                });
+              control_rects.push(Rect::new(
+                canvas_rect.x + left,
+                canvas_rect.y + top,
+                panel_w,
+                panel_h,
+              ));
+            }
+          }
+        }
+      }
     });
 
     self.canvas_rect = canvas_rect;
     self.control_rects = control_rects;
     self.editing_node = editing_node;
 
+    if let Some(id) = requested_panel {
+      self.open_panel(id);
+      changed = true;
+    }
+    if panel_close {
+      self.panel_node = None;
+      changed = true;
+    }
+    for (id, name, value) in param_edits {
+      self.set_command_param(id, &name, value);
+      changed = true;
+    }
     if let Some((id, old_expr)) = edit_change {
       self.record_expression_undo(id, old_expr, now);
       self.graph_changed = true;
       changed = true;
     }
-    if editing_node.is_none() {
+    if editing_node.is_none() && self.panel_node.is_none() {
       self.edit_group = None;
     }
     if run_submitted {
@@ -1138,14 +1578,16 @@ impl FlowState {
     if esc {
       if self.palette_open {
         self.palette_open = false;
+      } else if self.panel_node.is_some() {
+        self.panel_node = None;
       } else if !matches!(self.gesture, Gesture::Idle) {
         self.cancel_gesture();
       }
       changed = true;
     }
-    if palette_add {
+    if let Some(command_id) = palette_pick {
       self.close_palette();
-      self.add_filter_node();
+      self.add_command_node(&command_id);
       changed = true;
     }
     if palette_close {
@@ -1296,7 +1738,7 @@ impl FlowState {
           if (x1 - x0) > 4.0 || (y1 - y0) > 4.0 {
             let mut next = if additive { base } else { HashSet::new() };
             for node in &self.nodes {
-              if node.kind != NodeKind::Filter || self.node_is_falling(node.id) {
+              if !node.is_step() || self.node_is_falling(node.id) {
                 continue;
               }
               let (w, h) = node.size();
@@ -1366,7 +1808,7 @@ impl FlowState {
       } else if pressed && !over_control {
         let hit = self.node_at(flow).map(|n| (n.id, n.kind, n.pos));
         if let Some((id, kind, pos)) = hit {
-          if kind == NodeKind::Filter {
+          if kind != NodeKind::Input {
             if shift || command {
               if !self.selected.remove(&id) {
                 self.selected.insert(id);
@@ -1829,5 +2271,94 @@ mod tests {
     assert_eq!(s.edges.len(), 1);
     assert_eq!(s.edges[0].from, 1);
     assert_eq!(s.edges[0].to, ids[1]);
+  }
+
+  #[test]
+  fn filter_steps_serialize_through_catalog_metadata() {
+    let mut s = state_with_two_filters();
+    let ids: Vec<NodeId> = s.filter_nodes().into_iter().map(|(id, _)| id).collect();
+    s.set_filter_expression(ids[0], "amount > 1".into());
+    let steps = s.step_commands();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].command.name, "filter");
+    assert_eq!(steps[0].command.parameters[0].name, "expression");
+    assert_eq!(steps[0].command.parameters[0].value, "amount > 1");
+    assert_eq!(steps[0].command.parameters[0].is_positional, Some(true));
+    assert!(steps[0].missing_required.is_empty());
+    assert!(
+      steps[1]
+        .missing_required
+        .contains(&"expression".to_string())
+    );
+  }
+
+  #[test]
+  fn command_nodes_merge_defaults_and_serialize_flags_and_params() {
+    let mut s = FlowState::new();
+    let id = s.add_command_node("sort").expect("sort is xan runnable");
+    assert_eq!(s.panel_node, Some(id));
+    let steps = s.step_commands();
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].command.name, "sort");
+    assert!(steps[0].missing_required.contains(&"select".to_string()));
+
+    s.set_command_param(id, "select", "amount".into());
+    s.set_command_param(id, "reverse", "true".into());
+    let steps = s.step_commands();
+    assert!(steps[0].missing_required.is_empty());
+    let params: Vec<(&str, &str)> = steps[0]
+      .command
+      .parameters
+      .iter()
+      .map(|param| (param.name.as_str(), param.value.as_str()))
+      .collect();
+    assert!(params.contains(&("select", "amount")));
+    assert!(params.contains(&("reverse", "true")));
+    let select = steps[0]
+      .command
+      .parameters
+      .iter()
+      .find(|param| param.name == "select")
+      .expect("select param");
+    assert_ne!(select.is_positional, Some(true));
+  }
+
+  #[test]
+  fn command_nodes_participate_in_ordering_delete_paste_and_undo() {
+    let mut s = FlowState::new();
+    let a = s.add_command_node("sort").unwrap();
+    let b = s.add_command_node("head").unwrap();
+    assert_eq!(s.step_ordinal(a), 1);
+    assert_eq!(s.step_ordinal(b), 2);
+    let names: Vec<String> = s
+      .step_commands()
+      .into_iter()
+      .map(|step| step.command.name)
+      .collect();
+    assert_eq!(names, vec!["sort".to_string(), "head".to_string()]);
+
+    s.selected.clear();
+    s.selected.insert(a);
+    s.copy_selection();
+    s.paste_clipboard();
+    assert_eq!(s.step_commands().len(), 3);
+
+    s.undo();
+    assert_eq!(s.step_commands().len(), 2);
+
+    s.selected.clear();
+    s.selected.insert(b);
+    s.delete_selection();
+    assert_eq!(s.step_commands().len(), 1);
+    s.undo();
+    assert_eq!(s.step_commands().len(), 2);
+  }
+
+  #[test]
+  fn native_only_commands_are_rejected_with_notice() {
+    let mut s = FlowState::new();
+    assert!(s.add_command_node("chart").is_none());
+    assert_eq!(s.nodes.len(), 1);
+    assert!(s.notice.is_some());
   }
 }

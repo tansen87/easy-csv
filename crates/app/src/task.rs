@@ -176,20 +176,18 @@ impl TaskEngine {
     });
   }
 
-  /// Execute the filter steps through `easycsv_core::pipeline` and parse the
-  /// result for the table. `max_output_bytes = None` keeps the export exact for
-  /// M1; streaming export for large files is deferred to a later milestone.
-  pub fn run_filters(
+  /// Execute a generic command pipeline (filters and catalog commands) through
+  /// `easycsv_core::pipeline` and parse the result for the table.
+  pub fn run_commands(
     &mut self,
     run_id: String,
     input_path: String,
     delimiter: String,
     no_headers: bool,
-    expressions: Vec<String>,
+    commands: Vec<PipelineCommand>,
   ) {
     self.pending += 1;
     let tx = self.tx.clone();
-    let commands = build_filter_commands(&expressions);
     self.runtime.spawn(async move {
       let started = Instant::now();
       let execution = easycsv_core::pipeline::execute_xan_pipeline(
@@ -233,6 +231,21 @@ impl TaskEngine {
         elapsed_ms,
       });
     });
+  }
+
+  /// Execute the filter steps through `easycsv_core::pipeline` and parse the
+  /// result for the table.
+  #[allow(dead_code)]
+  pub fn run_filters(
+    &mut self,
+    run_id: String,
+    input_path: String,
+    delimiter: String,
+    no_headers: bool,
+    expressions: Vec<String>,
+  ) {
+    let commands = build_filter_commands(&expressions);
+    self.run_commands(run_id, input_path, delimiter, no_headers, commands);
   }
 
   pub fn cancel_run(&self, run_id: &str) {

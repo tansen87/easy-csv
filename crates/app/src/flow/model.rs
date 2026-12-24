@@ -1,7 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
 use cpui::Bitmap;
+use easycsv_core::pipeline::PipelineCommand;
 
 use super::snapshot::CardSnapshot;
 
@@ -27,6 +28,7 @@ pub const HOLD_RATIO: f32 = 0.12;
 pub enum NodeKind {
   Input,
   Filter,
+  Command,
 }
 
 #[derive(Clone, Debug)]
@@ -35,14 +37,64 @@ pub struct FlowNode {
   pub kind: NodeKind,
   /// Flow coordinates of the card's top-left corner.
   pub pos: (f32, f32),
+  /// Filter expression (kept for simple mode / legacy filter nodes).
   pub expression: String,
+  /// Command id from `easycsv_core::commands` when `kind == Command`.
+  pub command_id: String,
+  /// Parameter values keyed by `ParamSpec::name` (flags store `"true"` / `""`).
+  pub params: BTreeMap<String, String>,
 }
 
 impl FlowNode {
+  pub fn input(id: NodeId, pos: (f32, f32)) -> Self {
+    FlowNode {
+      id,
+      kind: NodeKind::Input,
+      pos,
+      expression: String::new(),
+      command_id: String::new(),
+      params: BTreeMap::new(),
+    }
+  }
+
+  pub fn filter(id: NodeId, pos: (f32, f32)) -> Self {
+    FlowNode {
+      id,
+      kind: NodeKind::Filter,
+      pos,
+      expression: String::new(),
+      command_id: String::new(),
+      params: BTreeMap::new(),
+    }
+  }
+
+  pub fn command(id: NodeId, pos: (f32, f32), spec: &easycsv_core::commands::CommandSpec) -> Self {
+    FlowNode {
+      id,
+      kind: NodeKind::Command,
+      pos,
+      expression: String::new(),
+      command_id: spec.id.clone(),
+      params: spec.default_params(),
+    }
+  }
+
+  pub fn is_step(&self) -> bool {
+    self.kind != NodeKind::Input
+  }
+
+  pub fn command_name(&self) -> &str {
+    match self.kind {
+      NodeKind::Input => "",
+      NodeKind::Filter => "filter",
+      NodeKind::Command => &self.command_id,
+    }
+  }
+
   pub fn size(&self) -> (f32, f32) {
     match self.kind {
       NodeKind::Input => (INPUT_NODE_W, INPUT_NODE_H),
-      NodeKind::Filter => (FILTER_NODE_W, FILTER_NODE_H),
+      NodeKind::Filter | NodeKind::Command => (FILTER_NODE_W, FILTER_NODE_H),
     }
   }
 
@@ -62,6 +114,15 @@ pub struct FlowEdge {
 pub struct GraphSnapshot {
   pub nodes: Vec<FlowNode>,
   pub edges: Vec<FlowEdge>,
+}
+
+/// One executable step resolved from a canvas node, in pipeline order.
+#[derive(Clone, Debug)]
+pub struct StepCommand {
+  pub node_id: NodeId,
+  pub command_id: String,
+  pub missing_required: Vec<String>,
+  pub command: PipelineCommand,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

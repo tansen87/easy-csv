@@ -122,7 +122,7 @@ pub fn render_bottom_dock(
     let dock_theme = ui.theme();
     ui.column()
       .w_fill()
-      .h(264.0)
+      .h(232.0)
       .gap(6)
       .rounded(10.0)
       .bg(dock_theme.surface)

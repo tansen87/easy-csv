@@ -224,6 +224,8 @@ mod tests {
       kind,
       pos,
       expression: String::new(),
+      command_id: String::new(),
+      params: Default::default(),
     }
   }
 

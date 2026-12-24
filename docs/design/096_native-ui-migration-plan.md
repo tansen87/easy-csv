@@ -437,3 +437,20 @@ UI 线程（CPUI 每帧）
 | UI/事件调整 | `TaskEngine` 的 `CsvLoaded`/`CsvExported` 事件带 `tab_id` 以路由多标签；新增 `SampleReady` / `HistoryLoaded` / `HistoryCleared` 事件及 `save_history` / `append_log` 异步方法；窗口标题「Easy Csv — Native M3」、徽标「原生壳 M3」；新增约 50 个中英文 i18n key。 |
 | 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**219 passed**（新增位置参数 `true` 回归）；`cargo test --offline --locked -p easycsv-app`：**20 passed**（新增 workbench 日志过滤/历史 JSON 往返/tab 关闭/排队条件/取消排队/结果失效保护 + flow 简易链重连）；`cargo check --offline --locked -p easycsv-app` 通过。实机（Windows，`target/debug/EasyCsvNative.exe`）：① 空状态「打开示例数据」写盘并打开样本，画布 + 日志 dock 正常；② 添加 filter 输入 `true` 运行得 219 行 / 78ms，结果自动切到 dock 结果页；③ 打开第二个 CSV 新 tab，tab strip/×/日志仅当前/全部切换正常；④ 临时将 `max_concurrent_runs` 设为 1，tab1 运行 600 万行 CSV（结果 6,000,000 行 / 428.0ms）时 tab2 启动运行显示「排队中」+ 取消按钮 + WARN 日志 + 画布锁定，tab1 完成后 tab2 自动启动并独立得到 219 行结果，结果与日志按 tab 正确路由；⑤ 运行页签显示 7 条持久化历史（含成功/失败/摘要）并可清空；⑥ 简易模式「运行并导出」自动打开保存对话框，确认后落盘 `easy-csv-sample-sales_filtered.csv` 7,905 bytes。截图在 `target/m3_*.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① 右侧单槽 ViewDock（概览/版本/血缘/变量，设计 076）未做，当前只有底部单槽 dock；② 简易模式步骤仍只有 filter 表达式输入，未接 089 的 25 个引导式快捷操作表单（031）；③ 并发上限只读 `config.db`，未做设置页数字控件；④ 运行输出仍整段读内存（M1 遗留），600 万行运行耗时 428ms、导出完整；流式写临时文件 + 抽样预览留后续；⑤ `session.rs` 标签快照持久化/恢复未接；⑥ 拖拽打开文件、最近文件、多标签横向溢出滚动未做；⑦ 取消排队通过单测验证，真实排队取消按钮未单独点测；⑧ 日志大表虚拟滚动复用 CPUI table，级色/高亮与导出日志未做；⑨ M2 遗留（61+ 命令、版本/模板/血缘/变量、cpui-test、100 节点基准、亮暗/DPI 对照）仍在。 |
+
+---
+
+## 15. M2 续作实施记录（2026-12-24，第二刀：61 命令目录 + 参数面板 + 通用命令执行）
+
+**状态：M2 命令体系基础已落地（本地工作区，未提交 Git）；native/plugin 命令执行、版本/模板/血缘/变量、`cpui-test` 与性能基线仍待后续迭代。**
+
+| 项 | 实际落地 |
+|---|---|
+| core 命令目录 | 用旧版 TS 元数据导出并压缩 `crates/core/assets/commands.json`（61 命令、446 参数）；新增 `crates/core/src/commands.rs`：`CommandSpec`/`ParamSpec`（kind、default、required、options、positional、descriptionCn）、`all_commands`/`categories`/`find_command`、`default_params`、`missing_required`、`runnable_via_xan`（native 5 个标为不可运行）；3 个单测锁定命令/参数计数与默认值。 |
+| 模型泛化 | `FlowNode` 增加 `NodeKind::Command`、`command_id`、`params: BTreeMap<String,String>` 与 `input/filter/command` 构造器、`is_step`/`command_name`；新增 `StepCommand { node_id, command_id, missing_required, command }`；`snapshot.rs` 泛化为 `snapshot_step_card(theme,index,title,body,w,h)`，切刀掉落仍保留卡片文字（含命令名与参数摘要）。 |
+| 命令面板 | `Ctrl+F` 或「添加步骤」打开，输入框自动聚焦；搜索覆盖 id/名称/英文说明/中文说明/分类；`scroll` 列出全部匹配命令，native 命令禁用并标注「原生，暂未接入」，plugin 标注「插件」；点击或回车（首个可运行项）添加 Command 节点；面板底部显示匹配数 / 61。 |
+| 参数面板 | Command 节点卡显示序号、命令名、「参数」按钮及一行参数摘要；缺必填参数时以 `theme.danger` 显示「必填参数: …」。点击「参数」打开锚定节点右侧的卡片（clamp 在画布内），按 `ParamSpec` 渲染 `checkbox`（flag）、`select`（select）、`text_input`（文本/数字），编辑写回节点 `params` 并按 1.2s 分组撤销；Esc/× 关闭，输入聚焦时让出 Delete/Ctrl+C/V/Z；运行中禁用。 |
+| 通用画布步骤 | 选择/拖动/框选/复制/粘贴/删除/切刀/序号从 Filter 推广到所有 `is_step()` 节点；`step_order()` 对 Filter+Command 统一 Kahn 拓扑排序（忽略 input 边、同层按 x）；`step_commands()` 合并默认参数、校验必填并调用 `serialize_command_params`（flag `"true"`/`""`、位置参数 `is_positional=Some(true)`、其余 `--name value`）生成真实 `PipelineCommand`；`pipeline_expressions()` 保留给简易模式。 |
+| 执行联动 | `TaskEngine::run_commands` 成为通用执行入口（`run_filters` 保留包装）；`Workbench::start_run` 改为校验 `flow.step_commands()`：无步骤提示 `no_steps`；缺必填参数时 `open_panel` 选中节点并提示「请填写步骤的必填参数」（filter 仍用 `filter_expr_required`）；`QueuedRun` 改存 `commands`。画布高度 228→268，底部 dock 264→232，为参数面板留出空间。 |
+| 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**222 passed**；`cargo test --offline --locked -p easycsv-app`：**24 passed**（新增 filter 序列化、command 默认参数/flag/select、command 排序/复制/删除/撤销、native 命令拒绝 4 测）；`cargo check` 无警告。Windows 实机（样本 `easy-csv-sample-sales.csv`）：`Ctrl+F` 搜索 `sort` 添加节点 → 参数面板 `select=金额`、勾选 `--reverse` → 运行得 219 行按金额降序、耗时 97.0ms；再添加 `select` 不填 `selection` 点击运行被阻断并自动打开参数面板；「参数」面板 × 关闭、命令面板取消正常。截图 `target/m2iter_00_launch.png` … `m2iter_10_missing_run.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① native 命令（`batch-search/batch-from/batch-to/chart/duckdb`）与 plugin（`pinyin/duckdb`）仅展示/禁用，尚未接入执行；② 参数校验只做元数据必填非空，未做类型/枚举/列名交集与表达式语法校验；③ select 参数当前仅当元数据 options 非空时下拉，列名类参数仍是文本框（缺列名补全）；④ 参数面板宽 360、滚动区随画布高度自适应，超长描述/参数选项还需精修；⑤ 版本/模板/血缘/变量基础版与 `cpui-test` 仍未做。 |

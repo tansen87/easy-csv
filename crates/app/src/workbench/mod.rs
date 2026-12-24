@@ -7,7 +7,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use easycsv_core::csv::{CsvData, ParsedTable};
 use easycsv_core::logs::LogAppendEntry;
-use easycsv_core::pipeline::ExecutionResult;
+use easycsv_core::pipeline::{ExecutionResult, PipelineCommand};
 use serde_json::Value;
 
 use crate::flow::FlowState;
@@ -51,7 +51,7 @@ pub struct QueuedRun {
   pub input_path: String,
   pub delimiter: String,
   pub no_headers: bool,
-  pub expressions: Vec<String>,
+  pub commands: Vec<PipelineCommand>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -564,7 +564,7 @@ impl Workbench {
     locale: Locale,
     xan_installed: Option<bool>,
   ) -> bool {
-    let (tab_id, input_path, delimiter, expressions) = {
+    let (tab_id, input_path, delimiter, commands) = {
       let Some(tab) = self.tabs.get_mut(tab_idx) else {
         return false;
       };
@@ -579,26 +579,24 @@ impl Workbench {
         tab.status = t(locale, "xan_needed").to_string();
         return false;
       }
-      let filter_steps = tab.flow.pipeline_expressions();
-      if filter_steps.is_empty() {
+      let steps = tab.flow.step_commands();
+      if steps.is_empty() {
         tab.status = t(locale, "no_steps").to_string();
         return false;
       }
-      if let Some((id, _)) = filter_steps
-        .iter()
-        .find(|(_, expression)| expression.trim().is_empty())
-      {
-        tab.flow.select_only(*id);
-        tab.status = t(locale, "filter_expr_required").to_string();
+      if let Some(step) = steps.iter().find(|step| !step.missing_required.is_empty()) {
+        tab.flow.open_panel(step.node_id);
+        tab.status = if step.command_id == "filter" {
+          t(locale, "filter_expr_required").to_string()
+        } else {
+          t(locale, "step_params_required").to_string()
+        };
         return false;
       }
-      let expressions: Vec<String> = filter_steps
-        .iter()
-        .map(|(_, expression)| expression.trim().to_string())
-        .collect();
+      let commands: Vec<PipelineCommand> = steps.into_iter().map(|step| step.command).collect();
       let input_path = file.path.clone();
       let delimiter = file.data.delimiter.clone();
-      (tab.id.clone(), input_path, delimiter, expressions)
+      (tab.id.clone(), input_path, delimiter, commands)
     };
     let no_headers = self.no_headers_override.unwrap_or(false);
     let run_id = self.next_run_id(&tab_id);
@@ -633,7 +631,7 @@ impl Workbench {
         input_path,
         delimiter,
         no_headers,
-        expressions,
+        commands,
       });
       self.log(
         tasks,
@@ -650,7 +648,7 @@ impl Workbench {
         format!("{} ({})", t(locale, "log_run_started"), run_id),
         Some(&run_id),
       );
-      tasks.run_filters(run_id, input_path, delimiter, no_headers, expressions);
+      tasks.run_commands(run_id, input_path, delimiter, no_headers, commands);
     }
     true
   }
@@ -679,12 +677,12 @@ impl Workbench {
       format!("{} ({})", t(locale, "log_run_started"), job.run_id),
       Some(&job.run_id),
     );
-    tasks.run_filters(
+    tasks.run_commands(
       job.run_id,
       job.input_path,
       job.delimiter,
       job.no_headers,
-      job.expressions,
+      job.commands,
     );
   }
 
@@ -1039,7 +1037,7 @@ mod tests {
       input_path: "x.csv".into(),
       delimiter: ",".into(),
       no_headers: false,
-      expressions: vec!["amount > 1".into()],
+      commands: crate::task::build_filter_commands(&["amount > 1".into()]),
     });
     assert!(wb.should_queue());
   }
@@ -1070,7 +1068,7 @@ mod tests {
       input_path: "x.csv".into(),
       delimiter: ",".into(),
       no_headers: false,
-      expressions: vec!["true".into()],
+      commands: crate::task::build_filter_commands(&["true".into()]),
     });
     wb.cancel_run(&mut tasks, 0, Locale::En);
     assert!(wb.tabs[0].run.is_none());

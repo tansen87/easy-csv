@@ -17,7 +17,8 @@ pub struct CardSnapshot {
 
 struct CardReplica {
   index: usize,
-  expression: String,
+  title: String,
+  body: String,
 }
 
 fn short_expression(expression: &str) -> String {
@@ -46,22 +47,25 @@ impl App for CardReplica {
       .children(|ui| {
         ui.row().gap(8).items_center().children(|ui| {
           ui.badge(format!("{:02}", self.index)).primary();
-          ui.text("filter").font_medium().text_color(theme.foreground);
+          ui.text(self.title.clone())
+            .font_medium()
+            .text_color(theme.foreground);
           ui.spacer();
           ui.text("xan").text_sm().text_color(theme.muted_foreground);
         });
-        ui.text(short_expression(&self.expression))
+        ui.text(short_expression(&self.body))
           .text_sm()
           .text_color(theme.foreground);
       });
   }
 }
 
-/// Snapshot a filter card at 2x for crisp text during the fall.
-pub fn snapshot_filter_card(
+/// Snapshot a step card (filter or command) at 2x for crisp text during the fall.
+pub fn snapshot_step_card(
   theme: &Theme,
   index: usize,
-  expression: &str,
+  title: &str,
+  body: &str,
   width: f32,
   height: f32,
 ) -> Option<CardSnapshot> {
@@ -69,7 +73,8 @@ pub fn snapshot_filter_card(
   let mut ctx = Context::new(theme.clone());
   let mut app = CardReplica {
     index,
-    expression: expression.to_string(),
+    title: title.to_string(),
+    body: body.to_string(),
   };
   let _ = ctx.frame(&mut target, &mut app);
   let snapshot = target.snapshot();
