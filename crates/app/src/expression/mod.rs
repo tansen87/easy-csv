@@ -4,14 +4,22 @@
 //! selection; the dialog pairs that with the legacy xan function catalog,
 //! prefix completion, function signature strip and column suggestions.
 
+pub mod duckdb;
+pub mod duckdb_data;
 pub mod editor;
 pub mod functions;
+pub mod overlay;
 
+pub use duckdb::{
+  DUCKDB_SQL_DIALOG_KEY, DuckdbSqlAction, DuckdbSqlEditorState, DuckdbSqlTarget,
+  render_duckdb_sql_dialog,
+};
 pub use editor::{
   EXPRESSION_DIALOG_KEY, ExpressionDialogAction, ExpressionEditorState, ExpressionTarget,
   render_expression_dialog,
 };
 pub use functions::{FunctionSpec, XAN_FUNCTIONS, XAN_KEYWORDS};
+pub use overlay::{EXPR_PAINT_TAG, SQL_PAINT_TAG, paint_expression_overlay, paint_sql_overlay};
 
 use std::ops::Range;
 

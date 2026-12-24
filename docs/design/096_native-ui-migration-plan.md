@@ -576,3 +576,32 @@ UI 线程（CPUI 每帧）
 | 入口与回填 | 高级画布 filter 节点输入行改为「带语法底色输入 + `ƒx` 按钮」；简易模式 filter 行同样加 `ƒx` 按钮并带语法底色；`FlowState.expression_edit_request` / `SimpleActions.open_expression` 请求；App 读取活动 tab 的 filter 表达式与 CSV headers 打开 Sheet，Apply 时按 tab_id 找到目标并调用 `FlowState::set_filter_expression`（记录撤销、invalidate 结果），运行中不覆盖。 |
 | 验证 | `cargo test --offline --locked -p easycsv-app`：**51 passed**（新增 expression 6 测：tokenizer 分类与全文覆盖、函数/列/二进制/正则、补全前缀与排序/去重、空词/数字不补全与插入范围、函数上下文参数序号、214 项目录与签名）；`cargo check` 无警告。Windows 实机：打开示例 CSV → 简易模式 → 添加步骤 → 点击 filter 行 `ƒx` 打开表达式编辑器（显示 5 列可用列）；输入 `lo` 出现 `log / log10 / log2 / log_dist / lower` 补全；按 Tab 插入 `log(` 并显示 `log(x, base?) · Natural or custom base logarithm · number · 参数 1`，继续输入 `amount) > 1` 生效；点击「应用」后 Sheet 关闭，简易模式 filter 行显示带语法底色的 `log( amount) > 1`（测试输入带前导空格，表达式本身有效）。截图 `target/m5iter_17_sample_flow.png` … `m5iter_27_expr_applied.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① CPUI 文本输入只支持背景区间高亮（无逐字符前景色），语法高亮以 token 底色呈现而非旧版文字着色；② ↑↓ 切换补全会同时让 textarea 光标上下移动（接受时用 `select_text` 重置到插入点），未吞掉编辑键；③ 仅覆盖 filter 表达式入口，命令节点参数面板中的 expression 参数尚未挂 ƒx（命令节点的通用参数文本输入未替换为表达式编辑器）；④ 多行输入在 filter 卡片单行输入中只显示首行/滚动，折叠展示未做；⑤ 函数目录为静态移植，后续 xan 升级需重新生成；⑥ 无 DuckDB SQL 专用编辑器（旧 DuckdbEditor 未移植）。 |
+
+---
+
+## 23. M5 实施记录（2026-12-24，第四刀：DuckDB SQL 专用编辑器）
+
+**状态：旧版 `DuckdbEditor.tsx` 已移植为原生 DuckDB SQL 编辑器 Sheet，并接入 `duckdb` 命令节点的 `sql` 参数（参数面板「SQL 编辑器」按钮）；同时放开调色板对 `duckdb` 命令的禁用（core 管道已有 `run_duckdb_chain`/顺序物化支持），使编辑器可从原生画布添加并编辑 DuckDB 步骤。**
+
+| 项 | 实际落地 |
+|---|---|
+| 词表数据（`expression/duckdb_data.rs`） | 从旧版 `src/data/duckdb.ts` 生成：101 个 `DUCKDB_KEYWORDS`、54 个标量/聚合函数 `DUCKDB_FUNCTIONS`、5 个表函数 `DUCKDB_TABLE_FUNCTIONS`、8 个快捷模板 `DUCKDB_TEMPLATES`（含 DuckDB TABLE 的 `table_name` 占位）；常量 `DUCKDB_RELATION_HINT="input"`。 |
+| 纯逻辑（`expression/duckdb.rs`） | 移植 `highlightSql` 为 `tokenize_sql`（`--`/`/* */` 注释、单/双引号及反斜杠转义与双写引号、数字小数指数、标识符/关键字/函数/`input` 特殊列高亮、操作符、标点；byte 范围覆盖全文）+ `sql_highlight_ranges`（主题色 alpha 底色）；补全 `sql_completion`（列（含 `input`）> 函数 > 关键字 > 表函数，同类按长度再字典序，上限 40，前缀匹配）；`insert_sql`、`render_template`（去尾部换行、`table_name` 替换）。 |
+| SQL 编辑器 Sheet（`expression/duckdb.rs`） | 右侧 Sheet `size(640)`：标题/说明；模板按钮两行（SELECT */DuckDB TABLE/GROUP BY/WHERE + JOIN/WINDOW/PIVOT/CTE），点击追加到 SQL 末尾并定位光标到结尾；多行等宽 `textarea().h(260).autofocus()` + token 底色；输入当前词弹补全列表（`col/fn/kw/tbl` + 名称 + 签名），Tab 接受（无建议时缩进两空格）、↑↓ 切换、Esc 先清空建议不关闭 Sheet、点击插入，接受后下一帧 `refocus` 修复 CPUI Tab 焦点移动；底部显示当前建议类型/说明；「应用」（空 SQL 禁用）/「关闭」。 |
+| 命令节点接入 | 调色板 `command_runnable` 允许 `spec.id == "duckdb"`（其余 native 命令仍禁用）；`FlowState.duckdb_edit_request` 由 `duckdb` 节点参数面板 `sql` 行的「SQL 编辑器」按钮触发；App 读取该节点 `params["sql"]` 与当前 CSV headers 打开 Sheet；Apply 按 tab_id 找节点，运行中不覆盖，否则 `FlowState::set_command_param(node, "sql", value)` 并 invalidate 结果。 |
+| 验证 | `cargo test --offline --locked -p easycsv-app`：**57 passed**（新增 SQL 6 测：tokenizer 关键字/函数/input/数字/注释、字符串转义与双写引号、补全排序（列含 `input` > 函数 > 关键字 > 表函数）、空词不补全与插入、模板 `table_name` 替换、词表数量 101/54/5/8）；`cargo check` 无警告。Windows 实机：打开示例 CSV → Ctrl+F 搜 `duckdb` 可见并可添加命令节点 → 参数面板点「SQL 编辑器」打开 Sheet（8 个模板按钮、多行输入、`input` 关系提示）→ 输入 `sel` 出现 `kw select` → Tab 插入 `select ` → 继续输入 `* from input` → 点「应用」后 Sheet 关闭，节点卡显示 `sql=select * from input`、参数面板回填且「必填参数」消失。截图 `target/m5iter_28_palette.png` … `m5iter_34_sql_applied.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① CPUI 文本输入只支持背景区间高亮，SQL 关键字/函数/字符串等以底色呈现而非前景着色，`input` 用 selection 色底；② 与表达式编辑器相同，↑↓ 切换补全会同时移动 textarea 光标（接受时 `select_text` 重置到插入点）；③ 未做旧版 popover 锚定到输入词的浮层，补全列表固定在编辑器下方滚动区；④ `source_table` 暂传 `None`（原生尚未打开 `.duckdb` 作为输入文件，DuckDB TABLE 模板保留 `table_name` 占位）；⑤ 本机缺 DuckDB 插件，未实机执行 duckdb 节点（core 已有 duckdb 管道测试覆盖）；⑥ 标量函数目录 54 项与旧版一致，未额外扩充。 |
+
+---
+
+## 24. M5 实施记录（2026-12-24，第五刀：表达式/SQL 编辑器前景语法着色）
+
+**状态：参照 `mysql2csv` 的「CPUI 无边框 textarea + `App::paint` 自绘上覆层」方案，把 DuckDB SQL 编辑器与表达式编辑器的语法高亮从「背景区间底色」升级为真正的前景文字着色（关键字橙红、函数青绿、字符串绿、数字棕橙、`input`/列蓝、注释灰）。**
+
+| 项 | 实际落地 |
+|---|---|
+| 叠加层（`expression/overlay.rs`） | 新增 `SyntaxPaint`（text/caret/anchor/caret_rect/focused/font_size/背景/前景/各 token 颜色/selection/accent）、`SyntaxColors`（按主题亮暗从 mysql2csv 的调色板混色：keyword `0xB4431F↔0xE6A273`、function `0x2C6E73↔0x7BBFC2`、string `0x2F7D4F↔0x7CC59A`、number `0x9A5B13↔0xE0B06A`、column `0x34567C↔0x9FC0EE`、comment 用 muted_foreground）、`build_paint`；`paint_with_tokens` 按 `no_wrap` 行布局（与 CPUI 多行输入一致的 `Font::mono` 行高/1.5 行距）、用 `caret_rect` 反推滚动偏移、先铺背景再画选区与逐 token 彩色文字与光标；`paint_sql_overlay` 复用 `tokenize_sql`，`paint_expression_overlay` 复用 `tokenize`。 |
+| 编辑器接入 | 两个编辑器 Sheet 的 textarea 改为 `unframed().no_wrap().h_fill()`，外层 `container` 固定高度（表达式 230 / SQL 280）+ 主题 surface 底/圆角/边框/padding；textarea 同级加 `.custom_area(TAG, FILL, FILL).pointer_events_none().absolute().inset(0.0)`；每帧根据 `ui.text_selection(&resp)` 写入 `state.paint`（输入法 preedit 时置空回退 CPUI 默认绘制），`NativeApp::paint` 按 `SQL_PAINT_TAG`/`EXPR_PAINT_TAG` 分派到对应 overlay。 |
+| 清理 | 移除两个编辑器里原有的 `.highlight()` 背景区间与 `sql_highlight_ranges`；说明/图例文案从「语法底色」改为「语法着色」。 |
+| 验证 | `cargo test --offline --locked -p easycsv-app`：**57 passed**；`cargo check` 无警告。Windows 实机：添加 DuckDB 节点 → 打开 SQL 编辑器 → 输入 `SELECT * FROM input`，`SELECT`/`FROM` 显示为橙红、`input` 为蓝色、光标与文字对齐正常（截图 `target/m5iter_36_color_overlay.png`）。 |
+| 已知取舍 / 遗留 | ① 叠加层未复刻 mysql2csv 的自绘滚动条与行号栏（长 SQL 仍随光标滚动，但无可见滚动条滑块）；② 未做鼠标选择拖拽时实时高亮刷新之外的额外优化，选区按 text_selection 每帧重绘；③ IME preedit 期间回退 CPUI 单色绘制（与参考项目一致）；④ filter 卡片/简易模式单行输入仍保留背景底色方案（未做叠加层，避免画布节点内自绘复杂度）；⑤ 关键字颜色固定按参考项目调色板，不随主题色（accent）变化。 |

@@ -1,10 +1,12 @@
-use cpui::{App, Appearance, FileDialog, FileDialogOutcome, Shortcut, Ui};
+use cpui::{App, Appearance, FileDialog, FileDialogOutcome, Frame, Rect, Shortcut, Ui};
 use easycsv_core::config::AppConfig;
 use easycsv_core::csv::CsvData;
 use easycsv_core::update::UpdateInfo;
 
 use crate::expression::{
+  DUCKDB_SQL_DIALOG_KEY, DuckdbSqlAction, DuckdbSqlEditorState, DuckdbSqlTarget, EXPR_PAINT_TAG,
   EXPRESSION_DIALOG_KEY, ExpressionDialogAction, ExpressionEditorState, ExpressionTarget,
+  SQL_PAINT_TAG, paint_expression_overlay, paint_sql_overlay, render_duckdb_sql_dialog,
   render_expression_dialog,
 };
 use crate::flow::{FlowFileInfo, Tool};
@@ -41,6 +43,7 @@ pub struct NativeApp {
   settings: SettingsState,
   shortcuts: ShortcutMap,
   expression: ExpressionEditorState,
+  duckdb_sql: DuckdbSqlEditorState,
   pending_update_toast: Option<(String, String, bool)>,
   export_dialog_tab: Option<String>,
   auto_export_tab: Option<String>,
@@ -81,6 +84,7 @@ impl NativeApp {
       settings: SettingsState::default(),
       shortcuts,
       expression: ExpressionEditorState::default(),
+      duckdb_sql: DuckdbSqlEditorState::default(),
       pending_update_toast: None,
       export_dialog_tab: None,
       auto_export_tab: None,
@@ -341,6 +345,22 @@ fn file_delimiter_info(csv: &CsvData, locale: Locale) -> String {
 }
 
 impl App for NativeApp {
+  fn paint(&mut self, tag: u32, frame: &mut Frame<'_>, rect: Rect) {
+    match tag {
+      SQL_PAINT_TAG => {
+        if let Some(paint) = &self.duckdb_sql.paint {
+          paint_sql_overlay(frame, rect, paint);
+        }
+      }
+      EXPR_PAINT_TAG => {
+        if let Some(paint) = &self.expression.paint {
+          paint_expression_overlay(frame, rect, paint);
+        }
+      }
+      _ => {}
+    }
+  }
+
   fn ui(&mut self, ui: &mut Ui<'_>) {
     self.drain_events();
     let locale = self.language.resolve();
@@ -989,6 +1009,38 @@ impl App for NativeApp {
       }
     }
 
+    let sql_request = self
+      .wb
+      .tabs
+      .get_mut(active_idx)
+      .and_then(|tab| tab.flow.duckdb_edit_request.take());
+    if let Some((node_id, param_name)) = sql_request {
+      let tab = &self.wb.tabs[active_idx];
+      let value = tab
+        .flow
+        .nodes
+        .iter()
+        .find(|node| node.id == node_id && node.kind == crate::flow::model::NodeKind::Command)
+        .and_then(|node| node.params.get(&param_name).cloned())
+        .unwrap_or_default();
+      let columns = tab
+        .file
+        .as_ref()
+        .map(|file| file.data.headers.clone())
+        .unwrap_or_default();
+      self.duckdb_sql.open(
+        DuckdbSqlTarget {
+          tab_id: tab.id.clone(),
+          node_id,
+          param_name,
+        },
+        value,
+        columns,
+        None,
+      );
+      ui.open_dialog(DUCKDB_SQL_DIALOG_KEY);
+    }
+
     if open_convert_excel {
       self.tools.convert.apply_last_if_needed();
       self.tools.convert.target = "xlsx".to_string();
@@ -1155,6 +1207,26 @@ impl App for NativeApp {
         ExpressionDialogAction::Cancel => {
           self.expression.close();
           ui.close_dialog(EXPRESSION_DIALOG_KEY);
+        }
+      }
+    }
+    if let Some(action) = render_duckdb_sql_dialog(ui, &mut self.duckdb_sql, locale) {
+      match action {
+        DuckdbSqlAction::Apply { target, value } => {
+          if let Some(idx) = self.wb.tabs.iter().position(|tab| tab.id == target.tab_id) {
+            if self.wb.tabs[idx].run.is_none() {
+              self.wb.tabs[idx]
+                .flow
+                .set_command_param(target.node_id, &target.param_name, value);
+              self.wb.invalidate_result(idx);
+            }
+          }
+          self.duckdb_sql.close();
+          ui.close_dialog(DUCKDB_SQL_DIALOG_KEY);
+        }
+        DuckdbSqlAction::Cancel => {
+          self.duckdb_sql.close();
+          ui.close_dialog(DUCKDB_SQL_DIALOG_KEY);
         }
       }
     }

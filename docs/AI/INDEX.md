@@ -64,7 +64,7 @@ Easy CSV 是一个基于 **Tauri v2** 的桌面应用,提供可视化界面来�
 | `crates/core/src/update.rs` | M5 更新检查：GitHub/Gitee releases 拉取、最高 semver 选择、平台安装包资产挑选与主机白名单、`UpdateInfo`、`local_today`/`should_auto_check` 每日一次判定、`open_release_url`（只允许 GitHub/Gitee https 链接）；6 个单测 |
 | `crates/core/src/events.rs` | 业务事件 sink：Tauri wrapper 转原事件名 emit；原生壳转 mpsc 事件通道 |
 | `crates/app/src/main.rs` | `EasyCsvNative` 入口（CPUI 0.4.3 窗口/主题/最小尺寸） |
-| `crates/app/src/app.rs` | 原生壳主 UI（M3/M4/M5）：顶栏/工具下拉菜单（格式转换、转为 Excel、合并工作簿、分离好/坏行、按行拆分、编码转换、CSV 对比、清洗特殊字符、按组枚举、模板、DuckDB 表，运行中显示计时）/「设置」按钮与右侧设置 Sheet 路由/快捷键全局分发（打开文件、新建标签页、执行、模板、日志/结果面板）/更新 Toast/多标签 strip、活动 tab 渲染（高级画布或简易模式）、右侧 ViewDock 布局与快捷按钮/Alt 1–4、底部 dock 编排、文件/导出/转换/简单工具/模板/DuckDB 对话框路由、自动导出与状态栏 |
+| `crates/app/src/app.rs` | 原生壳主 UI（M3/M4/M5）：顶栏/工具下拉菜单（格式转换、转为 Excel、合并工作簿、分离好/坏行、按行拆分、编码转换、CSV 对比、清洗特殊字符、按组枚举、模板、DuckDB 表，运行中显示计时）/「设置」按钮与右侧设置 Sheet 路由/快捷键全局分发（打开文件、新建标签页、执行、模板、日志/结果面板）/表达式编辑器与 DuckDB SQL 编辑器 Sheet 路由/更新 Toast/多标签 strip、活动 tab 渲染（高级画布或简易模式）、右侧 ViewDock 布局与快捷按钮/Alt 1–4、底部 dock 编排、文件/导出/转换/简单工具/模板/DuckDB 对话框路由、自动导出与状态栏 |
 | `crates/app/src/workbench/mod.rs` | M3 Workbench 状态：TabState 多标签（含 profile/versions/variables 视图状态）、并发运行调度（上限读取 config、FIFO 队列、按 run_id 路由、取消/补位）、ViewPanel 单槽切换、版本 JSON 读写与 FNV 文件路径 pipeline id、日志/执行历史/底部 dock 状态与单测 |
 | `crates/app/src/workbench/render.rs` | M3 主工作台渲染：底部单槽 dock（日志过滤/搜索/全部标签、结果表/错误、运行历史/清空）、简易模式双栏（预览+线性步骤+运行并导出）、filter 行语法底色与 `ƒx` 表达式编辑器入口与表格辅助 |
 | `crates/app/src/workbench/viewdock.rs` | M3 右侧单槽 ViewDock（设计 076 方案 A）：概览（xan stats 列统计）/版本控制（保存/恢复/删除并持久化到 versions/）/数据血缘（select/drop 列追踪）/管道变量（`{{name}}` 引用与取值），40px 页签栏 + 单测 |
@@ -78,11 +78,14 @@ Easy CSV 是一个基于 **Tauri v2** 的桌面应用,提供可视化界面来�
 | `crates/app/src/expression/mod.rs` | M5 表达式编辑器共享逻辑：xan 表达式 tokenizer、字节区间语法底色 `highlight_ranges`、前缀补全 `completion`（函数/关键字/列/操作符）、插入与函数上下文/参数序号探测、6 个单测 |
 | `crates/app/src/expression/functions.rs` | 从旧版 `src/data/functions.ts` 生成的 214 项 `FunctionSpec` 目录与 `XAN_KEYWORDS` |
 | `crates/app/src/expression/editor.rs` | M5 表达式编辑器右侧 Sheet：多行等宽 textarea + token 底色、补全列表（Tab/↑↓/Esc/点击）、函数签名/参数提示、可用列摘要、应用回填与 Tab 失焦修复 |
+| `crates/app/src/expression/duckdb.rs` | M5 DuckDB SQL 专用编辑器：SQL tokenizer/语法底色、列（含 `input`）/函数/关键字/表函数补全、8 个快捷模板与 `table_name` 替换、`DuckdbSqlEditorState` 与右侧 Sheet、6 个单测 |
+| `crates/app/src/expression/overlay.rs` | M5 语法前景着色叠加层（参照 mysql2csv）：`SyntaxPaint`/`SyntaxColors`、`paint_sql_overlay`/`paint_expression_overlay`、`build_paint`；通过 `App::paint` + passive `custom_area` 覆绘彩色 token、选区与光标 |
+| `crates/app/src/expression/duckdb_data.rs` | 从旧版 `src/data/duckdb.ts` 生成的 DuckDB SQL 词表：101 关键字、54 函数、5 表函数、8 模板 |
 | `crates/app/src/flow/model.rs` | M2 画布数据模型：FlowNode（Input/Filter/Command + command_id/params）/FlowEdge/GraphSnapshot/StepCommand/Gesture/CutAnim/FallingHalf 与节点尺寸、动画时序常量；`extract_placeholders`/`resolve_placeholders` 变量占位符工具（含单测） |
 | `crates/app/src/flow/geometry.rs` | M2 纯几何：四方向锚点与 handle 解析、贝塞尔控制点、线段/矩形/多边形命中、BFS 环检测（含单测） |
 | `crates/app/src/flow/cut.rs` | M2 切刀几何：线段-矩形交点、中心角排序切割多边形、掉落向量与 cubic-bezier、直刀身绘制（含单测） |
 | `crates/app/src/flow/snapshot.rs` | M2 卡片离屏快照：Offscreen 2× 渲染步骤卡片（filter/command 通用 title+body）、预乘 alpha 双线性采样 + 逆变换/多边形裁剪成 Bitmap |
-| `crates/app/src/flow/canvas.rs` | M2 FlowState：真实 CPUI 节点控件（filter + 通用命令）、四方向连线/环检测、拖动/框选/多选/剪贴板/撤销重做、平移/缩放/双击 fit、切刀动画、61 命令搜索面板、命令参数面板（flag/select/文本）、通用 `step_commands_with_vars()` 拓扑排序与变量替换、`variable_refs()`、`graph_json()`/`load_graph_json()`（版本快照）、外部文本框聚焦时让出快捷键；filter 卡片带语法底色与 `ƒx` 表达式编辑器入口 |
+| `crates/app/src/flow/canvas.rs` | M2 FlowState：真实 CPUI 节点控件（filter + 通用命令）、四方向连线/环检测、拖动/框选/多选/剪贴板/撤销重做、平移/缩放/双击 fit、切刀动画、61 命令搜索面板、命令参数面板（flag/select/文本）、通用 `step_commands_with_vars()` 拓扑排序与变量替换、`variable_refs()`、`graph_json()`/`load_graph_json()`（版本快照）、外部文本框聚焦时让出快捷键；filter 卡片带语法底色与 `ƒx` 表达式编辑器入口；`duckdb` 节点参数面板「SQL 编辑器」入口；`duckdb` 命令在调色板放开添加 |
 | `crates/app/src/flow/mod.rs` | flow 子模块导出（FlowState/FlowFileInfo/Tool/StepCommand） |
 | `crates/app/src/task.rs` | tokio runtime + mpsc 后台任务通道（`AppEvent`）、通用 `run_commands` 管道执行与导出、`load_profile`（xan stats 解析）/`load_versions`/`save_versions`、`scan_convert_sources`/`convert_files`（`ConvertSink` 转发 convert-progress）/`cancel_convert`/`reveal_paths`/转换上次记录持久化、`run_simple_tool`（`SimpleToolJob` 7 类文件工具结果格式化）、`load_templates`/`save_template`/`delete_template`、`list_duckdb_tables`/`read_duckdb_preview`、`load_settings`/`save_settings`（`spawn_blocking`）/`schedule_daily_update_check`/`check_update_now`、示例数据/执行历史/日志异步桥接 |
 | `crates/app/src/theme.rs` / `i18n.rs` | 暖色纸面亮暗主题 token / 原生壳中英文表（含 M1/M2 画布与 M3 工作台/ViewDock 文案） |
@@ -822,3 +825,5 @@ AI 助手前端逻辑,RAG 检索与提示词构建(`services/ai/`):
 ; **§20 M5 第一刀已落地**: 右侧设置 Sheet（分组/搜索/300ms 防抖自动保存/关闭 flush/重试/恢复默认）+ core `update.rs`（GitHub/Gitee 最高 semver 与安装包资产选择）+ 启动每日一次静默检查/手动检查与打开下载页；core 228 测 / app 40 测通过
 ; **§21 M5 第二刀已落地**: 设置新增快捷键分组 + `shortcuts.rs` 13 动作注册表/键帽录制/裸键拒绝/冲突提示/Esc 取消/全部恢复默认 + JSON 持久化，app 全局分发打开文件/新建标签页/执行/模板/日志/结果 6 个动作；app 45 测通过
 ; **§22 M5 第三刀已落地**: 表达式编辑器 Sheet（`expression/{mod,editor,functions}.rs`：tokenizer 语法底色、214 个 xan 函数补全、列补全、Tab/↑↓/Esc/点击插入、函数签名/参数提示）+ filter 卡片/简易模式 `ƒx` 入口与应用回填；app 51 测通过
+; **§23 M5 第四刀已落地**: DuckDB SQL 专用编辑器（`expression/duckdb{,_data}.rs`：101 关键字/54 函数/5 表函数/8 模板、SQL 语法底色、`input`/列/函数/关键字补全、Tab/↑↓/Esc/点击、模板替换 `table_name`）+ `duckdb` 命令节点参数面板入口 + 调色板放开 duckdb；app 57 测通过
+; **§24 M5 第五刀已落地**: 参照 mysql2csv 新增 `expression/overlay.rs`，DuckDB SQL 与表达式编辑器改用无边框 textarea + `App::paint` 自绘前景着色（关键字橙红/函数青绿/字符串绿/数字棕橙/input与列蓝/注释灰，含选区与光标），移除背景底色高亮；app 57 测通过

@@ -819,13 +819,49 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
       "Suggestions · Tab accepts · ↑↓ selects · click inserts"
     }
     (Locale::Zh, "expression_highlight_legend") => {
-      "语法底色：关键字 / 函数 / 字符串 / 数字 / 列 / 注释"
+      "语法着色：关键字 / 函数 / 字符串 / 数字 / 列 / 注释"
     }
     (Locale::En, "expression_highlight_legend") => {
-      "Token tint: keyword / function / string / number / column / comment"
+      "Syntax colors: keyword / function / string / number / column / comment"
     }
     (Locale::Zh, "expression_apply") => "应用",
     (Locale::En, "expression_apply") => "Apply",
+    (Locale::Zh, "duckdb_sql_title") => "DuckDB SQL 编辑器",
+    (Locale::En, "duckdb_sql_title") => "DuckDB SQL editor",
+    (Locale::Zh, "duckdb_sql_desc") => {
+      "编辑 DuckDB SQL：输入时显示关键词/函数/列补全，可插入快捷模板；管道 CSV 以 input 关系访问。"
+    }
+    (Locale::En, "duckdb_sql_desc") => {
+      "Edit DuckDB SQL with keyword/function/column completions and quick templates; the piped CSV is the input relation."
+    }
+    (Locale::Zh, "duckdb_sql_placeholder") => "SELECT ... FROM input ...",
+    (Locale::En, "duckdb_sql_placeholder") => "SELECT ... FROM input ...",
+    (Locale::Zh, "duckdb_sql_templates") => "插入模板",
+    (Locale::En, "duckdb_sql_templates") => "Insert template",
+    (Locale::Zh, "duckdb_sql_suggest_hint") => {
+      "补全建议 · Tab 接受（无建议时缩进两空格）· ↑↓ 选择 · Esc 关闭 · 点击插入"
+    }
+    (Locale::En, "duckdb_sql_suggest_hint") => {
+      "Suggestions · Tab accepts (or indents two spaces) · ↑↓ selects · Esc closes · click inserts"
+    }
+    (Locale::Zh, "duckdb_sql_no_match") => "没有匹配项",
+    (Locale::En, "duckdb_sql_no_match") => "No matches for",
+    (Locale::Zh, "duckdb_sql_legend") => "语法着色：关键字 / 函数 / 字符串 / 数字 / input / 注释",
+    (Locale::En, "duckdb_sql_legend") => {
+      "Syntax colors: keyword / function / string / number / input / comment"
+    }
+    (Locale::Zh, "duckdb_sql_apply") => "应用",
+    (Locale::En, "duckdb_sql_apply") => "Apply",
+    (Locale::Zh, "duckdb_sql_kind_column") => "列",
+    (Locale::En, "duckdb_sql_kind_column") => "Column",
+    (Locale::Zh, "duckdb_sql_kind_function") => "函数",
+    (Locale::En, "duckdb_sql_kind_function") => "Function",
+    (Locale::Zh, "duckdb_sql_kind_keyword") => "关键字",
+    (Locale::En, "duckdb_sql_kind_keyword") => "Keyword",
+    (Locale::Zh, "duckdb_sql_kind_table") => "表函数",
+    (Locale::En, "duckdb_sql_kind_table") => "Table function",
+    (Locale::Zh, "duckdb_sql_edit") => "SQL 编辑器",
+    (Locale::En, "duckdb_sql_edit") => "SQL editor",
     (Locale::Zh, "tab_untitled") => "未命名",
     (Locale::En, "tab_untitled") => "Untitled",
     (Locale::Zh, "tab_new") => "新建标签页",
@@ -1280,6 +1316,19 @@ mod tests {
       "expression_suggest_hint",
       "expression_highlight_legend",
       "expression_apply",
+      "duckdb_sql_title",
+      "duckdb_sql_desc",
+      "duckdb_sql_placeholder",
+      "duckdb_sql_templates",
+      "duckdb_sql_suggest_hint",
+      "duckdb_sql_no_match",
+      "duckdb_sql_legend",
+      "duckdb_sql_apply",
+      "duckdb_sql_kind_column",
+      "duckdb_sql_kind_function",
+      "duckdb_sql_kind_keyword",
+      "duckdb_sql_kind_table",
+      "duckdb_sql_edit",
       "tab_untitled",
       "tab_new",
       "run_queued",

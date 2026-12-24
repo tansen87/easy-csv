@@ -165,12 +165,20 @@ pub struct FlowState {
   run_requested: bool,
   graph_changed: bool,
   pub expression_edit_request: Option<NodeId>,
+  pub duckdb_edit_request: Option<(NodeId, String)>,
 }
 
 impl Default for FlowState {
   fn default() -> Self {
     Self::new()
   }
+}
+
+fn command_runnable(spec: &commands::CommandSpec) -> bool {
+  // Core pipelines handle the DuckDB step natively (all-duckdb chain or
+  // sequential materialization); the palette previously treated every native
+  // command as unwired.
+  spec.runnable_via_xan() || spec.id == "duckdb"
 }
 
 impl FlowState {
@@ -206,6 +214,7 @@ impl FlowState {
       run_requested: false,
       graph_changed: false,
       expression_edit_request: None,
+      duckdb_edit_request: None,
     };
     s.reset();
     s
@@ -452,7 +461,7 @@ impl FlowState {
       return None;
     }
     let spec = commands::find_command(command_id)?;
-    if !spec.runnable_via_xan() {
+    if !command_runnable(spec) {
       self.set_notice("Native-only command is not wired yet", Instant::now());
       return None;
     }
@@ -1270,6 +1279,7 @@ impl FlowState {
     let mut requested_panel: Option<NodeId> = None;
     let mut panel_close = false;
     let mut param_edits: Vec<(NodeId, String, String)> = Vec::new();
+    let mut duckdb_edit_req: Option<(NodeId, String)> = None;
 
     ui.stack().fill().children(|ui| {
       let back = ui
@@ -1529,7 +1539,7 @@ impl FlowState {
                 })
                 .collect();
               if resp.submitted() {
-                if let Some(first) = matched.iter().find(|spec| spec.runnable_via_xan()) {
+                if let Some(first) = matched.iter().find(|spec| command_runnable(spec)) {
                   palette_pick = Some(first.id.clone());
                 }
               }
@@ -1541,12 +1551,12 @@ impl FlowState {
                   for spec in &matched {
                     let desc = spec.description_for(zh);
                     let mut label = format!("{} · {}", spec.name, desc);
-                    if !spec.runnable_via_xan() {
+                    if !command_runnable(spec) {
                       label = format!("{} ({})", label, t(locale, "palette_native_tag"));
                     } else if spec.is_plugin() {
                       label = format!("{} ({})", label, t(locale, "palette_plugin_tag"));
                     }
-                    let runnable = spec.runnable_via_xan();
+                    let runnable = command_runnable(spec);
                     if ui
                       .button(label)
                       .w_fill()
@@ -1698,19 +1708,51 @@ impl FlowState {
                               ui.text(label.clone())
                                 .text_sm()
                                 .text_color(theme.muted_foreground);
-                              let resp = ui
-                                .text_input(&mut value)
-                                .placeholder(placeholder.clone())
-                                .w_fill()
-                                .disabled(locked)
-                                .response();
-                              control_rects.push(resp.rect());
-                              if resp.focused() {
-                                editing_node = Some(pid);
-                              }
-                              if resp.changed() {
-                                params.insert(param.name.clone(), value.clone());
-                                param_edits.push((pid, param.name.clone(), value.clone()));
+                              if command_id == "duckdb" && param.name == "sql" {
+                                let mut edit_clicked = false;
+                                ui.row().w_fill().gap(4).items_center().children(|ui| {
+                                  let resp = ui
+                                    .text_input(&mut value)
+                                    .placeholder(placeholder.clone())
+                                    .w_fill()
+                                    .disabled(locked)
+                                    .response();
+                                  control_rects.push(resp.rect());
+                                  if resp.focused() {
+                                    editing_node = Some(pid);
+                                  }
+                                  if resp.changed() {
+                                    params.insert(param.name.clone(), value.clone());
+                                    param_edits.push((pid, param.name.clone(), value.clone()));
+                                  }
+                                  if ui
+                                    .button(t(locale, "duckdb_sql_edit"))
+                                    .small()
+                                    .outline()
+                                    .disabled(locked)
+                                    .clicked()
+                                  {
+                                    edit_clicked = true;
+                                  }
+                                });
+                                if edit_clicked {
+                                  duckdb_edit_req = Some((pid, param.name.clone()));
+                                }
+                              } else {
+                                let resp = ui
+                                  .text_input(&mut value)
+                                  .placeholder(placeholder.clone())
+                                  .w_fill()
+                                  .disabled(locked)
+                                  .response();
+                                control_rects.push(resp.rect());
+                                if resp.focused() {
+                                  editing_node = Some(pid);
+                                }
+                                if resp.changed() {
+                                  params.insert(param.name.clone(), value.clone());
+                                  param_edits.push((pid, param.name.clone(), value.clone()));
+                                }
                               }
                             });
                           }
@@ -1751,6 +1793,9 @@ impl FlowState {
       self.record_expression_undo(id, old_expr, now);
       self.graph_changed = true;
       changed = true;
+    }
+    if let Some(request) = duckdb_edit_req {
+      self.duckdb_edit_request = Some(request);
     }
     if editing_node.is_none() && self.panel_node.is_none() {
       self.edit_group = None;
