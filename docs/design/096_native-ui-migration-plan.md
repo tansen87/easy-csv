@@ -417,3 +417,23 @@ UI 线程（CPUI 每帧）
 | 执行与结果联动 | `FlowState::pipeline_expressions()` 对 filter 节点按 filter↔filter 边做 Kahn 拓扑排序（同层按 x 排序，忽略 input 边）生成执行顺序；`app.rs` 替换 M1 线性 `steps`，canvas 更改（增删/拖动/连线/切割/表达式编辑/撤销重做）后由 `graph_changed` 清空旧结果并回到源表预览；运行仍走 `TaskEngine::run_filters` → xan → 结果表 / 错误卡 / 导出 CSV。运行中画布锁定编辑，仅允许查看/选择，防止执行期间改图。 |
 | 验证（Windows 实机） | `cargo test --offline --locked -p easycsv-app`：**12 passed**（新增 flow geometry/cut/snapshot/canvas 9 测 + 原 3 测）；`cargo build` 通过。实机流程：打开 CSV → 画布输入卡显示 → 命令面板添加 filter → 右键 input→filter 连线（贝塞尔+箭头）→ 在缩放节点内输入 `amount > 150` → 运行得 16 行 / 77.0ms / 导出按钮出现 → 右键斜切 filter：预览显示刀身/红框/接缝，松手两片带文字掉落并删边删节点，结果自动回到源表 → `Ctrl+Z` 恢复节点与文字 → 拖动节点、框选、Delete 删除、撤销恢复、滚轮 72% 缩放、双击 fit（~110%）、72% 缩放下切割落点/缩放正确 → 连两条 filter 后反向连线被拒并显示「会形成循环，无法连接」。截图在 `target/m2_*.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① 命令面板当前只有 `filter`，完整 61+ 命令元数据/参数表单（080/081/031）未迁；② 版本/模板/血缘/变量基础版未做；③ `cpui-test` 仍未接入（本机离线未配置该 crate）；④ 100 节点帧率与切刀单帧耗时未做基准（当前命中节点通常 1–3 个，快照按需生成）；⑤ 切刀亮暗主题与 150% DPI 截图对照未跑；⑥ 真实中文 IME 组字仍待人工确认；⑦ 画布当前只渲染打开文件后的 input + filter 节点，更多节点类型（输出/结果表/join 等）随 M2 后续命令接入。 |
+
+---
+
+## 14. M3 实施记录（2026-12-24，第一刀：主工作台）
+
+**状态：M3 主工作台切片已落地（本地工作区，未提交 Git）；完整右侧单槽 ViewDock、简易模式全量引导浮窗、结果流式导出与标签会话持久化仍待后续迭代。**
+
+| 项 | 实际落地 |
+|---|---|
+| 多标签页 | 新增 `crates/app/src/workbench/{mod,render}.rs`：`Workbench` 持有 `Vec<TabState>`、当前激活 tab、队列与执行历史；每个 tab 独立持有文件预览、`FlowState`、运行状态、结果/错误、日志、底部面板选择；顶栏下 tab strip 显示文件名 + 运行/排队后缀 + × 关闭按钮 + 「新建标签页」；打开 CSV 时活跃 tab 为空白则复用，否则新开 tab；关闭运行中 tab 会取消其 run 并触发队列补位。 |
+| 并发运行调度 | `Workbench` 调度器：并发上限读取 `config.max_concurrent_runs`（默认 4，clamp 1–16）；同一 tab 不重复启动；超上限或队列非空时 run 进入 `Queued`（tab 标签显示「排队中」、运行按钮 loading、`取消` 可移除排队项且不占名额），活跃 run 完成后 `pump_queue` 按 FIFO 自动启动；取消 running 只对当前 run_id 调用 `cancel_pipeline`；`AppEvent::PipelineFinished` 按 run_id 路由回发起 tab，互不覆盖结果。 |
+| 底部停靠抽屉 | 画布下方单槽底部 dock（设计 084 顺序）：`日志` 固定第一位、`结果`、`运行`，支持收起/展开；结果页签显示完整错误卡/成功 meta/截断提示/虚拟表（或切换源文件预览）；运行页签展示执行历史；日志页签见下。 |
+| 日志面板 | 每个 tab 保存最近 500 条内存日志（时间/级别/标签/消息），同时 `TaskEngine::append_log` 异步写入 core `logs::append_log`（`<exe>/data/logs/easy-csv-YYYY-MM-DD.log`）；面板支持「当前标签页 / 全部标签页」切换、级别下拉（全部/信息/警告/错误）、关键词搜索、虚拟表滚动；打开文件、开始/排队/取消/完成/失败/导出均会写日志。 |
+| 执行历史 | 复用 core `storage::{load_execution_history,save_execution_history,clear_execution_history}`（`execution_history.db`）；启动时加载最近 100 条，每次 run 完成写入（成功/失败/取消；含 tab 名、开始时间、行数、耗时、摘要）并插入内存历史；运行页签支持「清空历史」并同步 core DB。 |
+| 简易模式 | 顶栏「简易 / 高级」切换；简易模式左右两栏：左=输入预览（前 16 行）+ 行×列统计，右=线性 filter 步骤（与高级画布共享同一 `FlowState`，增删/编辑自动维护 input→filter 链并重连中间删除步骤）、状态行与「运行并导出」；运行成功自动弹出保存对话框（默认 `<stem>_filtered.csv` 同源目录），复用既有导出链路；运行中锁定输入。 |
+| 空状态/示例数据 | 空状态新增「打开示例数据」：`TaskEngine::ensure_sample_data` 调 core `samples::ensure_sample_data` 写入/复用 `samples/easy-csv-sample-sales.csv`，事件返回路径后自动在空白 tab 或新 tab 打开；空状态文案更新为 M3。 |
+| 核心 Bug 修复 | `crates/core/src/pipeline.rs` 原先按 `param.value == "true"` 判定布尔 flag，导致位置参数表达式恰好为 `true` 时被拼成 `--expression` 报 `Unknown flag`；抽出 `push_command_param`：位置参数始终按值传递（不转 flag），非位置参数才支持 `true` 布尔 flag；补单测 `positional_true_value_is_an_argument_not_a_flag`。 |
+| UI/事件调整 | `TaskEngine` 的 `CsvLoaded`/`CsvExported` 事件带 `tab_id` 以路由多标签；新增 `SampleReady` / `HistoryLoaded` / `HistoryCleared` 事件及 `save_history` / `append_log` 异步方法；窗口标题「Easy Csv — Native M3」、徽标「原生壳 M3」；新增约 50 个中英文 i18n key。 |
+| 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**219 passed**（新增位置参数 `true` 回归）；`cargo test --offline --locked -p easycsv-app`：**20 passed**（新增 workbench 日志过滤/历史 JSON 往返/tab 关闭/排队条件/取消排队/结果失效保护 + flow 简易链重连）；`cargo check --offline --locked -p easycsv-app` 通过。实机（Windows，`target/debug/EasyCsvNative.exe`）：① 空状态「打开示例数据」写盘并打开样本，画布 + 日志 dock 正常；② 添加 filter 输入 `true` 运行得 219 行 / 78ms，结果自动切到 dock 结果页；③ 打开第二个 CSV 新 tab，tab strip/×/日志仅当前/全部切换正常；④ 临时将 `max_concurrent_runs` 设为 1，tab1 运行 600 万行 CSV（结果 6,000,000 行 / 428.0ms）时 tab2 启动运行显示「排队中」+ 取消按钮 + WARN 日志 + 画布锁定，tab1 完成后 tab2 自动启动并独立得到 219 行结果，结果与日志按 tab 正确路由；⑤ 运行页签显示 7 条持久化历史（含成功/失败/摘要）并可清空；⑥ 简易模式「运行并导出」自动打开保存对话框，确认后落盘 `easy-csv-sample-sales_filtered.csv` 7,905 bytes。截图在 `target/m3_*.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① 右侧单槽 ViewDock（概览/版本/血缘/变量，设计 076）未做，当前只有底部单槽 dock；② 简易模式步骤仍只有 filter 表达式输入，未接 089 的 25 个引导式快捷操作表单（031）；③ 并发上限只读 `config.db`，未做设置页数字控件；④ 运行输出仍整段读内存（M1 遗留），600 万行运行耗时 428ms、导出完整；流式写临时文件 + 抽样预览留后续；⑤ `session.rs` 标签快照持久化/恢复未接；⑥ 拖拽打开文件、最近文件、多标签横向溢出滚动未做；⑦ 取消排队通过单测验证，真实排队取消按钮未单独点测；⑧ 日志大表虚拟滚动复用 CPUI table，级色/高亮与导出日志未做；⑨ M2 遗留（61+ 命令、版本/模板/血缘/变量、cpui-test、100 节点基准、亮暗/DPI 对照）仍在。 |

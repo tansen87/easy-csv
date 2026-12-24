@@ -336,7 +336,7 @@ impl FlowState {
       .any(|n| n.id == id && n.kind == NodeKind::Filter)
   }
 
-  fn add_filter_node(&mut self) {
+  pub fn add_filter_node(&mut self) {
     if self.cut_anim.is_some() {
       return;
     }
@@ -561,6 +561,75 @@ impl FlowState {
     if self.is_filter(id) {
       self.selected.insert(id);
     }
+  }
+
+  /// Filter nodes in execution order (simple mode uses the same pipeline as canvas).
+  pub fn filter_nodes(&self) -> Vec<(NodeId, String)> {
+    self
+      .pipeline_expressions()
+      .into_iter()
+      .filter_map(|(id, _)| self.node_by_id(id).map(|n| (id, n.expression.clone())))
+      .collect()
+  }
+
+  pub fn set_filter_expression(&mut self, id: NodeId, value: String) {
+    let Some(index) = self.node_index(id) else {
+      return;
+    };
+    if self.nodes[index].kind != NodeKind::Filter || self.nodes[index].expression == value {
+      return;
+    }
+    let old = std::mem::replace(&mut self.nodes[index].expression, value);
+    let now = Instant::now();
+    self.record_expression_undo(id, old, now);
+    self.graph_changed = true;
+  }
+
+  pub fn remove_filter_node(&mut self, id: NodeId) {
+    if self.cut_anim.is_some() || !self.is_filter(id) {
+      return;
+    }
+    self.record_undo();
+    self.nodes.retain(|n| n.id != id);
+    self.edges.retain(|e| e.from != id && e.to != id);
+    self.selected.remove(&id);
+    self.graph_changed = true;
+  }
+
+  /// Simple mode keeps one linear chain input → filter → filter; rebuild those
+  /// edges while keeping node positions and expressions.
+  pub fn ensure_simple_chain(&mut self) {
+    if self.cut_anim.is_some() {
+      return;
+    }
+    let input_id = self
+      .nodes
+      .iter()
+      .find(|n| n.kind == NodeKind::Input)
+      .map(|n| n.id);
+    let order: Vec<NodeId> = self.filter_nodes().into_iter().map(|(id, _)| id).collect();
+    let relevant = |id: NodeId| input_id == Some(id) || order.contains(&id);
+    self.edges.retain(|e| !(relevant(e.from) && relevant(e.to)));
+    let mut prev = input_id;
+    for id in order {
+      if let Some(from) = prev {
+        if from != id {
+          self.edges.push(FlowEdge { from, to: id });
+        }
+      }
+      prev = Some(id);
+    }
+    self.graph_changed = true;
+  }
+
+  pub fn add_simple_filter(&mut self) {
+    self.add_filter_node();
+    self.ensure_simple_chain();
+  }
+
+  pub fn remove_simple_filter(&mut self, id: NodeId) {
+    self.remove_filter_node(id);
+    self.ensure_simple_chain();
   }
 
   fn record_expression_undo(&mut self, id: NodeId, old_expression: String, now: Instant) {
@@ -1741,5 +1810,24 @@ mod tests {
       4
     );
     assert_eq!(s.edges.len(), 2);
+  }
+
+  #[test]
+  fn simple_chain_reconnects_around_removed_step() {
+    let mut s = FlowState::new();
+    s.add_simple_filter();
+    s.add_simple_filter();
+    let ids: Vec<NodeId> = s.filter_nodes().into_iter().map(|(id, _)| id).collect();
+    assert_eq!(ids.len(), 2);
+    assert_eq!(s.edges.len(), 2);
+    assert_eq!(s.edges[0].from, 1);
+    assert_eq!(s.edges[0].to, ids[0]);
+    assert_eq!(s.edges[1].from, ids[0]);
+    assert_eq!(s.edges[1].to, ids[1]);
+
+    s.remove_simple_filter(ids[0]);
+    assert_eq!(s.edges.len(), 1);
+    assert_eq!(s.edges[0].from, 1);
+    assert_eq!(s.edges[0].to, ids[1]);
   }
 }

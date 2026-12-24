@@ -34,6 +34,30 @@ pub struct CommandParameter {
   pub is_positional: Option<bool>,
 }
 
+/// Split one command parameter into positional values and optional flags/args.
+/// Positional parameters are always passed as values — even when the value is
+/// literally `"true"` (e.g. `xan filter true`), which must not become a flag.
+fn push_command_param(
+  param: &CommandParameter,
+  positional: &mut Vec<String>,
+  optional: &mut Vec<String>,
+) {
+  if param.is_positional.unwrap_or(false) {
+    // Split pipe-separated values for positional params (e.g., multiple file paths).
+    for part in param.value.split('|') {
+      let trimmed = part.trim();
+      if !trimmed.is_empty() {
+        positional.push(trimmed.to_string());
+      }
+    }
+  } else if param.value == "true" {
+    optional.push(format!("--{}", param.name));
+  } else if !param.value.is_empty() {
+    optional.push(format!("--{}", param.name));
+    optional.push(param.value.clone());
+  }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ExecutionResult {
   pub success: bool,
@@ -334,23 +358,7 @@ pub async fn execute_xan_pipeline(
     let mut optional_args = Vec::new();
 
     for param in &cmd.parameters {
-      if param.value == "true" {
-        optional_args.push(format!("--{}", param.name));
-      } else if !param.value.is_empty() {
-        if param.is_positional.unwrap_or(false) {
-          // Split pipe-separated values for positional params (e.g., multiple file paths)
-          // Using | because file names may contain commas
-          for part in param.value.split('|') {
-            let trimmed = part.trim();
-            if !trimmed.is_empty() {
-              positional_args.push(trimmed.to_string());
-            }
-          }
-        } else {
-          optional_args.push(format!("--{}", param.name));
-          optional_args.push(param.value.clone());
-        }
-      }
+      push_command_param(param, &mut positional_args, &mut optional_args);
     }
 
     let supports_delimiter = !matches!(cmd.name.as_str(), "from" | "range" | "eval" | "run");
@@ -1213,21 +1221,7 @@ fn pipeline_seq(
       let mut positional = Vec::new();
       let mut optional = Vec::new();
       for p in &cmd.parameters {
-        if p.value == "true" {
-          optional.push(format!("--{}", p.name));
-        } else if !p.value.is_empty() {
-          if p.is_positional.unwrap_or(false) {
-            for part in p.value.split('|') {
-              let t = part.trim();
-              if !t.is_empty() {
-                positional.push(t.to_string());
-              }
-            }
-          } else {
-            optional.push(format!("--{}", p.name));
-            optional.push(p.value.clone());
-          }
-        }
+        push_command_param(p, &mut positional, &mut optional);
       }
       let supports_delimiter = !matches!(name, "from" | "range" | "eval" | "run");
       if supports_delimiter && i == 0 {
@@ -1756,5 +1750,28 @@ mod tests {
       result.output.len()
     );
     assert_eq!(result.output.lines().count(), 80_001);
+  }
+
+  #[test]
+  fn positional_true_value_is_an_argument_not_a_flag() {
+    let expr = CommandParameter {
+      name: "expression".to_string(),
+      value: "true".to_string(),
+      is_positional: Some(true),
+    };
+    let (mut pos, mut opt) = (Vec::new(), Vec::new());
+    push_command_param(&expr, &mut pos, &mut opt);
+    assert_eq!(pos, vec!["true"]);
+    assert!(opt.is_empty());
+
+    let flag = CommandParameter {
+      name: "no-headers".to_string(),
+      value: "true".to_string(),
+      is_positional: None,
+    };
+    let (mut pos, mut opt) = (Vec::new(), Vec::new());
+    push_command_param(&flag, &mut pos, &mut opt);
+    assert!(pos.is_empty());
+    assert_eq!(opt, vec!["--no-headers"]);
   }
 }

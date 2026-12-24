@@ -20,6 +20,7 @@ pub struct PipelineOutcome {
 
 pub enum AppEvent {
   CsvLoaded {
+    tab_id: String,
     path: String,
     result: Result<CsvData, String>,
   },
@@ -30,9 +31,13 @@ pub enum AppEvent {
     elapsed_ms: u64,
   },
   CsvExported {
+    tab_id: String,
     path: String,
     result: Result<(), String>,
   },
+  SampleReady(Result<String, String>),
+  HistoryLoaded(Result<String, String>),
+  HistoryCleared(Result<(), String>),
 }
 
 /// Build the `xan filter <expression>` command list for the M1 vertical slice.
@@ -93,7 +98,13 @@ impl TaskEngine {
   }
 
   /// Read a CSV preview through the core crate (no Tauri command layer).
-  pub fn open_csv(&mut self, path: String, fallback_delimiter: String, force_delimiter: bool) {
+  pub fn open_csv(
+    &mut self,
+    tab_id: String,
+    path: String,
+    fallback_delimiter: String,
+    force_delimiter: bool,
+  ) {
     self.pending += 1;
     let tx = self.tx.clone();
     self.runtime.spawn(async move {
@@ -109,7 +120,50 @@ impl TaskEngine {
         Some(50),
       )
       .await;
-      let _ = tx.send(AppEvent::CsvLoaded { path, result });
+      let _ = tx.send(AppEvent::CsvLoaded {
+        tab_id,
+        path,
+        result,
+      });
+    });
+  }
+
+  pub fn ensure_sample_data(&mut self) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::samples::ensure_sample_data().await;
+      let _ = tx.send(AppEvent::SampleReady(result));
+    });
+  }
+
+  pub fn load_history(&mut self) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::storage::load_execution_history(Some(100)).await;
+      let _ = tx.send(AppEvent::HistoryLoaded(result));
+    });
+  }
+
+  pub fn clear_history(&mut self) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::storage::clear_execution_history().await;
+      let _ = tx.send(AppEvent::HistoryCleared(result));
+    });
+  }
+
+  pub fn save_history(&self, entry: String) {
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::storage::save_execution_history(entry).await;
+    });
+  }
+
+  pub fn append_log(&self, entry: easycsv_core::logs::LogAppendEntry) {
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::logs::append_log(entry).await;
     });
   }
 
@@ -185,14 +239,18 @@ impl TaskEngine {
     easycsv_core::pipeline::cancel_pipeline(run_id.to_string());
   }
 
-  pub fn export_csv(&mut self, path: String, content: String) {
+  pub fn export_csv(&mut self, tab_id: String, path: String, content: String) {
     self.pending += 1;
     let tx = self.tx.clone();
     self.runtime.spawn(async move {
       let result = tokio::fs::write(&path, content.as_bytes())
         .await
         .map_err(|error| error.to_string());
-      let _ = tx.send(AppEvent::CsvExported { path, result });
+      let _ = tx.send(AppEvent::CsvExported {
+        tab_id,
+        path,
+        result,
+      });
     });
   }
 

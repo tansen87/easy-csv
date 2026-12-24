@@ -5,4 +5,4 @@ pub mod model;
 pub mod snapshot;
 
 pub use canvas::{FlowFileInfo, FlowState};
-pub use model::Tool;
+pub use model::{NodeId, Tool};
