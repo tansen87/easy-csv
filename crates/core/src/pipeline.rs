@@ -449,33 +449,53 @@ pub async fn execute_xan_pipeline(
             first_step_id,
           )
         } else {
-          {
-            let mut stdin = first_child
-              .stdin
-              .take()
-              .ok_or("Failed to get stdin handle")?;
+          // Feed the input file from a thread so stdout/stderr are drained at the
+          // same time (`wait_with_cancel` starts the reader threads). Feeding
+          // synchronously deadlocks once the child's stdout pipe fills up (a
+          // single filter/select on a large CSV) and also blocks cancellation.
+          let mut stdin = first_child
+            .stdin
+            .take()
+            .ok_or("Failed to get stdin handle")?;
+          let mut input_file = input_file_handle.take().unwrap();
+          let feed_flag = Arc::clone(&exec_flag);
+          let feed_errors: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+          let feed_errors_clone = Arc::clone(&feed_errors);
+          let feeder = thread::spawn(move || {
             let mut buffer = vec![0; 256 * 1024];
-            let mut file = input_file_handle.take().unwrap();
             loop {
-              if exec_flag.load(Ordering::Relaxed) {
+              if feed_flag.load(Ordering::Relaxed) {
                 break;
               }
-              match file.read(&mut buffer) {
+              match input_file.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
                   if let Err(e) = stdin.write_all(&buffer[..n]) {
                     if e.kind() != ErrorKind::BrokenPipe {
-                      return Err(format!("Write to stdin failed: {}", e));
+                      if let Ok(mut guard) = feed_errors_clone.lock() {
+                        guard.push(format!("Write to stdin failed: {}", e));
+                      }
                     }
                     break;
                   }
                 }
-                Err(e) => return Err(format!("Read input file failed: {}", e)),
+                Err(e) => {
+                  if let Ok(mut guard) = feed_errors_clone.lock() {
+                    guard.push(format!("Read input file failed: {}", e));
+                  }
+                  break;
+                }
               }
             }
-          }
+          });
 
-          wait_with_cancel(first_child, exec_flag.as_ref()).and_then(|output| {
+          let result = wait_with_cancel(first_child, exec_flag.as_ref());
+          let _ = feeder.join();
+          let write_error = feed_errors
+            .lock()
+            .ok()
+            .and_then(|guard| guard.first().cloned());
+          result.and_then(|output| {
             let mut step_errors = HashMap::new();
             if !output.status.success() {
               let stderr = String::from_utf8_lossy(&output.stderr).to_string();
@@ -483,6 +503,12 @@ pub async fn execute_xan_pipeline(
                 if let Some(id) = first_step_id {
                   step_errors.insert(id.to_string(), stderr);
                 }
+              }
+            }
+            if let Some(error) = write_error {
+              // Only surface stdin errors when the command itself did not report one.
+              if step_errors.is_empty() {
+                return Err(error);
               }
             }
             Ok((output, step_errors))
@@ -1659,5 +1685,76 @@ mod tests {
   fn sanitize_run_id_keeps_only_safe_characters() {
     assert_eq!(sanitize_run_id("tab-1_1727-abc"), "tab-1_1727-abc");
     assert_eq!(sanitize_run_id("tab/1:2"), "tab_1_2");
+  }
+
+  /// M1 regression: a single streaming command must drain stdout while stdin is
+  /// still being fed. Feeding stdin synchronously deadlocked as soon as the
+  /// output exceeded the OS pipe buffer (e.g. filtering a 46 MB CSV).
+  #[tokio::test]
+  async fn single_filter_with_large_output_does_not_deadlock() {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let exe_name = if cfg!(target_os = "windows") {
+      "xan.exe"
+    } else {
+      "xan"
+    };
+    let candidates = [
+      manifest
+        .join("resources/plugins/windows-x86_64")
+        .join(exe_name),
+      manifest
+        .join("../../src-tauri/resources/plugins/windows-x86_64")
+        .join(exe_name),
+    ];
+    let Some(source) = candidates.iter().find(|path| path.is_file()) else {
+      return;
+    };
+    let destination = crate::plugins::get_plugin_dir().join(exe_name);
+    if !destination.is_file() {
+      std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+      std::fs::copy(source, &destination).unwrap();
+    }
+
+    let dir = std::env::temp_dir().join(format!("easycsv-large-single-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let csv = dir.join("large.csv");
+    let mut text = String::from("id,qty,note\n");
+    for i in 0..80_000 {
+      text.push_str(&format!(
+        "{i},{},{}\n",
+        i % 9 + 1,
+        "abcdefghijklmnopqrstuvwxyz"
+      ));
+    }
+    std::fs::write(&csv, text).unwrap();
+
+    let commands = vec![PipelineCommand {
+      name: "filter".to_string(),
+      id: Some("filter-1".to_string()),
+      parameters: vec![CommandParameter {
+        name: "expression".to_string(),
+        value: "qty > 0".to_string(),
+        is_positional: Some(true),
+      }],
+    }];
+    let result = execute_xan_pipeline(
+      commands,
+      csv.to_string_lossy().to_string(),
+      None,
+      ",".to_string(),
+      None,
+      format!("test-large-single-{}", std::process::id()),
+    )
+    .await
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(result.success, "filter failed: {}", result.error);
+    assert!(
+      result.output.len() > 2 * 1024 * 1024,
+      "expected a >2 MB output to exercise pipe backpressure, got {} bytes",
+      result.output.len()
+    );
+    assert_eq!(result.output.lines().count(), 80_001);
   }
 }

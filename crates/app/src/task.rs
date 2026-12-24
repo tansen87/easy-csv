@@ -1,21 +1,69 @@
 //! Background task runtime and event channel.
 //!
-//! M0 proves the architecture used by later milestones: work runs on a tokio
-//! runtime off the UI thread and reports back through `mpsc::Sender<AppEvent>`;
-//! the immediate-mode UI drains events at the start of a frame.
+//! Work runs on a tokio runtime off the UI thread and reports back through
+//! `mpsc::Sender<AppEvent>`; the immediate-mode UI drains events at the start of
+//! a frame and requests repaint while tasks are pending.
 
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Instant;
 
-use easycsv_core::csv::CsvData;
+use easycsv_core::csv::{CsvData, ParsedTable};
+use easycsv_core::pipeline::{CommandParameter, ExecutionResult, PipelineCommand};
 use tokio::runtime::Runtime;
 
-#[derive(Debug)]
+pub struct PipelineOutcome {
+  pub execution: ExecutionResult,
+  pub table: Option<ParsedTable>,
+  pub parse_error: Option<String>,
+}
+
 pub enum AppEvent {
   CsvLoaded {
     path: String,
     result: Result<CsvData, String>,
   },
   XanChecked(bool),
+  PipelineFinished {
+    run_id: String,
+    result: Result<PipelineOutcome, String>,
+    elapsed_ms: u64,
+  },
+  CsvExported {
+    path: String,
+    result: Result<(), String>,
+  },
+}
+
+/// Build the `xan filter <expression>` command list for the M1 vertical slice.
+pub fn build_filter_commands(expressions: &[String]) -> Vec<PipelineCommand> {
+  expressions
+    .iter()
+    .enumerate()
+    .map(|(index, expression)| PipelineCommand {
+      name: "filter".to_string(),
+      id: Some(format!("filter-{}", index + 1)),
+      parameters: vec![CommandParameter {
+        name: "expression".to_string(),
+        value: expression.trim().to_string(),
+        is_positional: Some(true),
+      }],
+    })
+    .collect()
+}
+
+/// Default export filename beside the source CSV: `<stem>_filtered.csv`.
+pub fn default_export_name(input_path: &str) -> String {
+  let stem = Path::new(input_path)
+    .file_stem()
+    .and_then(|value| value.to_str())
+    .filter(|value| !value.is_empty())
+    .unwrap_or("output");
+  format!("{stem}_filtered.csv")
+}
+
+pub fn parent_dir(input_path: &str) -> Option<PathBuf> {
+  Path::new(input_path).parent().map(|path| path.to_path_buf())
 }
 
 pub struct TaskEngine {
@@ -72,7 +120,81 @@ impl TaskEngine {
     });
   }
 
-  /// Drain all completed events; both events are terminal notifications.
+  /// Execute the filter steps through `easycsv_core::pipeline` and parse the
+  /// result for the table. `max_output_bytes = None` keeps the export exact for
+  /// M1; streaming export for large files is deferred to a later milestone.
+  pub fn run_filters(
+    &mut self,
+    run_id: String,
+    input_path: String,
+    delimiter: String,
+    no_headers: bool,
+    expressions: Vec<String>,
+  ) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    let commands = build_filter_commands(&expressions);
+    self.runtime.spawn(async move {
+      let started = Instant::now();
+      let execution = easycsv_core::pipeline::execute_xan_pipeline(
+        commands,
+        input_path,
+        None,
+        delimiter.clone(),
+        None,
+        run_id.clone(),
+      )
+      .await;
+      let elapsed_ms = started.elapsed().as_millis() as u64;
+      let result = match execution {
+        Ok(execution) => {
+          let (table, parse_error) = if execution.success {
+            match easycsv_core::csv::parse_csv_text(
+              execution.output.clone(),
+              Some(delimiter),
+              Some(!no_headers),
+              Some(50_000),
+            )
+            .await
+            {
+              Ok(table) => (Some(table), None),
+              Err(error) => (None, Some(error)),
+            }
+          } else {
+            (None, None)
+          };
+          Ok(PipelineOutcome {
+            execution,
+            table,
+            parse_error,
+          })
+        }
+        Err(error) => Err(error),
+      };
+      let _ = tx.send(AppEvent::PipelineFinished {
+        run_id,
+        result,
+        elapsed_ms,
+      });
+    });
+  }
+
+  pub fn cancel_run(&self, run_id: &str) {
+    easycsv_core::pipeline::cancel_pipeline(run_id.to_string());
+  }
+
+  pub fn export_csv(&mut self, path: String, content: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = tokio::fs::write(&path, content.as_bytes())
+        .await
+        .map_err(|error| error.to_string());
+      let _ = tx.send(AppEvent::CsvExported { path, result });
+    });
+  }
+
+  /// Drain all completed events; every event is a terminal notification.
   pub fn drain(&mut self) -> Vec<AppEvent> {
     let mut out = Vec::new();
     while let Ok(event) = self.rx.try_recv() {
@@ -90,5 +212,38 @@ impl TaskEngine {
 impl Default for TaskEngine {
   fn default() -> Self {
     Self::new()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn filter_commands_are_sequential_positional_expressions() {
+    let commands = build_filter_commands(&[
+      "amount > 100".to_string(),
+      "  region == \"West\"  ".to_string(),
+    ]);
+    assert_eq!(commands.len(), 2);
+    assert!(commands.iter().all(|command| command.name == "filter"));
+    assert_eq!(commands[0].id.as_deref(), Some("filter-1"));
+    assert_eq!(commands[1].id.as_deref(), Some("filter-2"));
+    assert_eq!(commands[0].parameters[0].name, "expression");
+    assert_eq!(commands[0].parameters[0].value, "amount > 100");
+    assert_eq!(commands[1].parameters[0].value, "region == \"West\"");
+    assert_eq!(commands[0].parameters[0].is_positional, Some(true));
+  }
+
+  #[test]
+  fn default_export_name_sits_beside_the_source() {
+    assert_eq!(
+      default_export_name(r"D:\data\sales 2026.csv"),
+      "sales 2026_filtered.csv"
+    );
+    assert_eq!(
+      parent_dir(r"D:\data\sales 2026.csv").as_deref(),
+      Some(Path::new(r"D:\data"))
+    );
   }
 }

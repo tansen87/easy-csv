@@ -1,6 +1,6 @@
 # 096 · 原生 UI 迁移实施计划（Tauri + React → CPUI）
 
-> **实施计划（待拍板 → M0 已实施）· 2026-12-24**
+> **实施计划（待拍板 → M0/M1 已实施）· 2026-12-24**
 > 前置文档：`094_native-ui-migration-assessment.md`（可行性评估）、`095_cpui-flow-canvas.md`（画布设计）、CPUI 0.4.3 + 右键按住补丁 + `flow_canvas` PoC（已实测）。
 >
 > **本轮已拍板的三条**：① 切割掉落的两片**必须保留卡片文字与内容**；② 切刀时系统光标无法隐藏可忽略；③ PoC 的切割几何修正（按矩形中心排序，干净两半）保留。
@@ -368,3 +368,34 @@ UI 线程（CPUI 每帧）
 3. 数据目录兼容性有一处已确认 `config.db` 可读；`localStorage` 展示偏好（主题/语言/view-mode）导入尚未做（留 M5 设置迁移）。
 4. 自绘标题栏/托盘/单实例/自定义窗口按钮尚未做（按计划 M6）；M0 使用 CPUI 默认窗口边框。
 5. 下一步 M1：在 `crates/app` 上接 `pipeline`/xan 执行、添加 `filter` 步骤、结果表与导出 CSV；为 `cpui-test` 引入 harness 与截图基线（评估是否需要网络拉取 `cpui-test`）。
+
+---
+
+## 12. M1 实施记录（2026-12-24）
+
+**状态：M1 垂直切片已完成（本地工作区，未提交 Git）。**
+
+| 项 | 实际落地 |
+|---|---|
+| 筛选步骤 | `crates/app/src/app.rs` 增加 `steps: Vec<FilterStep>`：`添加 Filter 步骤` / 每步 `filter` 表达式输入框（CPUI `text_input`，支持多步、回车提交）/ `移除`；Enter 在输入框内触发运行。 |
+| 执行 | `task.rs` 新增 `build_filter_commands`（`xan filter "<expr>"`，positional expression、步骤 id `filter-N`）与 `TaskEngine::run_filters`：后台 tokio 调 `easycsv_core::pipeline::execute_xan_pipeline`，结果再用 `easycsv_core::csv::parse_csv_text` 解析为结果表（上限 50,000 行，`truncated` 提示）；`run_id` 贯通 `cancel_pipeline` 取消。 |
+| 结果/错误/取消 | 运行中显示 spinner + 计时 + `取消` 按钮；取消后清空结果并显示「已取消运行」；xan 失败（如 `nope == 1` 找不到列、表达式语法错误）在结果区显示完整多行错误卡、状态栏只保留单行摘要；结果区与源文件预览可互相切换。 |
+| 导出 CSV | `导出 CSV` 打开 CPUI 保存对话框（默认 `<源文件名>_filtered.csv`、目录=源文件目录），后台 `tokio::fs::write` 写出完整 `ExecutionResult.output`，状态栏显示「已导出 CSV 到 …」；M1 为精确导出传 `max_output_bytes = None`（超大结果流式导出留后续里程碑）。 |
+| UI / i18n | 顶部徽标与窗口标题改为 M1（`Easy Csv — Native M1`）；中英新增筛选/运行/取消/导出/错误/截断等约 29 个 key；空状态文案更新为 M1 流程；状态栏错误摘要用 `one_line()` 防止多行撑高底栏。 |
+| **核心 Bug 修复（重要）** | `crates/core/src/pipeline.rs` 单命令路径原先在 `spawn_blocking` 内**同步**把输入文件写入子进程 stdin，之后才启动 stdout/stderr 读取线程：输出超过 OS 管道缓冲（实测 46 MB CSV 的 `xan filter`）即**死锁**，且 `stdin.write_all` 阻塞时**取消也无法生效**。现改为独立 feeder 线程写 stdin，同时 `wait_with_cancel` 并行 drain stdout/stderr 并检查取消标志；子进程被 kill 后 feeder 以 BrokenPipe 退出。新增回归测试 `single_filter_with_large_output_does_not_deadlock`（80,000 行 / >2 MB 输出，本地有 xan 时运行、CI 无 xan 时跳过）。旧 Tauri 壳复用同一 core，同时受益。 |
+| 验证 | `cargo test --locked -p easycsv-core --lib`：**218 passed**（含新增大输出回归）；`cargo test --locked -p easycsv-app`：**4 passed**；旧 `src-tauri`：`cargo test --lib` **22 passed**、`cargo check --locked` 通过。 |
+| 实机验证（Windows） | ① 打开含中文表头的示例 CSV（`日期/地区/品类/金额/数量`）并预览前 50 行，中文表头正常；② 添加 filter 步骤，键盘逐字输入 `year == 2026` 运行：100 行结果、72.0 ms；③ 输入 `nope == 1`：结果区错误卡 + 单行状态栏错误摘要；④ 中文 Unicode 文本可粘贴进表达式框（CPUI `text_input` 正常；`金额 > 100` 被 xan 拒绝是 xan 表达式标识符语法，不是输入层问题）；⑤ 导出 CSV 到默认文件名，落盘 9,775 bytes 且内容正确；⑥ 46 MB / 200 万行 CSV：预览 50 行正常，`amount == 100` 过滤得 11,111 行、**188.0 ms**；中途点击取消 → 「已取消运行」并恢复预览/步骤（取消路径生效）；结果/源文件切换正常。 |
+
+**性能基线（本机 dev 构建，供后续回归参考）**
+
+| 场景 | 数据 | 耗时 |
+|---|---|---|
+| 小文件 filter（含 xan 启动） | 100 行 | ~72 ms |
+| 大文件 filter | 2,000,000 行 / 45.9 MB | **188 ms**（11,111 行结果） |
+| 大文件预览 | 45.9 MB | 预览读取前 50 行正常（无明显等待） |
+
+**M1 遗留 / 注意**
+1. `cpui-test` harness 暂未接入（crates.io 缓存/离线环境未准备好该 crate）；M1 用纯逻辑单测 + 手工实机脚本与截图验证（截图在 `target/m1_*.png`，未入库）；建议在 M2 切换 patched CPUI fork 时一并引入 `cpui-test` 做交互/截图基线。
+2. 运行结果目前整段读入内存（`max_output_bytes = None`），仅适合中等输出；M3 结果/导出需要改为流式写临时文件 + 抽样预览（对齐现版 `MAX_OUTPUT_BYTES` + `output` 参数直写）。
+3. 筛选仅实现 `filter` 单命令；M2 才接入画布与完整 61+ 命令参数面板。中文 IME 候选窗/组字尚未用真实输入法自动化跑过（CPUI `text_input` 标准能力，Unicode 文本已验证），M2 前需人工确认一次。
+4. 测试用 `xan.exe` 放在 `target/debug/plugins/windows-x86_64/`（target 已忽略），未改动仓库分发资源。

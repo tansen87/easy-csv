@@ -44,8 +44,8 @@ impl Language {
 
 pub fn t(locale: Locale, key: &str) -> &'static str {
   match (locale, key) {
-    (Locale::Zh, "native_preview") => "原生壳 M0",
-    (Locale::En, "native_preview") => "Native M0",
+    (Locale::Zh, "native_preview") => "原生壳 M1",
+    (Locale::En, "native_preview") => "Native M1",
     (Locale::Zh, "open_file") => "打开 CSV",
     (Locale::En, "open_file") => "Open CSV",
     (Locale::Zh, "language") => "语言",
@@ -66,9 +66,11 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "xan_missing") => "xan not found (add it to plugins dir or PATH)",
     (Locale::Zh, "empty_title") => "打开一个 CSV 文件开始",
     (Locale::En, "empty_title") => "Open a CSV file to start",
-    (Locale::Zh, "empty_body") => "M0 垂直切片：文件对话框 → 直接调用 easycsv-core 读取前 50 行 → 预览表格。",
+    (Locale::Zh, "empty_body") => {
+      "M1 垂直切片：打开 CSV → 添加 filter 步骤 → 执行 xan → 结果表 → 导出 CSV。"
+    }
     (Locale::En, "empty_body") => {
-      "M0 vertical slice: file dialog → easycsv-core reads the first 50 rows → preview table."
+      "M1 vertical slice: open CSV → add a filter step → run xan → result table → export CSV."
     }
     (Locale::Zh, "loading") => "正在读取文件…",
     (Locale::En, "loading") => "Reading file…",
@@ -98,6 +100,60 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "settings_loaded") => "Loaded config.db; default delimiter",
     (Locale::Zh, "shell_footer") => "原生壳 · 复用 easycsv-core · CPUI 0.4.3",
     (Locale::En, "shell_footer") => "Native shell · easycsv-core · CPUI 0.4.3",
+    (Locale::Zh, "steps_title") => "管道步骤",
+    (Locale::En, "steps_title") => "Pipeline steps",
+    (Locale::Zh, "add_filter") => "添加 Filter 步骤",
+    (Locale::En, "add_filter") => "Add filter step",
+    (Locale::Zh, "filter_placeholder") => "筛选表达式，例如：amount > 100",
+    (Locale::En, "filter_placeholder") => "Filter expression, e.g. amount > 100",
+    (Locale::Zh, "remove") => "移除",
+    (Locale::En, "remove") => "Remove",
+    (Locale::Zh, "steps_empty_hint") => "还没有步骤：点「添加 Filter 步骤」创建一个 xan filter 步骤。",
+    (Locale::En, "steps_empty_hint") => {
+      "No steps yet: click Add filter step to create an xan filter step."
+    }
+    (Locale::Zh, "run") => "运行",
+    (Locale::En, "run") => "Run",
+    (Locale::Zh, "running") => "运行中",
+    (Locale::En, "running") => "Running",
+    (Locale::Zh, "cancel") => "取消",
+    (Locale::En, "cancel") => "Cancel",
+    (Locale::Zh, "export_csv") => "导出 CSV",
+    (Locale::En, "export_csv") => "Export CSV",
+    (Locale::Zh, "view_source") => "源文件预览",
+    (Locale::En, "view_source") => "Source preview",
+    (Locale::Zh, "view_result") => "运行结果",
+    (Locale::En, "view_result") => "Result",
+    (Locale::Zh, "filter_expr_required") => "请填写筛选表达式（不能为空或只有空白）",
+    (Locale::En, "filter_expr_required") => "Enter a filter expression (not empty or whitespace)",
+    (Locale::Zh, "no_file") => "请先打开 CSV 文件",
+    (Locale::En, "no_file") => "Open a CSV file first",
+    (Locale::Zh, "no_steps") => "请先添加至少一个 Filter 步骤",
+    (Locale::En, "no_steps") => "Add at least one filter step first",
+    (Locale::Zh, "xan_needed") => "未找到 xan，无法运行筛选",
+    (Locale::En, "xan_needed") => "xan not found; cannot run the filter",
+    (Locale::Zh, "run_failed") => "运行失败",
+    (Locale::En, "run_failed") => "Run failed",
+    (Locale::Zh, "run_cancelled") => "已取消运行",
+    (Locale::En, "run_cancelled") => "Run cancelled",
+    (Locale::Zh, "run_ok") => "运行完成",
+    (Locale::En, "run_ok") => "Run finished",
+    (Locale::Zh, "result_rows") => "结果行数",
+    (Locale::En, "result_rows") => "result rows",
+    (Locale::Zh, "result_truncated") => "结果超过 50,000 行，仅显示前 50,000 行（导出仍为完整结果）",
+    (Locale::En, "result_truncated") => {
+      "Result exceeds 50,000 rows; showing the first 50,000 (export still has all rows)"
+    }
+    (Locale::Zh, "exporting") => "正在导出…",
+    (Locale::En, "exporting") => "Exporting…",
+    (Locale::Zh, "export_done") => "已导出 CSV 到",
+    (Locale::En, "export_done") => "Exported CSV to",
+    (Locale::Zh, "export_failed") => "导出失败",
+    (Locale::En, "export_failed") => "Export failed",
+    (Locale::Zh, "elapsed") => "耗时",
+    (Locale::En, "elapsed") => "elapsed",
+    (Locale::Zh, "parse_failed") => "结果解析失败",
+    (Locale::En, "parse_failed") => "Could not parse result",
     _ => "?",
   }
 }
@@ -131,6 +187,31 @@ mod tests {
       "source_fallback",
       "settings_loaded",
       "shell_footer",
+      "steps_title",
+      "add_filter",
+      "filter_placeholder",
+      "remove",
+      "steps_empty_hint",
+      "run",
+      "running",
+      "cancel",
+      "export_csv",
+      "view_source",
+      "view_result",
+      "filter_expr_required",
+      "no_file",
+      "no_steps",
+      "xan_needed",
+      "run_failed",
+      "run_cancelled",
+      "run_ok",
+      "result_rows",
+      "result_truncated",
+      "exporting",
+      "export_done",
+      "export_failed",
+      "elapsed",
+      "parse_failed",
     ];
     for key in keys {
       for locale in [Locale::Zh, Locale::En] {
