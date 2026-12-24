@@ -63,20 +63,22 @@ Easy CSV 是一个基于 **Tauri v2** 的桌面应用,提供可视化界面来�
 | `crates/core/src/convert.rs` / `crates/core/src/config.rs` | core 统一格式转换（`scan_convert_sources`/`convert_files`/`cancel_convert`/`.part` 原子落盘/`ConvertProgressEvent` 可反序列化）与 `get/set/clear_convert_last_record`（config.db 存上次转换记录，替代旧 localStorage） |
 | `crates/core/src/events.rs` | 业务事件 sink：Tauri wrapper 转原事件名 emit；原生壳转 mpsc 事件通道 |
 | `crates/app/src/main.rs` | `EasyCsvNative` 入口（CPUI 0.4.3 窗口/主题/最小尺寸） |
-| `crates/app/src/app.rs` | 原生壳主 UI（M3/M4）：顶栏/工具下拉菜单（格式转换、转为 Excel、合并工作簿、分离好/坏行、按行拆分、编码转换、CSV 对比、清洗特殊字符、按组枚举）/多标签 strip、活动 tab 渲染（高级画布或简易模式）、右侧 ViewDock 布局与快捷按钮/Alt 1–4、底部 dock 编排、文件/导出/转换/简单工具对话框路由、自动导出与状态栏 |
+| `crates/app/src/app.rs` | 原生壳主 UI（M3/M4）：顶栏/工具下拉菜单（格式转换、转为 Excel、合并工作簿、分离好/坏行、按行拆分、编码转换、CSV 对比、清洗特殊字符、按组枚举、模板、DuckDB 表，运行中显示计时）/多标签 strip、活动 tab 渲染（高级画布或简易模式）、右侧 ViewDock 布局与快捷按钮/Alt 1–4、底部 dock 编排、文件/导出/转换/简单工具/模板/DuckDB 对话框路由、自动导出与状态栏 |
 | `crates/app/src/workbench/mod.rs` | M3 Workbench 状态：TabState 多标签（含 profile/versions/variables 视图状态）、并发运行调度（上限读取 config、FIFO 队列、按 run_id 路由、取消/补位）、ViewPanel 单槽切换、版本 JSON 读写与 FNV 文件路径 pipeline id、日志/执行历史/底部 dock 状态与单测 |
 | `crates/app/src/workbench/render.rs` | M3 主工作台渲染：底部单槽 dock（日志过滤/搜索/全部标签、结果表/错误、运行历史/清空）、简易模式双栏（预览+线性步骤+运行并导出）与表格辅助 |
 | `crates/app/src/workbench/viewdock.rs` | M3 右侧单槽 ViewDock（设计 076 方案 A）：概览（xan stats 列统计）/版本控制（保存/恢复/删除并持久化到 versions/）/数据血缘（select/drop 列追踪）/管道变量（`{{name}}` 引用与取值），40px 页签栏 + 单测 |
-| `crates/app/src/tools/mod.rs` | M4 工具集状态容器（`ToolsState`：格式转换工具 + 启动时从 config.db 读取上次转换记录） |
+| `crates/app/src/tools/mod.rs` | M4 工具集状态容器（`ToolsState`：格式转换 + 简单工具 + 模板 + DuckDB 表；启动时从 config.db 读取上次转换记录） |
 | `crates/app/src/tools/convert.rs` | M4 格式转换工具（设计 093 原生版）：源文件/文件夹扫描（递归、排除、不支持标记）、9 项目标格式主列表（含 LaTeX/NumPy/纯文本）、源目录/指定目录、同名覆写提示、运行进度/取消/逐文件状态、汇总与打开输出目录、上次记录回放与持久化、3 个纯逻辑单测 |
-| `crates/app/src/tools/simple.rs` | M4 其余文件工具统一表单：合并工作簿（三输出形态/sheet 模式/对齐/输出路径）、分离好/坏行、按行拆分、编码转换、CSV 对比、清洗特殊字符、按组枚举；共享 480px 滚动对话框、文件/目录选择、运行态与结果展示、2 个表单校验单测 |
+| `crates/app/src/tools/simple.rs` | M4 其余文件工具统一表单：合并工作簿（三输出形态/sheet 模式/对齐/XLSX-CSV 输出格式/输出路径）、分离好/坏行、按行拆分、编码转换、CSV 对比、清洗特殊字符、按组枚举；共享 480px 滚动对话框、文件/目录选择、运行态与结果展示、2 个表单校验单测 |
+| `crates/app/src/tools/templates.rs` | M4 模板对话框：`TemplateEntry`（graph 字段）解析/序列化、`TemplatesState`、保存当前画布/列表/应用/删除，1 个解析单测 |
+| `crates/app/src/tools/duckdb.rs` | M4 DuckDB 表浏览对话框：选 `.duckdb` 文件、列出表/视图、预览前 50 行前 8 列、加载/错误态 |
 | `crates/app/src/flow/model.rs` | M2 画布数据模型：FlowNode（Input/Filter/Command + command_id/params）/FlowEdge/GraphSnapshot/StepCommand/Gesture/CutAnim/FallingHalf 与节点尺寸、动画时序常量；`extract_placeholders`/`resolve_placeholders` 变量占位符工具（含单测） |
 | `crates/app/src/flow/geometry.rs` | M2 纯几何：四方向锚点与 handle 解析、贝塞尔控制点、线段/矩形/多边形命中、BFS 环检测（含单测） |
 | `crates/app/src/flow/cut.rs` | M2 切刀几何：线段-矩形交点、中心角排序切割多边形、掉落向量与 cubic-bezier、直刀身绘制（含单测） |
 | `crates/app/src/flow/snapshot.rs` | M2 卡片离屏快照：Offscreen 2× 渲染步骤卡片（filter/command 通用 title+body）、预乘 alpha 双线性采样 + 逆变换/多边形裁剪成 Bitmap |
 | `crates/app/src/flow/canvas.rs` | M2 FlowState：真实 CPUI 节点控件（filter + 通用命令）、四方向连线/环检测、拖动/框选/多选/剪贴板/撤销重做、平移/缩放/双击 fit、切刀动画、61 命令搜索面板、命令参数面板（flag/select/文本）、通用 `step_commands_with_vars()` 拓扑排序与变量替换、`variable_refs()`、`graph_json()`/`load_graph_json()`（版本快照）、外部文本框聚焦时让出快捷键 |
 | `crates/app/src/flow/mod.rs` | flow 子模块导出（FlowState/FlowFileInfo/Tool/StepCommand） |
-| `crates/app/src/task.rs` | tokio runtime + mpsc 后台任务通道（`AppEvent`）、通用 `run_commands` 管道执行与导出、`load_profile`（xan stats 解析）/`load_versions`/`save_versions`、`scan_convert_sources`/`convert_files`（`ConvertSink` 转发 convert-progress）/`cancel_convert`/`reveal_paths`/转换上次记录持久化、`run_simple_tool`（`SimpleToolJob` 7 类文件工具结果格式化）、示例数据/执行历史/日志异步桥接 |
+| `crates/app/src/task.rs` | tokio runtime + mpsc 后台任务通道（`AppEvent`）、通用 `run_commands` 管道执行与导出、`load_profile`（xan stats 解析）/`load_versions`/`save_versions`、`scan_convert_sources`/`convert_files`（`ConvertSink` 转发 convert-progress）/`cancel_convert`/`reveal_paths`/转换上次记录持久化、`run_simple_tool`（`SimpleToolJob` 7 类文件工具结果格式化）、`load_templates`/`save_template`/`delete_template`、`list_duckdb_tables`/`read_duckdb_preview`、示例数据/执行历史/日志异步桥接 |
 | `crates/app/src/theme.rs` / `i18n.rs` | 暖色纸面亮暗主题 token / 原生壳中英文表（含 M1/M2 画布与 M3 工作台/ViewDock 文案） |
 | `src-tauri/src/lib.rs` | 旧版 Tauri 壳：Batch B（ai/ai_memory/plugin_install/update）仍在 `src-tauri/src/`；其余模块 `pub use easycsv_core::*` |
 | `src-tauri/src/commands/sink.rs` | `TauriSink`：把 `CoreEvent` 按原事件名与 JSON payload 发给旧版前端 |
@@ -810,3 +812,4 @@ AI 助手前端逻辑,RAG 检索与提示词构建(`services/ai/`):
 | 新增/修改 CLI 插件 | `plugins/<name>/`(独立 crate)+ `src/data/commands/index.ts`(命令定义)+ `src/modules/dialogs/command/forms/pinyin.tsx`(表单)+ `crates/core/src/plugins.rs`(后端注册)+ `src/docs/cmd/<name>.md` 与 `docs/cmd_zh/<name>.md`(帮助文档,改后跑 `pnpm generate-help`)。若要让用户能**应用内下载**它,还要:插件仓库 `easy-csv-plugins` 的 `catalog.json` 加条目 + `plugin_catalog.rs`/`plugin_install.rs`(设计 `docs/design/023_plugin-repository-and-in-app-install.md`) |
 | 修改插件仓库 / 应用内插件下载(**P0 + P1 已实现**;设计 `docs/design/023_plugin-repository-and-in-app-install.md`) | 后端:`crates/core/src/plugin_catalog.rs`(取清单 + 验签 + 12h 缓存 + 防回滚 + **逐源回退**)+ `src-tauri/src/plugin_install.rs`(下载 + 校验 + 原子落盘 + 进度事件 + **取消**)+ `crates/core/src/config.rs`(下载加速前缀的读写与校验)+ `crates/core/plugin-signing.pub`(验签公钥,**支持多把**)+ `crates/core/src/plugins.rs`(`plugins` 表新增四列)。前端:`src/services/plugins/index.ts` + `src/hooks/usePluginCatalog.ts` + `src/modules/plugins/`。**清单源有两条**:GitHub release(权威)+ jsDelivr `@main`(镜像,靠 CI 把 `catalog.json` 提交回 main 才成立) |
 | 修改设置里的插件区(设计 030 §11.11 起是「一插件一行」) | `src/components/setting/PluginSection.tsx`(持有目录,渲染标题行摘要 + 每插件一行 + 下载前缀行 + 卸载确认;`catalogRevision` 变化时重读清单)+ `src/components/setting/PluginEntryRow.tsx`(一个条目 = 一行)+ `src/modules/plugins/DownloadPrefixSetting.tsx`(已改成一行的下载前缀)+ `src/components/setting/{settingsSections,SettingsTabContent}.tsx`(`summary: "plugins"`；插件源跟随「更新」组唯一的 `update-source` 行,无独立插件源行)+ `src/modules/plugins/`(前端)+ `src-tauri/src/{plugin_catalog,plugin_install,plugins,config}.rs`(后端)。已支持下载/更新/卸载/打开目录/**取消下载**/**下载加速前缀**/**GitHub / Gitee 插件源(跟随更新源)**;设计: `docs/design/023_plugin-repository-and-in-app-install.md`、`docs/design/090_gitee-update-source.md` |
+; **§19 M4 第三刀已落地**: 工具运行计时（菜单标题后 `● x.xs`）、格式转换关闭不取消、模板对话框（core templates storage + graph 字段）、DuckDB 表浏览（列表+前 50 行预览，依赖 DuckDB 插件）、合并工作簿 XLSX/CSV 输出格式；app 36 测通过

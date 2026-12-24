@@ -511,3 +511,18 @@ UI 线程（CPUI 每帧）
 | 任务通道 | `SimpleToolJob` 7 变体由 `TaskEngine::run_simple_tool(tool_id, locale, job)` 在 tokio 上执行，结果格式化为多行本地化摘要经 `AppEvent::SimpleToolFinished { tool_id, result }` 返回；`SimpleToolsState::apply_finished` 校验当前 tool_id 后回填。 |
 | 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**222 passed**；`cargo test --offline --locked -p easycsv-app`：**35 passed**（新增简单工具切换重置/必填校验/CSV 对比关键列、合并工作簿 by_sheet 校验 2 测）；Windows 实机：工具菜单完整显示 9 项；打开「按行拆分」→ 通过原生文件选择器选入示例 CSV（219 行）→ 每文件 100 行 → 运行显示「文件数: 3 → .../samples · 行数: 219 · 耗时: 0.00s」并列出 3 个 part 路径，磁盘生成 `easy-csv-sample-sales_part1/2/3.csv`（3625/3630/720 bytes）。其余 6 个工具复用同一骨架与 core 已有单测，未逐个实机跑。截图 `target/m4iter_16_tools_menu_all.png` … `m4iter_18_split_done.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① 简单工具无取消按钮（core 对应 API 未暴露取消，除格式转换外）；② 合并工作簿仅输出 xlsx，输出形态三选在单选/多 sheet 时未支持选输出格式，by_sheet 的 sheet 过滤用逗号文本输入而非勾选列表，高级 source_column/out_delimiter 固定默认；③ CSV 对比仅显示计数，不显示逐行差异表；清洗/按组/分离/编码沿用 core 默认参数（如 quoting/flexible 固定）；④ DuckDB 表、模板对话框、批量筛选/转换、工具运行中计时（077）、失败项复制、拖拽文件进工具仍待 M4 后续；⑤ 每个工具独立对话框而非统一工作台，切换工具会重置表单（不记忆上次输入，除格式转换外）。 |
+
+---
+
+## 19. M4 实施记录（2026-12-24，第三刀：运行计时 + 模板 + DuckDB 表 + 合并输出格式）
+
+**状态：M4 剩余工具对话框与运行态细节已补齐（本地工作区，未提交 Git）；批量筛选/批量转换两个旧画布节点仍保持 native 命令禁用。**
+
+| 项 | 实际落地 |
+|---|---|
+| 工具运行计时（077） | 工具下拉菜单在格式转换或简单工具运行中，在标题后追加 `● x.xs` 实时计时（基于 `ConvertToolState::started_at` / `SimpleToolsState::started_at`）；计时随任务 pending 触发的重绘刷新；简单工具运行中关闭对话框不中止任务，重新从菜单打开同一工具可继续查看运行/结果；格式转换关闭对话框不再自动取消，只能点取消按钮，重开可恢复进度/汇总。未实现独立右对齐计时列（CPUI `menu_item` 仅文本），以标题后缀近似。 |
+| 模板对话框 | 新增 `tools/templates.rs` + `TemplateEntry {id,name,description,created,updated,graph}`；`TaskEngine::{load_templates,save_template,delete_template}` 走 core `storage::{load,save,delete}_pipeline_template` 并回发 `AppEvent::TemplatesLoaded`；对话框支持保存当前活动画布为模板（空名称/空画布本地校验；取 `FlowState::graph_json()`）、列出模板（名称/更新时间/说明）、应用（`load_graph_json` 回填活动 tab 并 invalidate 结果，运行中禁用）与删除；另加 1 个解析单测。旧版 React 模板使用 `snapshot` 字段，本轮原生只读/写 `graph` 字段，未做双向兼容。 |
+| DuckDB 表浏览 | 新增 `tools/duckdb.rs` + `DuckdbState`；工具菜单新增「DuckDB 表」，支持输入或 `FileDialog::open_file` 选 `.duckdb/.ddb`，`TaskEngine::list_duckdb_tables` 调 core `tabular::list_duckdb_tables` 列出 schema.name/kind，点击表触发 `read_duckdb_preview`（core `read_tabular_file(table=Some, limit=50)`）显示前 50 行、前 8 列；加载 spinner 与错误红字展示。本机 `target/debug/plugins/windows-x86_64/` 仅 `xan.exe` 无 DuckDB 插件，实机只能验证打开对话框与缺插件错误路径，真实表浏览依赖插件安装。 |
+| 合并工作簿输出格式 | `SimpleToolsState` 增加 `output_format`（默认 `xlsx`）；非 `multi_sheet` 时表单显示 XLSX/CSV 下拉，输出默认文件名/扩展名随格式变化；`multi_sheet` 强制 `xlsx`；`ExcelMergeRequest.output_format` 使用有效格式。 |
+| 验证 | `cargo test --offline --locked -p easycsv-app`：**36 passed**（新增模板 JSON 往返/坏负载解析 1 测）；`cargo fmt -p easycsv-app` 已跑；Windows 实机：工具菜单显示 11 项（含模板、DuckDB 表）；打开模板对话框，输入名称后空画布保存提示「当前画布没有可保存的步骤」；模板保存/应用与 DuckDB 列表未做完整实机自动化。截图 `target/m4iter_19_menu_final.png`、`m4iter_20_templates.png`、`m4iter_21_templates_save.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① 批量筛选/批量转换（旧 `batch-search`/`batch-from`/`batch-to`）仍为画布 native 命令，未接原生工具；② DuckDB 预览只显示前 8 列/前 50 行且本机缺插件未做端到端；③ 模板未兼容旧 `snapshot`，保存操作不阻止覆盖同名模板；④ 简单工具无取消；⑤ 格式转换关闭对话框后重开可恢复状态，但应用退出会丢失运行中任务（与旧版一致）。 |

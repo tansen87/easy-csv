@@ -1088,9 +1088,8 @@ pub fn render_convert_dialog(
     ui.close_dialog(CONVERT_DIALOG_KEY);
   }
   if ui.dialog_dismissed(CONVERT_DIALOG_KEY) {
-    if let Some(run_id) = tool.cancel_requested() {
-      actions.cancel = Some(run_id);
-    }
+    // Closing the dialog does not cancel the running batch (design 077): the
+    // menu keeps showing its timer and reopening restores progress/result.
   }
   actions
 }

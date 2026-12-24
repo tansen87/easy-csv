@@ -16,6 +16,7 @@ use easycsv_core::csv::{CsvData, ParsedTable};
 use easycsv_core::events::{CoreEvent, EventSink};
 use easycsv_core::excel_merge::ExcelMergeRequest;
 use easycsv_core::pipeline::{CommandParameter, ExecutionResult, PipelineCommand};
+use easycsv_core::tabular::{DuckdbTableInfo, TabularData};
 
 use crate::i18n::{Locale, t};
 use tokio::runtime::Runtime;
@@ -68,6 +69,9 @@ pub enum AppEvent {
     tool_id: String,
     result: Result<String, String>,
   },
+  TemplatesLoaded(Result<String, String>),
+  DuckdbTablesLoaded(Result<Vec<DuckdbTableInfo>, String>),
+  DuckdbPreviewLoaded(Result<TabularData, String>),
 }
 
 /// Single-shot file tool jobs (M4 remaining tools) executed off the UI thread.
@@ -348,6 +352,64 @@ impl TaskEngine {
   pub fn clear_convert_last_record(&self) {
     self.runtime.spawn(async move {
       let _ = easycsv_core::config::clear_convert_last_record();
+    });
+  }
+
+  pub fn load_templates(&mut self) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::storage::load_pipeline_templates().await;
+      let _ = tx.send(AppEvent::TemplatesLoaded(result));
+    });
+  }
+
+  pub fn save_template(&mut self, template: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = match easycsv_core::storage::save_pipeline_template(template).await {
+        Ok(()) => easycsv_core::storage::load_pipeline_templates().await,
+        Err(error) => Err(error),
+      };
+      let _ = tx.send(AppEvent::TemplatesLoaded(result));
+    });
+  }
+
+  pub fn delete_template(&mut self, id: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = match easycsv_core::storage::delete_pipeline_template(id).await {
+        Ok(()) => easycsv_core::storage::load_pipeline_templates().await,
+        Err(error) => Err(error),
+      };
+      let _ = tx.send(AppEvent::TemplatesLoaded(result));
+    });
+  }
+
+  pub fn list_duckdb_tables(&mut self, path: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::tabular::list_duckdb_tables(path).await;
+      let _ = tx.send(AppEvent::DuckdbTablesLoaded(result));
+    });
+  }
+
+  pub fn read_duckdb_preview(&mut self, path: String, table: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::tabular::read_tabular_file(
+        path,
+        Some(table),
+        None,
+        Some(",".to_string()),
+        Some(50),
+      )
+      .await;
+      let _ = tx.send(AppEvent::DuckdbPreviewLoaded(result));
     });
   }
 

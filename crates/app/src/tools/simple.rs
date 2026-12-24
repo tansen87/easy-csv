@@ -120,6 +120,7 @@ pub struct SimpleToolsState {
   pub sheet_name: String,
   pub sheet_filter: String,
   pub align: String,
+  pub output_format: String,
   pub running: bool,
   pub started_at: Option<Instant>,
   pub result: Option<Result<String, String>>,
@@ -158,6 +159,7 @@ impl Default for SimpleToolsState {
       sheet_name: String::new(),
       sheet_filter: String::new(),
       align: "union".to_string(),
+      output_format: "xlsx".to_string(),
       running: false,
       started_at: None,
       result: None,
@@ -289,16 +291,14 @@ impl SimpleToolsState {
             })
             .unwrap_or_default();
           if base.is_empty() {
-            "merged_output.xlsx".to_string()
+            format!("merged_output.{}", self.output_format)
           } else {
-            Path::new(&base)
-              .join(if self.output_shape == "multi_sheet" {
-                "merged_multi.xlsx"
-              } else {
-                "merged_output.xlsx"
-              })
-              .display()
-              .to_string()
+            let file_name = if self.output_shape == "multi_sheet" {
+              "merged_multi.xlsx".to_string()
+            } else {
+              format!("merged_output.{}", self.output_format)
+            };
+            Path::new(&base).join(file_name).display().to_string()
           }
         }
       }
@@ -338,11 +338,17 @@ impl SimpleToolsState {
         if self.output_shape == "by_sheet" && sheet_filter.is_empty() {
           return Err(t(locale, "tool_error_sheet_filter").to_string());
         }
-        let out = self.output_or_suggested();
-        if out.is_empty() {
-          return Err(t(locale, "tool_error_need_output").to_string());
-        }
         let shape = self.output_shape.clone();
+        let effective_format = if shape == "multi_sheet" {
+          "xlsx".to_string()
+        } else {
+          self.output_format.clone()
+        };
+        let out = if self.out_path.trim().is_empty() {
+          self.suggested_output()
+        } else {
+          self.out_path.trim().to_string()
+        };
         let request = ExcelMergeRequest {
           output_shape: shape.clone(),
           roots: self.roots.clone(),
@@ -369,7 +375,7 @@ impl SimpleToolsState {
           } else {
             Vec::new()
           },
-          output_format: "xlsx".to_string(),
+          output_format: effective_format,
           out_delimiter: None,
           exclude: Vec::new(),
         };
@@ -787,6 +793,20 @@ pub fn render_simple_dialog(
                   &align_options,
                   disabled,
                 );
+                if state.output_shape != "multi_sheet" {
+                  let format_options = vec![
+                    ("xlsx".to_string(), "XLSX".to_string()),
+                    ("csv".to_string(), "CSV".to_string()),
+                  ];
+                  select_field(
+                    ui,
+                    locale,
+                    "merge_output_format",
+                    &mut state.output_format,
+                    &format_options,
+                    disabled,
+                  );
+                }
                 let mut out = state.out_path.clone();
                 let out_label = if state.output_shape == "by_sheet" {
                   "merge_output_dir"

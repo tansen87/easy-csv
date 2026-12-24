@@ -6,9 +6,13 @@ use crate::i18n::{Language, Locale, t};
 use crate::task::{self, AppEvent, TaskEngine};
 use crate::tools::ToolsState;
 use crate::tools::convert::{CONVERT_DIALOG_KEY, LastConvertRecord, render_convert_dialog};
+use crate::tools::duckdb::{DUCKDB_DIALOG_KEY, DUCKDB_PICK_FILE_KEY, render_duckdb_dialog};
 use crate::tools::simple::{
   PICK_A_KEY, PICK_B_KEY, PICK_OUT_DIR_KEY, PICK_OUT_FILE_KEY, PICK_ROOTS_FILES_KEY,
   PICK_ROOTS_FOLDER_KEY, PickTarget, SimpleTool, render_simple_dialog,
+};
+use crate::tools::templates::{
+  TEMPLATES_DIALOG_KEY, TemplateAction, TemplateEntry, render_templates_dialog,
 };
 use crate::workbench::render::{SimpleActions, render_bottom_dock, render_simple};
 use crate::workbench::viewdock::{ViewDockActions, render_view_dock};
@@ -195,6 +199,15 @@ impl NativeApp {
         }
         AppEvent::SimpleToolFinished { tool_id, result } => {
           self.tools.simple.apply_finished(&tool_id, result);
+        }
+        AppEvent::TemplatesLoaded(result) => {
+          self.tools.templates.apply_loaded(result);
+        }
+        AppEvent::DuckdbTablesLoaded(result) => {
+          self.tools.duckdb.apply_tables(result);
+        }
+        AppEvent::DuckdbPreviewLoaded(result) => {
+          self.tools.duckdb.apply_preview(result);
         }
       }
     }
@@ -389,6 +402,17 @@ impl App for NativeApp {
         }
       }
     }
+    if let Some(outcome) = ui.file_dialog_outcome(DUCKDB_PICK_FILE_KEY) {
+      if let FileDialogOutcome::Chosen(paths) = outcome {
+        if let Some(path) = paths.first() {
+          let path = path.display().to_string();
+          self.tools.duckdb.path = path.clone();
+          self.tools.duckdb.loading_tables = true;
+          self.tools.duckdb.tables_error = None;
+          self.tasks.list_duckdb_tables(path);
+        }
+      }
+    }
 
     let active_idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
     self.wb.active = active_idx;
@@ -423,6 +447,8 @@ impl App for NativeApp {
     let mut open_convert_menu = false;
     let mut open_convert_excel = false;
     let mut open_simple_tool: Option<SimpleTool> = None;
+    let mut open_templates = false;
+    let mut open_duckdb = false;
 
     if has_file && !simple_mode {
       let shortcuts = ui.input().shortcuts.clone();
@@ -465,16 +491,42 @@ impl App for NativeApp {
 
           let tools_resp = ui.button(t(locale, "menu_tools")).outline().response();
           ui.dropdown_menu(&tools_resp).children(|ui| {
-            if ui.menu_item(t(locale, "tool_convert_format")).clicked() {
+            let convert_label = if self.tools.convert.running {
+              format!(
+                "{}  ● {:.1}s",
+                t(locale, "tool_convert_format"),
+                self
+                  .tools
+                  .convert
+                  .started_at
+                  .map(|started| started.elapsed().as_secs_f32())
+                  .unwrap_or(0.0)
+              )
+            } else {
+              t(locale, "tool_convert_format").to_string()
+            };
+            if ui.menu_item(convert_label).clicked() {
               open_convert_menu = true;
             }
             if ui.menu_item(t(locale, "tool_convert_excel")).clicked() {
               open_convert_excel = true;
             }
             for tool in SimpleTool::ALL {
-              if ui.menu_item(t(locale, tool.title_key())).clicked() {
+              let mut label = t(locale, tool.title_key()).to_string();
+              if self.tools.simple.active == Some(tool) && self.tools.simple.running {
+                if let Some(started) = self.tools.simple.started_at {
+                  label = format!("{label}  ● {:.1}s", started.elapsed().as_secs_f32());
+                }
+              }
+              if ui.menu_item(label).clicked() {
                 open_simple_tool = Some(tool);
               }
+            }
+            if ui.menu_item(t(locale, "tool_templates")).clicked() {
+              open_templates = true;
+            }
+            if ui.menu_item(t(locale, "tool_duckdb_tables")).clicked() {
+              open_duckdb = true;
             }
           });
 
@@ -843,6 +895,82 @@ impl App for NativeApp {
     }
     if let Some((tool_id, job)) = render_simple_dialog(ui, &mut self.tools.simple, locale) {
       self.tasks.run_simple_tool(tool_id, locale, job);
+    }
+
+    if open_templates {
+      ui.open_dialog(TEMPLATES_DIALOG_KEY);
+    }
+    if open_duckdb {
+      ui.open_dialog(DUCKDB_DIALOG_KEY);
+    }
+    let template_actions =
+      render_templates_dialog(ui, &mut self.tools.templates, locale, active_running);
+    for action in template_actions {
+      match action {
+        TemplateAction::Load => self.tasks.load_templates(),
+        TemplateAction::SaveCurrent { name, description } => {
+          if name.is_empty() {
+            self.tools.templates.message = Some(t(locale, "templates_name_required").to_string());
+          } else {
+            let idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
+            let steps = self.wb.tabs[idx].flow.step_commands().len();
+            if steps == 0 {
+              self.tools.templates.message = Some(t(locale, "templates_no_steps").to_string());
+            } else {
+              let now = crate::workbench::now_local_string();
+              let entry = TemplateEntry {
+                id: format!(
+                  "tpl-{}-{}",
+                  now.replace([' ', ':'], "-"),
+                  self.tools.templates.templates.len() + 1
+                ),
+                name,
+                description,
+                created: now.clone(),
+                updated: now,
+                graph: self.wb.tabs[idx].flow.graph_json(),
+              };
+              self.tools.templates.name.clear();
+              self.tools.templates.description.clear();
+              self.tools.templates.loading = true;
+              self.tools.templates.message = None;
+              self.tasks.save_template(entry.to_json().to_string());
+            }
+          }
+        }
+        TemplateAction::Delete(id) => {
+          self.tools.templates.loading = true;
+          self.tasks.delete_template(id);
+        }
+        TemplateAction::Apply(graph) => {
+          let idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
+          if !active_running {
+            match self.wb.tabs[idx].flow.load_graph_json(&graph) {
+              Ok(()) => {
+                self.wb.tabs[idx].result = None;
+                self.wb.tabs[idx].run_error = None;
+                self.wb.tabs[idx].show_result = false;
+                self.wb.invalidate_result(idx);
+                self.tools.templates.message = Some(t(locale, "templates_applied").to_string());
+              }
+              Err(error) => {
+                self.tools.templates.message = Some(format!(
+                  "{}: {}",
+                  t(locale, "templates_apply_failed"),
+                  one_line(&error)
+                ));
+              }
+            }
+          }
+        }
+      }
+    }
+    let duckdb_actions = render_duckdb_dialog(ui, &mut self.tools.duckdb, locale);
+    if let Some(path) = duckdb_actions.load_tables {
+      self.tasks.list_duckdb_tables(path);
+    }
+    if let Some((path, table)) = duckdb_actions.load_preview {
+      self.tasks.read_duckdb_preview(path, table);
     }
 
     // ---- post-frame actions ----
