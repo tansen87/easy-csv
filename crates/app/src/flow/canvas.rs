@@ -26,7 +26,7 @@ use super::geometry::{
 use super::model::{
   CLOSE_MS, CUT_EDGE_PROXIMITY, ClosingCut, CutAnim, CutPart, EDGE_FADE_MS, FallingHalf, FlowEdge,
   FlowNode, Gesture, GraphSnapshot, MAX_ZOOM, MIN_ZOOM, NODE_FALL_MS, NODE_R, NodeId, NodeKind,
-  SWEEP_MS, StepCommand, Tool,
+  SWEEP_MS, StepCommand, Tool, extract_placeholders, resolve_placeholders,
 };
 use super::snapshot::{render_falling_half, snapshot_step_card};
 
@@ -652,6 +652,12 @@ impl FlowState {
   }
 
   pub fn step_commands(&self) -> Vec<StepCommand> {
+    self.step_commands_with_vars(&BTreeMap::new())
+  }
+
+  /// Serialize steps after resolving `{{variable}}` placeholders in parameter
+  /// values and filter expressions. Unknown placeholders stay verbatim.
+  pub fn step_commands_with_vars(&self, vars: &BTreeMap<String, String>) -> Vec<StepCommand> {
     let mut out = Vec::new();
     for (index, id) in self.step_order().into_iter().enumerate() {
       let Some(node) = self.node_by_id(id) else {
@@ -662,9 +668,14 @@ impl FlowState {
       };
       let mut merged = spec.default_params();
       if node.kind == NodeKind::Filter {
-        merged.insert("expression".to_string(), node.expression.clone());
+        merged.insert(
+          "expression".to_string(),
+          resolve_placeholders(&node.expression, vars),
+        );
       } else {
-        merged.extend(node.params.clone());
+        for (name, value) in &node.params {
+          merged.insert(name.clone(), resolve_placeholders(value, vars));
+        }
       }
       let missing_required = spec.missing_required(&merged);
       let command = PipelineCommand {
@@ -680,6 +691,190 @@ impl FlowState {
       });
     }
     out
+  }
+
+  /// Distinct variable references in pipeline order:
+  /// `(name, node_id, command_id, parameter_name)`.
+  pub fn variable_refs(&self) -> Vec<(String, NodeId, String, String)> {
+    let mut refs: Vec<(String, NodeId, String, String)> = Vec::new();
+    for id in self.step_order() {
+      let Some(node) = self.node_by_id(id) else {
+        continue;
+      };
+      let mut values: Vec<(String, String)> = Vec::new();
+      if node.kind == NodeKind::Filter {
+        values.push(("expression".to_string(), node.expression.clone()));
+      } else {
+        for (name, value) in &node.params {
+          values.push((name.clone(), value.clone()));
+        }
+      }
+      for (param, value) in values {
+        for name in extract_placeholders(&value) {
+          if !refs.iter().any(|(existing, _, _, _)| *existing == name) {
+            refs.push((name, id, node.command_name().to_string(), param.clone()));
+          }
+        }
+      }
+    }
+    refs
+  }
+
+  /// Serializable graph snapshot used by pipeline versions (and future session
+  /// persistence). View/transient state is intentionally omitted.
+  pub fn graph_json(&self) -> serde_json::Value {
+    let nodes: Vec<serde_json::Value> = self
+      .nodes
+      .iter()
+      .map(|node| {
+        let kind = match node.kind {
+          NodeKind::Input => "input",
+          NodeKind::Filter => "filter",
+          NodeKind::Command => "command",
+        };
+        let params: serde_json::Map<String, serde_json::Value> = node
+          .params
+          .iter()
+          .map(|(key, value)| (key.clone(), serde_json::Value::String(value.clone())))
+          .collect();
+        serde_json::json!({
+          "id": node.id,
+          "kind": kind,
+          "pos": [node.pos.0, node.pos.1],
+          "expression": node.expression,
+          "commandId": node.command_id,
+          "params": params,
+        })
+      })
+      .collect();
+    let edges: Vec<serde_json::Value> = self
+      .edges
+      .iter()
+      .map(|edge| serde_json::json!({ "from": edge.from, "to": edge.to }))
+      .collect();
+    serde_json::json!({
+      "version": 1,
+      "nextId": self.next_id,
+      "nodes": nodes,
+      "edges": edges,
+    })
+  }
+
+  /// Restore nodes/edges from `graph_json`, resetting transient interaction
+  /// state (selection, undo/redo, clipboard, cut animation, palette, panel).
+  pub fn load_graph_json(&mut self, value: &serde_json::Value) -> Result<(), String> {
+    let raw_nodes = value
+      .get("nodes")
+      .and_then(|nodes| nodes.as_array())
+      .ok_or_else(|| "missing nodes".to_string())?;
+    if raw_nodes.is_empty() {
+      return Err("empty graph".to_string());
+    }
+    let mut nodes = Vec::with_capacity(raw_nodes.len());
+    let mut seen_ids = HashSet::new();
+    let mut max_id: NodeId = 0;
+    for raw in raw_nodes {
+      let id = raw
+        .get("id")
+        .and_then(|id| id.as_u64())
+        .ok_or_else(|| "node id must be a positive integer".to_string())? as NodeId;
+      if id == 0 || !seen_ids.insert(id) {
+        return Err(format!("invalid or duplicate node id {}", id));
+      }
+      max_id = max_id.max(id);
+      let kind = match raw.get("kind").and_then(|kind| kind.as_str()) {
+        Some("input") => NodeKind::Input,
+        Some("filter") => NodeKind::Filter,
+        Some("command") => NodeKind::Command,
+        _ => return Err(format!("unknown node kind for node {}", id)),
+      };
+      let pos_array = raw
+        .get("pos")
+        .and_then(|pos| pos.as_array())
+        .filter(|pos| pos.len() == 2)
+        .ok_or_else(|| format!("node {} is missing a [x, y] position", id))?;
+      let x = pos_array[0]
+        .as_f64()
+        .ok_or_else(|| format!("node {} has an invalid x", id))? as f32;
+      let y = pos_array[1]
+        .as_f64()
+        .ok_or_else(|| format!("node {} has an invalid y", id))? as f32;
+      let expression = raw
+        .get("expression")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+      let command_id = raw
+        .get("commandId")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+      if kind == NodeKind::Command && !commands::all_commands().iter().any(|c| c.id == command_id) {
+        return Err(format!("unknown command '{}'", command_id));
+      }
+      let mut params = BTreeMap::new();
+      if let Some(map) = raw.get("params").and_then(|params| params.as_object()) {
+        for (key, value) in map {
+          if let Some(text) = value.as_str() {
+            if !text.is_empty() {
+              params.insert(key.clone(), text.to_string());
+            }
+          }
+        }
+      }
+      nodes.push(FlowNode {
+        id,
+        kind,
+        pos: (x, y),
+        expression,
+        command_id,
+        params,
+      });
+    }
+    let mut edges = Vec::new();
+    if let Some(raw_edges) = value.get("edges").and_then(|edges| edges.as_array()) {
+      for raw in raw_edges {
+        let from = raw
+          .get("from")
+          .and_then(|v| v.as_u64())
+          .map(|v| v as NodeId);
+        let to = raw.get("to").and_then(|v| v.as_u64()).map(|v| v as NodeId);
+        if let (Some(from), Some(to)) = (from, to) {
+          if from != to && seen_ids.contains(&from) && seen_ids.contains(&to) {
+            edges.push(FlowEdge { from, to });
+          }
+        }
+      }
+    }
+    let next_id = value
+      .get("nextId")
+      .and_then(|value| value.as_u64())
+      .map(|value| value as NodeId)
+      .unwrap_or(0)
+      .max(max_id + 1)
+      .max(2);
+    self.nodes = nodes;
+    self.edges = edges;
+    self.next_id = next_id;
+    self.selected.clear();
+    self.hovered = None;
+    self.gesture = Gesture::Idle;
+    self.pending_edges.clear();
+    self.pending_nodes.clear();
+    self.pending_seams.clear();
+    self.cut_started = None;
+    self.cut_closing = None;
+    self.cut_anim = None;
+    self.undo_stack.clear();
+    self.redo_stack.clear();
+    self.clipboard = None;
+    self.edit_group = None;
+    self.palette_open = false;
+    self.palette_query.clear();
+    self.panel_node = None;
+    self.notice = None;
+    self.graph_changed = true;
+    Ok(())
   }
 
   pub fn select_only(&mut self, id: NodeId) {
@@ -1042,6 +1237,7 @@ impl FlowState {
     locale: Locale,
     file: Option<&FlowFileInfo>,
     locked: bool,
+    external_text_focus: bool,
   ) -> bool {
     let now = Instant::now();
     let mut changed = self.advance_animations(now);
@@ -1566,7 +1762,7 @@ impl FlowState {
     let has_shortcut = |shortcut: Shortcut| shortcuts.contains(&shortcut);
     let ctrl_f = has_shortcut(Shortcut::command('f'));
     let esc = keys.contains(&Key::Escape);
-    let editing_text = editing_node.is_some();
+    let editing_text = editing_node.is_some() || external_text_focus;
 
     if ctrl_f && !locked {
       self.palette_open = !self.palette_open;
@@ -2360,5 +2556,81 @@ mod tests {
     assert!(s.add_command_node("chart").is_none());
     assert_eq!(s.nodes.len(), 1);
     assert!(s.notice.is_some());
+  }
+
+  #[test]
+  fn step_commands_resolve_variables_and_keep_unknown_placeholders() {
+    let mut s = FlowState::new();
+    let sort = s.add_command_node("sort").unwrap();
+    s.set_command_param(sort, "select", "{{col}}".into());
+    let refs = s.variable_refs();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].0, "col");
+    assert_eq!(refs[0].1, sort);
+    assert_eq!(refs[0].2, "sort");
+    assert_eq!(refs[0].3, "select");
+
+    let mut vars = BTreeMap::new();
+    vars.insert("col".to_string(), "金额".to_string());
+    let steps = s.step_commands_with_vars(&vars);
+    let select = steps[0]
+      .command
+      .parameters
+      .iter()
+      .find(|param| param.name == "select")
+      .unwrap();
+    assert_eq!(select.value, "金额");
+
+    // Unknown placeholders stay verbatim, matching the legacy resolver.
+    s.set_filter_expression(1, "true".into());
+    s.add_filter_node();
+    let filter = s.nodes.last().unwrap().id;
+    s.set_filter_expression(filter, "amount > {{min}} and name == {{who}}".into());
+    let resolved = s.step_commands_with_vars(&vars);
+    let filter_param = resolved
+      .last()
+      .unwrap()
+      .command
+      .parameters
+      .iter()
+      .find(|param| param.name == "expression")
+      .unwrap();
+    assert_eq!(filter_param.value, "amount > {{min}} and name == {{who}}");
+  }
+
+  #[test]
+  fn graph_json_round_trips_command_nodes_and_resets_transient_state() {
+    let mut source = FlowState::new();
+    let sort = source.add_command_node("sort").unwrap();
+    source.set_command_param(sort, "select", "金额".into());
+    source.set_command_param(sort, "reverse", "true".into());
+    let json = source.graph_json();
+
+    let mut restored = FlowState::new();
+    restored.selected.insert(99);
+    restored.load_graph_json(&json).expect("valid graph");
+    assert_eq!(restored.nodes.len(), source.nodes.len());
+    assert_eq!(restored.edges.len(), source.edges.len());
+    assert!(restored.selected.is_empty());
+    assert!(restored.undo_stack.is_empty());
+    let before = source.step_commands();
+    let after = restored.step_commands();
+    assert_eq!(before.len(), after.len());
+    assert_eq!(before[0].command.name, after[0].command.name);
+    let param_sig = |command: &PipelineCommand| -> Vec<(String, String, Option<bool>)> {
+      command
+        .parameters
+        .iter()
+        .map(|param| (param.name.clone(), param.value.clone(), param.is_positional))
+        .collect()
+    };
+    assert_eq!(param_sig(&before[0].command), param_sig(&after[0].command));
+
+    let missing = serde_json::json!({"nodes": []});
+    assert!(restored.load_graph_json(&missing).is_err());
+    let bad_kind = serde_json::json!({
+      "nodes": [{"id": 1, "kind": "mystery", "pos": [0.0, 0.0]}]
+    });
+    assert!(restored.load_graph_json(&bad_kind).is_err());
   }
 }

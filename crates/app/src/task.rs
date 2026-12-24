@@ -38,6 +38,18 @@ pub enum AppEvent {
   SampleReady(Result<String, String>),
   HistoryLoaded(Result<String, String>),
   HistoryCleared(Result<(), String>),
+  ProfileLoaded {
+    tab_id: String,
+    result: Result<Vec<Vec<String>>, String>,
+  },
+  VersionsLoaded {
+    tab_id: String,
+    result: Result<String, String>,
+  },
+  VersionsSaved {
+    tab_id: String,
+    result: Result<(), String>,
+  },
 }
 
 /// Build the `xan filter <expression>` command list for the M1 vertical slice.
@@ -173,6 +185,43 @@ impl TaskEngine {
     self.runtime.spawn(async move {
       let installed = easycsv_core::xan::check_xan_installed().await;
       let _ = tx.send(AppEvent::XanChecked(installed));
+    });
+  }
+
+  /// Run `xan stats` for the ViewDock profile panel and parse its CSV output.
+  pub fn load_profile(&mut self, tab_id: String, path: String, delimiter: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = async {
+        let raw = easycsv_core::csv::profile_csv(path, delimiter).await?;
+        let table =
+          easycsv_core::csv::parse_csv_text(raw, Some(",".to_string()), Some(true), None).await?;
+        let mut rows = Vec::with_capacity(table.rows.len() + 1);
+        rows.push(table.headers);
+        rows.extend(table.rows);
+        Ok(rows)
+      }
+      .await;
+      let _ = tx.send(AppEvent::ProfileLoaded { tab_id, result });
+    });
+  }
+
+  pub fn load_versions(&mut self, tab_id: String, pipeline_id: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::storage::load_pipeline_versions(pipeline_id).await;
+      let _ = tx.send(AppEvent::VersionsLoaded { tab_id, result });
+    });
+  }
+
+  pub fn save_versions(&mut self, tab_id: String, pipeline_id: String, versions: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::storage::save_pipeline_versions(pipeline_id, versions).await;
+      let _ = tx.send(AppEvent::VersionsSaved { tab_id, result });
     });
   }
 

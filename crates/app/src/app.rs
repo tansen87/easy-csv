@@ -1,11 +1,14 @@
-use cpui::{App, Appearance, FileDialog, FileDialogOutcome, Ui};
+use cpui::{App, Appearance, FileDialog, FileDialogOutcome, Shortcut, Ui};
 use easycsv_core::csv::CsvData;
 
 use crate::flow::{FlowFileInfo, Tool};
 use crate::i18n::{Language, Locale, t};
 use crate::task::{self, AppEvent, TaskEngine};
 use crate::workbench::render::{SimpleActions, render_bottom_dock, render_simple};
-use crate::workbench::{DockTab, LogLevel, RunPhase, Workbench, one_line};
+use crate::workbench::viewdock::{ViewDockActions, render_view_dock};
+use crate::workbench::{
+  DockTab, LogLevel, RunPhase, ViewPanel, Workbench, one_line, parse_versions,
+};
 
 pub struct NativeApp {
   appearance: Appearance,
@@ -132,6 +135,41 @@ impl NativeApp {
               format!("history clear: {}", one_line(&error)),
               None,
             );
+          }
+        }
+        AppEvent::ProfileLoaded { tab_id, result } => {
+          if let Some(idx) = self.wb.tab_index(&tab_id) {
+            let tab = &mut self.wb.tabs[idx];
+            tab.profile_loading = false;
+            tab.profile = Some(result);
+          }
+        }
+        AppEvent::VersionsLoaded { tab_id, result } => {
+          if let Some(idx) = self.wb.tab_index(&tab_id) {
+            let tab = &mut self.wb.tabs[idx];
+            tab.versions_loading = false;
+            tab.versions_loaded = true;
+            match result {
+              Ok(json) => match parse_versions(&json) {
+                Ok(entries) => tab.versions = entries,
+                Err(error) => {
+                  tab.versions.clear();
+                  tab.versions_message = Some(one_line(&error));
+                }
+              },
+              Err(error) => {
+                tab.versions.clear();
+                tab.versions_message = Some(one_line(&error));
+              }
+            }
+          }
+        }
+        AppEvent::VersionsSaved { tab_id, result } => {
+          if let Some(idx) = self.wb.tab_index(&tab_id) {
+            let tab = &mut self.wb.tabs[idx];
+            if let Err(error) = result {
+              tab.versions_message = Some(one_line(&error));
+            }
           }
         }
       }
@@ -304,6 +342,18 @@ impl App for NativeApp {
     let mut export_clicked_tab: Option<String> = None;
     let mut simple_actions = SimpleActions::default();
     let mut clear_history = false;
+    let mut view_toggle: Option<ViewPanel> = None;
+    let mut view_actions = ViewDockActions::default();
+
+    if has_file && !simple_mode {
+      let shortcuts = ui.input().shortcuts.clone();
+      for (index, panel) in ViewPanel::ALL.iter().enumerate() {
+        let key = ['1', '2', '3', '4'][index];
+        if shortcuts.contains(&Shortcut::new(key).alt()) {
+          view_toggle = Some(*panel);
+        }
+      }
+    }
 
     ui.column().fill().children(|ui| {
       // ---- top bar ----
@@ -391,221 +441,254 @@ impl App for NativeApp {
         {
           new_tab_clicked = true;
         }
-      });
-
-      // ---- main workspace ----
-      ui.column().fill().p(12).gap(8).children(|ui| {
-        if let Some(error) = &active_error {
-          ui.card().children(|ui| {
-            ui.heading(format_args!("{}:", t(locale, "open_failed")));
-            ui.text(error).muted();
-          });
-        } else if active_loading {
-          ui.row().gap(8).items_center().children(|ui| {
-            let _ = ui.spinner();
-            ui.text(t(locale, "loading")).muted();
-          });
-        } else if has_file {
-          // file path + badges
-          {
-            let file_ref = self.wb.tabs[active_idx].file.as_ref();
-            if let Some(file) = file_ref {
-              ui.text(&file.path).text_sm().muted();
-              ui.row().gap(10).items_center().children(|ui| {
-                ui.badge(format_args!(
-                  "{} {}",
-                  file.data.rows.len(),
-                  t(locale, "rows_cols")
-                ))
-                .primary();
-                ui.badge(format_args!(
-                  "{} {}",
-                  file.data.columns,
-                  t(locale, "columns")
-                ));
-                ui.badge(file_delimiter_info(&file.data, locale));
-              });
-            }
-          }
-
-          if simple_mode {
-            flow_changed = render_simple(
-              ui,
-              &mut self.wb,
-              active_idx,
-              locale,
-              active_running,
-              &mut simple_actions,
-            );
-          } else {
-            // toolbar
-            let tab = &self.wb.tabs[active_idx];
-            let running_phase = tab.run.as_ref().map(|run| run.phase);
-            let cancelling = tab.run.as_ref().is_some_and(|run| run.cancelling);
-            let result_available = tab.result.as_ref().is_some_and(|result| {
-              result.execution.success && !result.execution.output.is_empty()
-            });
-            let exporting = tab.exporting;
-            let show_result = tab.show_result;
-            let has_result = tab.result.is_some();
-            let tool = tab.flow.tool;
-
-            ui.row().w_fill().gap(8).items_center().children(|ui| {
-              if ui
-                .button(t(locale, "add_step"))
+        if has_file && !simple_mode {
+          ui.spacer();
+          for panel in ViewPanel::ALL {
+            let active = self.wb.view_panel == Some(panel);
+            let clicked = if active {
+              ui.button(t(locale, panel.short_key()))
+                .small()
+                .primary()
+                .clicked()
+            } else {
+              ui.button(t(locale, panel.short_key()))
                 .small()
                 .outline()
-                .disabled(active_running)
                 .clicked()
-              {
-                add_step_palette = true;
+            };
+            if clicked {
+              view_toggle = Some(panel);
+            }
+          }
+        }
+      });
+      if let Some(panel) = view_toggle {
+        self.wb.toggle_view_panel(panel);
+      }
+
+      // ---- main workspace ----
+      ui.row().w_fill().fill().gap(8).children(|ui| {
+        ui.column().fill().p(12).gap(8).children(|ui| {
+          if let Some(error) = &active_error {
+            ui.card().children(|ui| {
+              ui.heading(format_args!("{}:", t(locale, "open_failed")));
+              ui.text(error).muted();
+            });
+          } else if active_loading {
+            ui.row().gap(8).items_center().children(|ui| {
+              let _ = ui.spinner();
+              ui.text(t(locale, "loading")).muted();
+            });
+          } else if has_file {
+            // file path + badges
+            {
+              let file_ref = self.wb.tabs[active_idx].file.as_ref();
+              if let Some(file) = file_ref {
+                ui.text(&file.path).text_sm().muted();
+                ui.row().gap(10).items_center().children(|ui| {
+                  ui.badge(format_args!(
+                    "{} {}",
+                    file.data.rows.len(),
+                    t(locale, "rows_cols")
+                  ))
+                  .primary();
+                  ui.badge(format_args!(
+                    "{} {}",
+                    file.data.columns,
+                    t(locale, "columns")
+                  ));
+                  ui.badge(file_delimiter_info(&file.data, locale));
+                });
               }
-              if tool == Tool::Pan {
-                if ui.button(t(locale, "tool_pan")).small().primary().clicked() {
+            }
+
+            if simple_mode {
+              flow_changed = render_simple(
+                ui,
+                &mut self.wb,
+                active_idx,
+                locale,
+                active_running,
+                &mut simple_actions,
+              );
+            } else {
+              // toolbar
+              let tab = &self.wb.tabs[active_idx];
+              let running_phase = tab.run.as_ref().map(|run| run.phase);
+              let cancelling = tab.run.as_ref().is_some_and(|run| run.cancelling);
+              let result_available = tab.result.as_ref().is_some_and(|result| {
+                result.execution.success && !result.execution.output.is_empty()
+              });
+              let exporting = tab.exporting;
+              let show_result = tab.show_result;
+              let has_result = tab.result.is_some();
+              let tool = tab.flow.tool;
+
+              ui.row().w_fill().gap(8).items_center().children(|ui| {
+                if ui
+                  .button(t(locale, "add_step"))
+                  .small()
+                  .outline()
+                  .disabled(active_running)
+                  .clicked()
+                {
+                  add_step_palette = true;
+                }
+                if tool == Tool::Pan {
+                  if ui.button(t(locale, "tool_pan")).small().primary().clicked() {
+                    tool_pan_clicked = true;
+                  }
+                } else if ui.button(t(locale, "tool_pan")).small().outline().clicked() {
                   tool_pan_clicked = true;
                 }
-              } else if ui.button(t(locale, "tool_pan")).small().outline().clicked() {
-                tool_pan_clicked = true;
-              }
-              if tool == Tool::Marquee {
-                if ui
+                if tool == Tool::Marquee {
+                  if ui
+                    .button(t(locale, "tool_marquee"))
+                    .small()
+                    .primary()
+                    .clicked()
+                  {
+                    tool_marquee_clicked = true;
+                  }
+                } else if ui
                   .button(t(locale, "tool_marquee"))
                   .small()
-                  .primary()
+                  .outline()
                   .clicked()
                 {
                   tool_marquee_clicked = true;
                 }
-              } else if ui
-                .button(t(locale, "tool_marquee"))
-                .small()
-                .outline()
-                .clicked()
-              {
-                tool_marquee_clicked = true;
-              }
-              ui.spacer();
-              let run_label = match running_phase {
-                Some(RunPhase::Queued) => format!("{}…", t(locale, "run_queued")),
-                Some(RunPhase::Running) => t(locale, "running").to_string(),
-                None => t(locale, "run").to_string(),
-              };
-              if ui
-                .button(run_label)
-                .primary()
-                .loading(active_running)
-                .disabled(active_running)
-                .clicked()
-              {
-                run_clicked = true;
-              }
-              if active_running {
-                if let Some(run) = &self.wb.tabs[active_idx].run {
-                  if run.phase == RunPhase::Running {
-                    let elapsed = run.started_at.elapsed().as_secs_f32();
-                    let _ = ui.spinner();
-                    ui.text(format!("{} {:.1}s", t(locale, "running"), elapsed))
-                      .text_sm()
-                      .muted();
+                ui.spacer();
+                let run_label = match running_phase {
+                  Some(RunPhase::Queued) => format!("{}…", t(locale, "run_queued")),
+                  Some(RunPhase::Running) => t(locale, "running").to_string(),
+                  None => t(locale, "run").to_string(),
+                };
+                if ui
+                  .button(run_label)
+                  .primary()
+                  .loading(active_running)
+                  .disabled(active_running)
+                  .clicked()
+                {
+                  run_clicked = true;
+                }
+                if active_running {
+                  if let Some(run) = &self.wb.tabs[active_idx].run {
+                    if run.phase == RunPhase::Running {
+                      let elapsed = run.started_at.elapsed().as_secs_f32();
+                      let _ = ui.spinner();
+                      ui.text(format!("{} {:.1}s", t(locale, "running"), elapsed))
+                        .text_sm()
+                        .muted();
+                    }
+                  }
+                  if ui
+                    .button(t(locale, "cancel"))
+                    .danger()
+                    .disabled(cancelling)
+                    .clicked()
+                  {
+                    cancel_clicked = true;
                   }
                 }
-                if ui
-                  .button(t(locale, "cancel"))
-                  .danger()
-                  .disabled(cancelling)
-                  .clicked()
-                {
-                  cancel_clicked = true;
-                }
-              }
-              if result_available {
-                if ui
-                  .button(t(locale, "export_csv"))
-                  .outline()
-                  .loading(exporting)
-                  .clicked()
-                {
-                  export_clicked_tab = Some(self.wb.tabs[active_idx].id.clone());
-                }
-              }
-              if has_result {
-                if show_result {
+                if result_available {
                   if ui
-                    .button(t(locale, "view_source"))
+                    .button(t(locale, "export_csv"))
+                    .outline()
+                    .loading(exporting)
+                    .clicked()
+                  {
+                    export_clicked_tab = Some(self.wb.tabs[active_idx].id.clone());
+                  }
+                }
+                if has_result {
+                  if show_result {
+                    if ui
+                      .button(t(locale, "view_source"))
+                      .small()
+                      .outline()
+                      .clicked()
+                    {
+                      self.wb.tabs[active_idx].show_result = false;
+                      self.wb.tabs[active_idx].dock_tab = DockTab::Result;
+                      self.wb.dock_open = true;
+                    }
+                  } else if ui
+                    .button(t(locale, "view_result"))
                     .small()
                     .outline()
                     .clicked()
                   {
-                    self.wb.tabs[active_idx].show_result = false;
+                    self.wb.tabs[active_idx].show_result = true;
                     self.wb.tabs[active_idx].dock_tab = DockTab::Result;
                     self.wb.dock_open = true;
                   }
-                } else if ui
-                  .button(t(locale, "view_result"))
-                  .small()
-                  .outline()
-                  .clicked()
-                {
-                  self.wb.tabs[active_idx].show_result = true;
-                  self.wb.tabs[active_idx].dock_tab = DockTab::Result;
-                  self.wb.dock_open = true;
-                }
-              }
-            });
-
-            // canvas
-            let flow_info = {
-              let tab = &self.wb.tabs[active_idx];
-              tab.file.as_ref().map(|file| FlowFileInfo {
-                name: tab.title.clone(),
-                rows: file.data.rows.len(),
-                cols: file.data.columns,
-                delimiter: display_delimiter(&file.data.delimiter),
-              })
-            };
-            let canvas_border = ui.theme().border;
-            ui.stack()
-              .w_fill()
-              .h(268.0)
-              .rounded(12.0)
-              .border(1.0, canvas_border)
-              .children(|ui| {
-                flow_changed =
-                  self.wb.tabs[active_idx]
-                    .flow
-                    .ui(ui, locale, flow_info.as_ref(), active_running);
-                if self.wb.tabs[active_idx].flow.take_run_request() {
-                  run_requested = true;
                 }
               });
 
-            // bottom dock: logs / result / runs
-            let dock_actions =
-              render_bottom_dock(ui, &mut self.wb, active_idx, locale, active_running);
-            if dock_actions.clear_history {
-              clear_history = true;
+              // canvas
+              let flow_info = {
+                let tab = &self.wb.tabs[active_idx];
+                tab.file.as_ref().map(|file| FlowFileInfo {
+                  name: tab.title.clone(),
+                  rows: file.data.rows.len(),
+                  cols: file.data.columns,
+                  delimiter: display_delimiter(&file.data.delimiter),
+                })
+              };
+              let canvas_border = ui.theme().border;
+              ui.stack()
+                .w_fill()
+                .h(268.0)
+                .rounded(12.0)
+                .border(1.0, canvas_border)
+                .children(|ui| {
+                  flow_changed = self.wb.tabs[active_idx].flow.ui(
+                    ui,
+                    locale,
+                    flow_info.as_ref(),
+                    active_running,
+                    self.wb.view_text_focused,
+                  );
+                  if self.wb.tabs[active_idx].flow.take_run_request() {
+                    run_requested = true;
+                  }
+                });
+
+              // bottom dock: logs / result / runs
+              let dock_actions =
+                render_bottom_dock(ui, &mut self.wb, active_idx, locale, active_running);
+              if dock_actions.clear_history {
+                clear_history = true;
+              }
             }
-          }
-        } else {
-          ui.card().children(|ui| {
-            ui.heading(t(locale, "empty_title"));
-            ui.text(t(locale, "empty_body")).muted();
-            ui.row().gap(8).items_center().children(|ui| {
-              if ui.button(t(locale, "open_sample")).primary().clicked() {
-                sample_clicked = true;
-              }
-              if ui.button(t(locale, "open_file")).outline().clicked() {
-                open_clicked = true;
-              }
+          } else {
+            ui.card().children(|ui| {
+              ui.heading(t(locale, "empty_title"));
+              ui.text(t(locale, "empty_body")).muted();
+              ui.row().gap(8).items_center().children(|ui| {
+                if ui.button(t(locale, "open_sample")).primary().clicked() {
+                  sample_clicked = true;
+                }
+                if ui.button(t(locale, "open_file")).outline().clicked() {
+                  open_clicked = true;
+                }
+              });
+              ui.text(format_args!(
+                "{} `{}` · config.db",
+                t(locale, "settings_loaded"),
+                self.fallback_delimiter
+              ))
+              .text_sm()
+              .muted();
             });
-            ui.text(format_args!(
-              "{} `{}` · config.db",
-              t(locale, "settings_loaded"),
-              self.fallback_delimiter
-            ))
-            .text_sm()
-            .muted();
-          });
+          }
+        });
+        if has_file && !simple_mode && self.wb.view_panel.is_some() {
+          view_actions = render_view_dock(ui, &mut self.wb, active_idx, locale, active_running);
+        } else {
+          self.wb.view_text_focused = false;
         }
       });
 
@@ -687,6 +770,21 @@ impl App for NativeApp {
     }
     if clear_history {
       self.tasks.clear_history();
+    }
+    if let Some((tab_id, path, delimiter)) = view_actions.load_profile {
+      self.tasks.load_profile(tab_id, path, delimiter);
+    }
+    if let Some((tab_id, pipeline_id)) = view_actions.load_versions {
+      self.tasks.load_versions(tab_id, pipeline_id);
+    }
+    if let Some((tab_id, pipeline_id, versions)) = view_actions.save_versions {
+      self.tasks.save_versions(tab_id, pipeline_id, versions);
+    }
+    if view_actions.graph_changed {
+      self.wb.invalidate_result(active_idx);
+    }
+    if self.wb.view_panel.is_some() {
+      self.wb.view_text_focused = view_actions.text_focused;
     }
     if appearance_changed {
       self.appearance_dirty = true;

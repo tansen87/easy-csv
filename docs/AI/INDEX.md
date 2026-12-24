@@ -62,17 +62,18 @@ Easy CSV 是一个基于 **Tauri v2** 的桌面应用,提供可视化界面来�
 | `crates/core/assets/commands.json` | 从旧版 `src/data/commands` 导出的命令元数据资产，经 `include_str!` 嵌入 core |
 | `crates/core/src/events.rs` | 业务事件 sink：Tauri wrapper 转原事件名 emit；原生壳转 mpsc 事件通道 |
 | `crates/app/src/main.rs` | `EasyCsvNative` 入口（CPUI 0.4.3 窗口/主题/最小尺寸） |
-| `crates/app/src/app.rs` | 原生壳主 UI（M3）：顶栏/多标签 strip、活动 tab 渲染（高级画布或简易模式）、底部 dock 编排、文件/导出对话框路由、自动导出与状态栏 |
-| `crates/app/src/workbench/mod.rs` | M3 Workbench 状态：TabState 多标签、并发运行调度（上限读取 config、FIFO 队列、按 run_id 路由、取消/补位）、日志/执行历史/底部 dock 状态与单测 |
+| `crates/app/src/app.rs` | 原生壳主 UI（M3）：顶栏/多标签 strip、活动 tab 渲染（高级画布或简易模式）、右侧 ViewDock 布局与快捷按钮/Alt 1–4、底部 dock 编排、文件/导出对话框路由、自动导出与状态栏 |
+| `crates/app/src/workbench/mod.rs` | M3 Workbench 状态：TabState 多标签（含 profile/versions/variables 视图状态）、并发运行调度（上限读取 config、FIFO 队列、按 run_id 路由、取消/补位）、ViewPanel 单槽切换、版本 JSON 读写与 FNV 文件路径 pipeline id、日志/执行历史/底部 dock 状态与单测 |
 | `crates/app/src/workbench/render.rs` | M3 主工作台渲染：底部单槽 dock（日志过滤/搜索/全部标签、结果表/错误、运行历史/清空）、简易模式双栏（预览+线性步骤+运行并导出）与表格辅助 |
-| `crates/app/src/flow/model.rs` | M2 画布数据模型：FlowNode（Input/Filter/Command + command_id/params）/FlowEdge/GraphSnapshot/StepCommand/Gesture/CutAnim/FallingHalf 与节点尺寸、动画时序常量 |
+| `crates/app/src/workbench/viewdock.rs` | M3 右侧单槽 ViewDock（设计 076 方案 A）：概览（xan stats 列统计）/版本控制（保存/恢复/删除并持久化到 versions/）/数据血缘（select/drop 列追踪）/管道变量（`{{name}}` 引用与取值），40px 页签栏 + 单测 |
+| `crates/app/src/flow/model.rs` | M2 画布数据模型：FlowNode（Input/Filter/Command + command_id/params）/FlowEdge/GraphSnapshot/StepCommand/Gesture/CutAnim/FallingHalf 与节点尺寸、动画时序常量；`extract_placeholders`/`resolve_placeholders` 变量占位符工具（含单测） |
 | `crates/app/src/flow/geometry.rs` | M2 纯几何：四方向锚点与 handle 解析、贝塞尔控制点、线段/矩形/多边形命中、BFS 环检测（含单测） |
 | `crates/app/src/flow/cut.rs` | M2 切刀几何：线段-矩形交点、中心角排序切割多边形、掉落向量与 cubic-bezier、直刀身绘制（含单测） |
 | `crates/app/src/flow/snapshot.rs` | M2 卡片离屏快照：Offscreen 2× 渲染步骤卡片（filter/command 通用 title+body）、预乘 alpha 双线性采样 + 逆变换/多边形裁剪成 Bitmap |
-| `crates/app/src/flow/canvas.rs` | M2 FlowState：真实 CPUI 节点控件（filter + 通用命令）、四方向连线/环检测、拖动/框选/多选/剪贴板/撤销重做、平移/缩放/双击 fit、切刀动画、61 命令搜索面板、命令参数面板（flag/select/文本）、通用 `step_commands()` 拓扑排序与按元数据序列化 |
+| `crates/app/src/flow/canvas.rs` | M2 FlowState：真实 CPUI 节点控件（filter + 通用命令）、四方向连线/环检测、拖动/框选/多选/剪贴板/撤销重做、平移/缩放/双击 fit、切刀动画、61 命令搜索面板、命令参数面板（flag/select/文本）、通用 `step_commands_with_vars()` 拓扑排序与变量替换、`variable_refs()`、`graph_json()`/`load_graph_json()`（版本快照）、外部文本框聚焦时让出快捷键 |
 | `crates/app/src/flow/mod.rs` | flow 子模块导出（FlowState/FlowFileInfo/Tool/StepCommand） |
-| `crates/app/src/task.rs` | tokio runtime + mpsc 后台任务通道（`AppEvent`）、通用 `run_commands` 管道执行与导出、示例数据/执行历史/日志持久化异步桥接 |
-| `crates/app/src/theme.rs` / `i18n.rs` | 暖色纸面亮暗主题 token / 原生壳中英文表（含 M1/M2 画布与 M3 工作台文案） |
+| `crates/app/src/task.rs` | tokio runtime + mpsc 后台任务通道（`AppEvent`）、通用 `run_commands` 管道执行与导出、`load_profile`（xan stats 解析）/`load_versions`/`save_versions`、示例数据/执行历史/日志持久化异步桥接 |
+| `crates/app/src/theme.rs` / `i18n.rs` | 暖色纸面亮暗主题 token / 原生壳中英文表（含 M1/M2 画布与 M3 工作台/ViewDock 文案） |
 | `src-tauri/src/lib.rs` | 旧版 Tauri 壳：Batch B（ai/ai_memory/plugin_install/update）仍在 `src-tauri/src/`；其余模块 `pub use easycsv_core::*` |
 | `src-tauri/src/commands/sink.rs` | `TauriSink`：把 `CoreEvent` 按原事件名与 JSON payload 发给旧版前端 |
 | `.github/workflows/native.yml` | Native CI：core 单测 + 原生 app check（三平台）+ 旧 Tauri 壳测试/check |

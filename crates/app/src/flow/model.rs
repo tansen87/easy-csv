@@ -116,6 +116,72 @@ pub struct GraphSnapshot {
   pub edges: Vec<FlowEdge>,
 }
 
+pub fn is_valid_variable_name(name: &str) -> bool {
+  let mut chars = name.chars();
+  match chars.next() {
+    Some(first) if first.is_ascii_alphabetic() || first == '_' => {}
+    _ => return false,
+  }
+  chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+/// Extract distinct `{{name}}` placeholders in order of appearance. Names follow
+/// the legacy grammar `[A-Za-z_][A-Za-z0-9_]*`; malformed braces are skipped.
+pub fn extract_placeholders(value: &str) -> Vec<String> {
+  let mut names = Vec::new();
+  let mut rest = value;
+  let mut offset = 0usize;
+  while let Some(rel_start) = rest.find("{{") {
+    let start = offset + rel_start;
+    let after_open = start + 2;
+    let Some(rel_end) = value[after_open..].find("}}") else {
+      break;
+    };
+    let end = after_open + rel_end;
+    let name = value[after_open..end].trim();
+    if is_valid_variable_name(name) && !names.iter().any(|existing| existing == name) {
+      names.push(name.to_string());
+    }
+    offset = end + 2;
+    if offset >= value.len() {
+      break;
+    }
+    rest = &value[offset..];
+  }
+  names
+}
+
+/// Replace `{{name}}` placeholders with values; unknown names are left as-is
+/// (mirrors `src/utils/params.ts::resolveValue`).
+pub fn resolve_placeholders(value: &str, values: &BTreeMap<String, String>) -> String {
+  if values.is_empty() || !value.contains("{{") {
+    return value.to_string();
+  }
+  let mut out = String::with_capacity(value.len());
+  let mut cursor = 0usize;
+  while let Some(rel_start) = value[cursor..].find("{{") {
+    let start = cursor + rel_start;
+    let after_open = start + 2;
+    let Some(rel_end) = value[after_open..].find("}}") else {
+      break;
+    };
+    let end = after_open + rel_end;
+    out.push_str(&value[cursor..start]);
+    let name = value[after_open..end].trim();
+    if let Some(replacement) = values
+      .get(name)
+      .filter(|replacement| !replacement.is_empty())
+    {
+      out.push_str(replacement);
+    } else {
+      out.push_str(&value[start..end + 2]);
+    }
+    cursor = end + 2;
+  }
+  out.push_str(&value[cursor..]);
+  out
+}
+
 /// One executable step resolved from a canvas node, in pipeline order.
 #[derive(Clone, Debug)]
 pub struct StepCommand {

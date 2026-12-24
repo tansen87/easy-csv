@@ -454,3 +454,20 @@ UI 线程（CPUI 每帧）
 | 执行联动 | `TaskEngine::run_commands` 成为通用执行入口（`run_filters` 保留包装）；`Workbench::start_run` 改为校验 `flow.step_commands()`：无步骤提示 `no_steps`；缺必填参数时 `open_panel` 选中节点并提示「请填写步骤的必填参数」（filter 仍用 `filter_expr_required`）；`QueuedRun` 改存 `commands`。画布高度 228→268，底部 dock 264→232，为参数面板留出空间。 |
 | 验证 | `cargo test --offline --locked -p easycsv-core --lib`：**222 passed**；`cargo test --offline --locked -p easycsv-app`：**24 passed**（新增 filter 序列化、command 默认参数/flag/select、command 排序/复制/删除/撤销、native 命令拒绝 4 测）；`cargo check` 无警告。Windows 实机（样本 `easy-csv-sample-sales.csv`）：`Ctrl+F` 搜索 `sort` 添加节点 → 参数面板 `select=金额`、勾选 `--reverse` → 运行得 219 行按金额降序、耗时 97.0ms；再添加 `select` 不填 `selection` 点击运行被阻断并自动打开参数面板；「参数」面板 × 关闭、命令面板取消正常。截图 `target/m2iter_00_launch.png` … `m2iter_10_missing_run.png`（未入库）。 |
 | 已知取舍 / 遗留 | ① native 命令（`batch-search/batch-from/batch-to/chart/duckdb`）与 plugin（`pinyin/duckdb`）仅展示/禁用，尚未接入执行；② 参数校验只做元数据必填非空，未做类型/枚举/列名交集与表达式语法校验；③ select 参数当前仅当元数据 options 非空时下拉，列名类参数仍是文本框（缺列名补全）；④ 参数面板宽 360、滚动区随画布高度自适应，超长描述/参数选项还需精修；⑤ 版本/模板/血缘/变量基础版与 `cpui-test` 仍未做。 |
+
+---
+
+## 16. M3 续作实施记录（2026-12-24，第二刀：右侧单槽 ViewDock + 变量/版本）
+
+**状态：M3 右侧单槽 ViewDock（设计 076 方案 A）已落地（本地工作区，未提交 Git）；指南浮窗、流式输出、session 持久化、并发设置 UI 与拖拽/最近文件仍待后续迭代。**
+
+| 项 | 实际落地 |
+|---|---|
+| 布局与入口 | 高级模式且有文件时，主区域改为「左侧画布+底部 dock（fill） + 右侧 ViewDock（320 面板 + 40 页签栏）」；顶栏 tab strip 右侧新增「概/版/缘/量」四个快捷按钮，点击切换单槽面板（再点关闭），支持 `Alt+1..4`；无文件或简易模式不渲染 dock，左侧占满窗口。面板切换不改变画布状态。 |
+| 数据概览 | 打开面板时按需调用 core `profile_csv`（xan stats）并通过 `parse_csv_text` 解析；卡片逐列显示类型 badge、非空/空值数、数值列 `sum · mean`、日期/文本列 `min ~ max` 或 `lex_first ~ lex_last`；支持刷新、加载 spinner 与错误展示（`profile_loading/profile_failed/profile_empty`）。 |
+| 版本控制 | 以文件路径 FNV-1a 生成稳定 pipeline id（空白 tab 用 tab id），读写 core `storage::{load,save}_pipeline_versions`（`<data>/versions/<id>.json`）；支持命名保存当前 `FlowState::graph_json()`（节点/边/命令参数，含步数）、恢复（`load_graph_json` 校验并清空选择/撤销/剪贴板/切割/参数面板，随后 invalidate 结果）、删除；运行中禁用保存/恢复/删除。 |
+| 数据血缘 | `compute_column_lineage` 跟踪源列到当前列的链路：`select` 按 selection 保留/新建列，`drop` 将移除列收入「已移除」分组，其它步骤追加步骤名；面板显示列数/已移除数与每列 `步骤 → 步骤` 链。 |
+| 管道变量 | `FlowNode/FlowState` 新增 `extract_placeholders`/`resolve_placeholders`（沿用 `[A-Za-z_]\w*` 与未知占位符原样保留语义）；`variable_refs()` 按拓扑序去重收集 `{{name}}` 及来源命令/参数；变量面板逐项显示上下文与取值输入框；`step_commands_with_vars()` 在序列化前替换参数值与 filter 表达式，未知变量留原样；`Workbench::start_run` 改用该入口。 |
+| 交互安全/细节 | ViewDock 文本框聚焦时通过 `ViewDockActions.text_focused` 通知画布让出 Delete/Backspace/Ctrl+C/V/Z，避免编辑版本名或变量时误删节点；版本 id 追加序号防同秒碰撞；概览空 `mean` 的日期列改走 `lex_first ~ lex_last`。 |
+| 验证 | `cargo test --offline --locked -p easycsv-app`：**30 passed**（新增变量解析/未知占位符、graph_json 往返与错误输入、版本 JSON 往返、ViewDock 单槽切换、血缘 select/drop 与通用步骤 7 测）；Windows 实机（样本 `easy-csv-sample-sales.csv`）：打开概览显示 5 列统计（日期显 `2026-07-01 ~ 2026-08-31`、地区/品类显字典序区间、金额/数量显 `sum · mean`）→ 版本面板保存 v1（1 步）并写盘 `target/debug/versions/native-6e21deba1dc9797c.json`，重启后重新打开样本可读回 v1（验证后已清理测试版本文件）→ 删除节点后恢复版本成功回填 search 节点 → 血缘面板显示 5 列经 `search` → 变量面板识别 `sort.select = {{col}}`，填入 `金额` 后运行得 219 行 / 95.0ms；`Alt+1` 实机验证可切换概览面板。截图 `target/m3iter_00_launch.png` … `m3iter_15_profile_fixed.png`（未入库）。 |
+| 已知取舍 / 遗留 | ① ViewDock 宽度固定 320（未做 280–420 拖宽/双击复位）；② 版本控制只按当前文件路径存流程快照，不含变量值、运行结果与视图状态；③ 血缘对 `groupby/agg/rename` 等重组命令仅记录步骤名，未逐列推导；④ 概览每次打开/刷新调用 xan stats，未接 `load_profile_cache`/`save_profile_cache`；⑤ 变量值不跨重启保存；⑥ 指南浮窗/流式输出/session 持久化/并发设置 UI/拖拽最近文件仍待做。 |

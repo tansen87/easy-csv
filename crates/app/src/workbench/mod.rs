@@ -1,7 +1,7 @@
 //! M3 workbench state: multiple tabs, concurrent run scheduler, logs, execution
 //! history, bottom dock selection and simple-mode flag.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -15,9 +15,120 @@ use crate::i18n::{Locale, t};
 use crate::task::{PipelineOutcome, TaskEngine};
 
 pub mod render;
+pub mod viewdock;
 
 pub const MAX_CONCURRENT_LIMIT: usize = 16;
 pub const DEFAULT_MAX_CONCURRENT: usize = 4;
+
+/// Right-side view dock panels (design 076 A: single slot + tab strip).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ViewPanel {
+  Profile,
+  Versions,
+  Lineage,
+  Variables,
+}
+
+impl ViewPanel {
+  pub const ALL: [ViewPanel; 4] = [
+    ViewPanel::Profile,
+    ViewPanel::Versions,
+    ViewPanel::Lineage,
+    ViewPanel::Variables,
+  ];
+
+  pub fn title_key(self) -> &'static str {
+    match self {
+      ViewPanel::Profile => "view_profile",
+      ViewPanel::Versions => "view_versions",
+      ViewPanel::Lineage => "view_lineage",
+      ViewPanel::Variables => "view_variables",
+    }
+  }
+
+  pub fn short_key(self) -> &'static str {
+    match self {
+      ViewPanel::Profile => "view_profile_short",
+      ViewPanel::Versions => "view_versions_short",
+      ViewPanel::Lineage => "view_lineage_short",
+      ViewPanel::Variables => "view_variables_short",
+    }
+  }
+}
+
+/// One saved pipeline version shown in the Versions dock panel.
+#[derive(Clone, Debug)]
+pub struct VersionEntry {
+  pub id: String,
+  pub name: String,
+  pub created_at: String,
+  pub steps: usize,
+  pub graph: serde_json::Value,
+}
+
+impl VersionEntry {
+  pub fn from_json(value: &serde_json::Value) -> Option<Self> {
+    let id = value.get("id")?.as_str()?.to_string();
+    let graph = value.get("graph")?.clone();
+    if !graph.is_object() {
+      return None;
+    }
+    Some(VersionEntry {
+      id,
+      name: value
+        .get("name")
+        .and_then(|name| name.as_str())
+        .unwrap_or("")
+        .to_string(),
+      created_at: value
+        .get("createdAt")
+        .and_then(|at| at.as_str())
+        .unwrap_or("")
+        .to_string(),
+      steps: value
+        .get("steps")
+        .and_then(|steps| steps.as_u64())
+        .unwrap_or(0) as usize,
+      graph,
+    })
+  }
+
+  pub fn to_json(&self) -> serde_json::Value {
+    serde_json::json!({
+      "id": self.id,
+      "name": self.name,
+      "createdAt": self.created_at,
+      "steps": self.steps,
+      "graph": self.graph,
+    })
+  }
+}
+
+pub fn parse_versions(json: &str) -> Result<Vec<VersionEntry>, String> {
+  let raw: serde_json::Value = serde_json::from_str(json).map_err(|error| error.to_string())?;
+  let list = raw
+    .as_array()
+    .ok_or_else(|| "versions payload is not an array".to_string())?;
+  Ok(list.iter().filter_map(VersionEntry::from_json).collect())
+}
+
+pub fn serialize_versions(entries: &[VersionEntry]) -> String {
+  serde_json::Value::Array(entries.iter().map(VersionEntry::to_json).collect()).to_string()
+}
+
+/// Stable storage key for a tab's versions file: derived from the file path so
+/// the history follows the CSV across restarts; blank tabs fall back to tab id.
+pub fn pipeline_id_for_tab(tab: &TabState) -> String {
+  let Some(file) = &tab.file else {
+    return tab.id.clone();
+  };
+  let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+  for byte in file.path.as_bytes() {
+    hash ^= *byte as u64;
+    hash = hash.wrapping_mul(0x1000_0000_01b3);
+  }
+  format!("native-{:016x}", hash)
+}
 
 pub struct LoadedCsv {
   pub path: String,
@@ -183,6 +294,17 @@ pub struct TabState {
   pub exporting: bool,
   pub logs: Vec<LogEntry>,
   pub dock_tab: DockTab,
+  /// View dock: profile CSV stats (`None` = not loaded yet).
+  pub profile: Option<Result<Vec<Vec<String>>, String>>,
+  pub profile_loading: bool,
+  /// View dock: saved pipeline versions for this tab's file.
+  pub versions: Vec<VersionEntry>,
+  pub versions_loaded: bool,
+  pub versions_loading: bool,
+  pub version_name: String,
+  pub versions_message: Option<String>,
+  /// View dock: pipeline variable values keyed by placeholder name.
+  pub variables: BTreeMap<String, String>,
 }
 
 impl TabState {
@@ -217,6 +339,8 @@ pub struct Workbench {
   pub log_search: String,
   pub dock_open: bool,
   pub simple_mode: bool,
+  pub view_panel: Option<ViewPanel>,
+  pub view_text_focused: bool,
   next_tab_id: u64,
   next_run_seq: u64,
   no_headers_override: Option<bool>,
@@ -238,6 +362,14 @@ fn new_tab(id: String) -> TabState {
     exporting: false,
     logs: Vec::new(),
     dock_tab: DockTab::Logs,
+    profile: None,
+    profile_loading: false,
+    versions: Vec::new(),
+    versions_loaded: false,
+    versions_loading: false,
+    version_name: String::new(),
+    versions_message: None,
+    variables: BTreeMap::new(),
   }
 }
 
@@ -310,6 +442,8 @@ impl Workbench {
       log_search: String::new(),
       dock_open: true,
       simple_mode: false,
+      view_panel: None,
+      view_text_focused: false,
       next_tab_id: 1,
       next_run_seq: 1,
       no_headers_override: None,
@@ -357,6 +491,15 @@ impl Workbench {
   pub fn active_tab_mut(&mut self) -> &mut TabState {
     let idx = self.active.min(self.tabs.len().saturating_sub(1));
     &mut self.tabs[idx]
+  }
+
+  /// Single-slot view dock toggle: clicking the active panel closes it.
+  pub fn toggle_view_panel(&mut self, panel: ViewPanel) {
+    self.view_panel = if self.view_panel == Some(panel) {
+      None
+    } else {
+      Some(panel)
+    };
   }
 
   pub fn active_id(&self) -> String {
@@ -485,6 +628,13 @@ impl Workbench {
       tab.title = title_from_path(&path);
       tab.flow.reset();
       tab.result = None;
+      tab.profile = None;
+      tab.profile_loading = false;
+      tab.versions.clear();
+      tab.versions_loaded = false;
+      tab.versions_loading = false;
+      tab.versions_message = None;
+      tab.variables.clear();
       tab.run_error = None;
       tab.show_result = false;
       match result {
@@ -579,7 +729,7 @@ impl Workbench {
         tab.status = t(locale, "xan_needed").to_string();
         return false;
       }
-      let steps = tab.flow.step_commands();
+      let steps = tab.flow.step_commands_with_vars(&tab.variables);
       if steps.is_empty() {
         tab.status = t(locale, "no_steps").to_string();
         return false;
@@ -1117,5 +1267,37 @@ mod tests {
     });
     wb.invalidate_result(0);
     assert!(wb.tabs[0].result.is_some());
+  }
+
+  #[test]
+  fn view_dock_toggles_single_active_panel() {
+    let mut wb = Workbench::new(4);
+    assert!(wb.view_panel.is_none());
+    wb.toggle_view_panel(ViewPanel::Profile);
+    assert_eq!(wb.view_panel, Some(ViewPanel::Profile));
+    wb.toggle_view_panel(ViewPanel::Versions);
+    assert_eq!(wb.view_panel, Some(ViewPanel::Versions));
+    wb.toggle_view_panel(ViewPanel::Versions);
+    assert!(wb.view_panel.is_none());
+  }
+
+  #[test]
+  fn versions_round_trip_through_json() {
+    let graph = serde_json::json!({"version": 1, "nodes": [], "edges": []});
+    let entries = vec![VersionEntry {
+      id: "v-1".into(),
+      name: "baseline".into(),
+      created_at: "2026-12-24 10:00:00".into(),
+      steps: 2,
+      graph,
+    }];
+    let json = serialize_versions(&entries);
+    let parsed = parse_versions(&json).expect("versions parse");
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].name, "baseline");
+    assert_eq!(parsed[0].steps, 2);
+    assert!(parsed[0].graph.is_object());
+    assert!(parse_versions("not json").is_err());
+    assert!(parse_versions("{}").is_err());
   }
 }
