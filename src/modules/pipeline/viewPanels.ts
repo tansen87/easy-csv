@@ -1,10 +1,4 @@
-import {
-  Braces,
-  GitMerge,
-  History,
-  Table2,
-  type LucideIcon,
-} from "lucide-react";
+import { Braces, History, Table2, type LucideIcon } from "lucide-react";
 
 import type { ViewPanelId } from "@/types/viewDock";
 
@@ -19,7 +13,7 @@ import type { ViewPanelId } from "@/types/viewDock";
 export interface ViewPanelDef {
   id: ViewPanelId;
   /** i18n key holding the panel name (also used by the menu and the rail). */
-  labelKey: "dataProfile" | "versionHistory" | "dataLineage" | "variables";
+  labelKey: "dataProfile" | "versionHistory" | "variables";
   icon: LucideIcon;
   /** `Alt + <key>` opens this panel (menu shows the same keycap). */
   key: string;
@@ -39,16 +33,10 @@ export const VIEW_PANELS: readonly ViewPanelDef[] = [
     key: "2",
   },
   {
-    id: "lineage",
-    labelKey: "dataLineage",
-    icon: GitMerge,
-    key: "3",
-  },
-  {
     id: "variables",
     labelKey: "variables",
     icon: Braces,
-    key: "4",
+    key: "3",
   },
 ] as const;
 

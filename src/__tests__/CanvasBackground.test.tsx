@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { LanguageProvider } from "@/i18n";
 import { FlowPanel } from "@/modules/pipeline/FlowPanel";
-import { LineageFullscreen } from "@/modules/pipeline/panels/LineageFullscreen";
 
 const DOTS_KEY = "easy-csv-canvas-dots";
 
@@ -87,20 +86,5 @@ describe("canvas background — dot grid (design 033 §13.7)", () => {
     ).toHaveAttribute("aria-checked", "true");
     expect(container.querySelector(".react-flow__background")).not.toBeNull();
     expect(window.localStorage.getItem(DOTS_KEY)).toBe("1");
-  });
-
-  it("uses the same desk background in the lineage fullscreen view", () => {
-    const { container } = render(
-      <LanguageProvider>
-        <LineageFullscreen
-          lineageData={[]}
-          tracedColumn={null}
-          onTrace={vi.fn()}
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-        />
-      </LanguageProvider>,
-    );
-    expect(container.querySelectorAll(".bg-canvas-bg")).toHaveLength(3);
   });
 });

@@ -42,7 +42,7 @@ function Harness() {
 
 const renderHarness = () => render(<Harness />);
 
-/** The four rail switches, in menu order. */
+/** The three rail switches, in menu order. */
 const railButtons = () =>
   screen
     .getAllByRole("button")
@@ -98,11 +98,11 @@ describe("useViewDock (design 076)", () => {
     expect(railButtons()[0]).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("binds Alt+1..4 to the panels", () => {
+  it("binds Alt+1..3 to the panels", () => {
     renderHarness();
 
     fireEvent.keyDown(window, { key: "3", altKey: true });
-    expect(screen.getByTestId("active-panel")).toHaveTextContent("lineage");
+    expect(screen.getByTestId("active-panel")).toHaveTextContent("variables");
 
     fireEvent.keyDown(window, { key: "3", altKey: true });
     expect(screen.getByTestId("active-panel")).toHaveTextContent("none");

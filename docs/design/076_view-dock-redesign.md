@@ -1,6 +1,6 @@
 # 076 · 「查看」菜单的四个面板:从互相覆盖到一排停靠列
 
-> 状态: **已实现(2026-11-24,采用方案 A)**;实施记录与偏差见 §9
+> 状态: **已实现(2026-11-24,采用方案 A)**;实施记录与偏差见 §9。**2026-12-25 更新**: 数据血缘面板已删除,停靠区剩三个面板(数据概览 / 版本控制 / 管道变量),`Alt 1–3`,详见 §9.8
 > 日期: 2026-11-24
 > 原型: `docs/design/prototypes/076/01-view-dock-single-slot.html`(A 单槽 + 页签栏)、`02-view-dock-two-column.html`(B 双列 + 书脊,**推荐**)、`03-view-dock-inspector.html`(C 一体检查器)
 > 关联: `042`(数据概览)、`045`(数据血缘)、`046`(管道变量)、`044`(版本控制)、`071`(日志抽屉:形态基线)、`040`(设置页:形态基线)、`074`(菜单栏收敛)
@@ -225,3 +225,12 @@
 - 停靠状态不跨会话;要记忆可接 `session.panelStates`(先把 `activePanel` 落进快照)。
 - 窄窗(≤1024)现在仍会被压画布 —— A 没有预算规则,若实际反馈"太窄",再引 B 的 440 守门。
 - `HomeView` 的 props 已瘦了一圈,`versions` / `lineage` 相关的 10 个 prop 从它身上消失,`019 §5.2` 的 Props 收敛又前进一格。
+
+### 9.8 移除数据血缘面板(2026-12-25)
+
+「查看」菜单不再提供「数据血缘」,右侧页签栏同步移除该图标,停靠区固定为 **数据概览 / 版本控制 / 管道变量** 三个面板:
+
+- `src/modules/pipeline/viewPanels.ts`: 删除 `lineage` 注册项;`variables` 的快捷键由 `Alt 4` 改为 `Alt 3`(连续编号)。
+- `src/types/viewDock.ts` / `src/hooks/useViewDock.ts` / `src/app/App.tsx` / `src/components/menu/MainMenu.tsx`: `ViewPanelId` 去掉 `"lineage"`,菜单与停靠区改为三项,`Alt 1–3` 切页。
+- 数据与后端一并清理: 删除血缘追踪 hook、面板组件、全屏泳道图、列级推导纯函数、导出工具、相关类型与 i18n 文案;移除 `runPipeline` 的 `trackLineage` 注入与 Rust 的 `save_lineage_data` / `load_lineage_data` 命令。
+- 测试: `ExecuteMenu.test.tsx` 菜单三项、`ViewDock.test.tsx` `Alt+1..3`、`CanvasBackground.test.tsx` 去掉血缘全屏用例;血缘专属测试文件删除。

@@ -19,7 +19,7 @@ import {
  * Execute the stashed run: resolve `{{var}}` placeholders on a deep clone
  * (stored placeholders and the tab pipeline stay untouched), split the
  * graph into branches, run each branch (normal pipeline / batch / chart),
- * then finish with previews, lineage, history and progress teardown.
+ * then finish with previews, history and progress teardown.
  *
  * Everything that used to be addressed by `selectedTabId` / a global
  * `isExecuting` now goes through `ctx` (runId + tabId), so concurrent tabs
@@ -250,12 +250,6 @@ export async function runPipeline(
     // that surface, so opening it here keeps the old "it just showed up"
     // behaviour (silently ignored for a background tab).
     if (previews.length > 0) deps.openResults?.(ctx.tabId);
-
-    if (deps.trackLineage && !wasCancelled) {
-      const headers = currentTab.headers || [];
-      const rows = currentTab.data || [];
-      deps.trackLineage(currentPipeline, edges, headers, rows);
-    }
 
     // Apply per-step execution errors so they render on the nodes
     if (Object.keys(accumulatedErrors).length > 0) {

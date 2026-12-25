@@ -4,10 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type {
   ExecutionHistoryInput,
   LogEntry,
-  PipelineEdge,
-  PipelineStep,
   PipelineTab,
-  StepLineage,
 } from "@/types/xan";
 import type {
   BranchRunState,
@@ -78,13 +75,6 @@ interface UseExecutionProps {
   /** Chart of one tab. */
   setTabChart: (tabId: string, chart: TabChartState | null) => void;
   formatDateTime: (date: Date) => string;
-  trackLineage?: (
-    steps: PipelineStep[],
-    edges: PipelineEdge[],
-    inputHeaders: string[],
-    inputRows: string[][],
-    actualOutputRowCount?: number,
-  ) => StepLineage[];
   saveVersion: (message?: string, tags?: string[]) => Promise<any>;
   /** Persist one execution record after each run. */
   saveExecutionHistory?: (entry: ExecutionHistoryInput) => Promise<void>;
@@ -120,7 +110,6 @@ export function useExecution({
   setShowChartPanel,
   setTabChart,
   formatDateTime,
-  trackLineage,
   saveVersion,
   saveExecutionHistory,
 }: UseExecutionProps) {
@@ -366,7 +355,6 @@ export function useExecution({
       setTabChart,
       setShowChartPanel,
       setTabResultPreview,
-      trackLineage,
       saveVersion,
       saveExecutionHistory,
       formatDateTime,
@@ -391,7 +379,6 @@ export function useExecution({
       skipPendingBranches,
       showToast,
       t.cycleDetected,
-      trackLineage,
       updateRun,
       updateTab,
     ],

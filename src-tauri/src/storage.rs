@@ -105,38 +105,6 @@ pub async fn delete_pipeline_template(template_id: String) -> Result<(), String>
 }
 
 #[tauri::command]
-pub async fn save_lineage_data(pipeline_id: String, lineage: String) -> Result<(), String> {
-  let resources_dir = get_resources_dir();
-  let lineage_dir = resources_dir.join("lineage");
-
-  if !lineage_dir.exists() {
-    std::fs::create_dir_all(&lineage_dir)
-      .map_err(|e| format!("Failed to create lineage directory: {}", e))?;
-  }
-
-  let lineage_path = lineage_dir.join(format!("{}.json", pipeline_id));
-  std::fs::write(&lineage_path, lineage)
-    .map_err(|e| format!("Failed to save lineage data: {}", e))?;
-
-  Ok(())
-}
-
-#[tauri::command]
-pub async fn load_lineage_data(pipeline_id: String) -> Result<String, String> {
-  let resources_dir = get_resources_dir();
-  let lineage_dir = resources_dir.join("lineage");
-  let lineage_path = lineage_dir.join(format!("{}.json", pipeline_id));
-
-  if lineage_path.exists() {
-    let content = std::fs::read_to_string(&lineage_path)
-      .map_err(|e| format!("Failed to read lineage data: {}", e))?;
-    Ok(content)
-  } else {
-    Ok("[]".to_string())
-  }
-}
-
-#[tauri::command]
 pub async fn save_recent_files(recent_files: String) -> Result<(), String> {
   let resources_dir = get_resources_dir().join("data");
   let recent_files_path = resources_dir.join("recent-files.json");

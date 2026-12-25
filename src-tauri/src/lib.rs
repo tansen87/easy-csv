@@ -101,8 +101,6 @@ pub fn invoke_handler() -> Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync>
     storage::save_pipeline_template,
     storage::load_pipeline_templates,
     storage::delete_pipeline_template,
-    storage::save_lineage_data,
-    storage::load_lineage_data,
     storage::save_execution_history,
     samples::ensure_sample_data,
     storage::load_execution_history,

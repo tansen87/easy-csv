@@ -95,8 +95,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     viewPanels: [
       { id: "profile", label: "Data Profile", key: "1" },
       { id: "version", label: "Version History", key: "2" },
-      { id: "lineage", label: "Data Lineage", key: "3" },
-      { id: "variables", label: "Variables", key: "4" },
+      { id: "variables", label: "Variables", key: "3" },
     ],
     onSelectViewPanel: vi.fn(),
     hasInputFile: true,
@@ -661,22 +660,22 @@ describe("menu-bar dropdowns (design 054)", () => {
     const first = renderMenu({ activeMenu: "view", onSelectViewPanel });
 
     const items = first.getAllByRole("menuitemradio");
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(3);
     expect(
       items.every((item) => item.getAttribute("aria-checked") === "false"),
     ).toBe(true);
 
     fireEvent.click(items[2]);
-    expect(onSelectViewPanel).toHaveBeenCalledWith("lineage");
+    expect(onSelectViewPanel).toHaveBeenCalledWith("variables");
     first.unmount();
 
-    // One slot means one check: the menu can never claim four panels are open.
-    const second = renderMenu({ activeMenu: "view", activeViewPanel: "lineage" });
+    // One slot means one check: the menu can never claim three panels are open.
+    const second = renderMenu({ activeMenu: "view", activeViewPanel: "variables" });
     const checked = second
       .getAllByRole("menuitemradio")
       .filter((item) => item.getAttribute("aria-checked") === "true");
     expect(checked).toHaveLength(1);
-    expect(checked[0].textContent).toContain("Data Lineage");
+    expect(checked[0].textContent).toContain("Variables");
   });
 
   it("shows a quiet elapsed readout for a tool that is still running (design 077)", () => {

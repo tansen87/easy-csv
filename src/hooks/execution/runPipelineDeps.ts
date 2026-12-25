@@ -1,9 +1,6 @@
 import type {
   ExecutionHistoryInput,
-  PipelineEdge,
-  PipelineStep,
   PipelineTab,
-  StepLineage,
 } from "@/types/xan";
 import type { BatchFilterConfig } from "@/types/xan";
 import type {
@@ -96,13 +93,6 @@ export interface RunPipelineDeps {
   setTabResultPreview: (tabId: string, previews: ResultPreview[]) => void;
   /** Mark branches that never started as skipped after a whole-run cancel. */
   skipPendingBranches?: (runId: RunId) => void;
-  trackLineage?: (
-    steps: PipelineStep[],
-    edges: PipelineEdge[],
-    inputHeaders: string[],
-    inputRows: string[][],
-    actualOutputRowCount?: number,
-  ) => StepLineage[];
   saveVersion: (message?: string, tags?: string[]) => Promise<any>;
   saveExecutionHistory?: (entry: ExecutionHistoryInput) => Promise<void>;
   formatDateTime: (date: Date) => string;

@@ -59,7 +59,6 @@ Notes:
 - **Data profiling** - one-click column statistics (count, nulls, min/max/mean, etc.) via `xan stats`
 - **Built-in templates** - the template library ships with starting points (a runnable sample pipeline, quick clean-up, profiling, grouping, sort + top N)
 - **Pipeline versioning** - save / restore / delete pipeline versions with tags
-- **Data lineage** - track how columns transform through your pipeline
 - **Run status and execution log** - a progress rail along the canvas top and an elapsed-time readout in the tab row, with cancel; the log panel opens automatically and keeps per-step output
 - **Bilingual UI** - English / Chinese / system language, plus dark/light/system themes
 

@@ -33,11 +33,9 @@ import { ViewDock } from "@/modules/pipeline/ViewDock";
 import { VIEW_PANELS } from "@/modules/pipeline/viewPanels";
 import type { ViewPanelMenuItem } from "@/types/viewDock";
 import { VersionControlPanel } from "@/modules/pipeline/panels/VersionControlPanel";
-import { DataLineagePanel } from "@/modules/pipeline/panels/DataLineagePanel";
 import { useViewDock } from "@/hooks/useViewDock";
 import { ToolRunProvider, useToolRuns } from "@/hooks/useToolRuns";
 import { collectVariablesFromPipeline } from "@/utils/params";
-import { exportLineageJsonl, lineageFileName } from "@/utils/lineageExport";
 import { CsvDiffDialog } from "@/modules/dialogs/file/CsvDiffDialog";
 import { CsvEncodingDialog } from "@/modules/dialogs/file/CsvEncodingDialog";
 import { SeparateCSVDialog } from "@/modules/dialogs/file/SeparateCSVDialog";
@@ -97,7 +95,6 @@ import { useTabs } from "@/hooks/useTabs";
 import { usePipelineState } from "@/hooks/usePipelineState";
 import { usePipelineVersions } from "@/hooks/usePipelineVersions";
 import { usePipelineTemplates } from "@/hooks/usePipelineTemplates";
-import { useDataLineage } from "@/hooks/useDataLineage";
 import { useSession } from "@/hooks/useSession";
 import { useExecutionHistory } from "@/hooks/useExecutionHistory";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
@@ -266,13 +263,6 @@ function AppContent() {
 
   // Version control
   const versionsHook = usePipelineVersions(
-    tabsHook.tabs,
-    tabsHook.setTabs,
-    tabsHook.selectedTabId,
-  );
-
-  // Data lineage
-  const lineageHook = useDataLineage(
     tabsHook.tabs,
     tabsHook.setTabs,
     tabsHook.selectedTabId,
@@ -949,7 +939,6 @@ function AppContent() {
     setShowChartPanel: ui.setShowChartPanel,
     setTabChart: ui.setTabChart,
     formatDateTime,
-    trackLineage: lineageHook.trackLineage,
     saveVersion: versionsHook.saveVersion,
     saveExecutionHistory: executionHistory.saveEntry,
   });
@@ -1776,29 +1765,6 @@ function AppContent() {
     [showToastRef, t],
   );
 
-  /**
-   * 数据血缘「导出 JSON」: 走系统保存对话框,写到用户选的路径.
-   * 原先调的是 `save_lineage_data`(静默写进 <数据目录>/lineage/<tabId>.json,
-   * 且没有任何反馈),所以菜单项看起来像没反应.
-   */
-  const handleExportLineage = useCallback(async () => {
-    const lineage = lineageHook.lineageData;
-    if (lineage.length === 0) {
-      showToast(t.lineageNothingToExport, "warning");
-      return;
-    }
-    try {
-      const filePath = await exportLineageJsonl(
-        lineage,
-        lineageFileName(tabsHook.getCurrentTab()?.name ?? ""),
-      );
-      if (!filePath) return;
-      showToast(`${t.lineageExported}: ${filePath}`, "success");
-    } catch (error) {
-      showToast(`Failed to export lineage: ${error}`, "error");
-    }
-  }, [lineageHook.lineageData, showToast, t, tabsHook]);
-
   const handleOpenLogsDir = useCallback(() => {
     invoke("reveal_logs_dir").catch((error) =>
       showToastRef.current(`Failed to open log folder: ${error}`, "error"),
@@ -1833,7 +1799,7 @@ function AppContent() {
 
   const hasInputFile = !!tabsHook.getCurrentTab()?.inputFile;
 
-  // 查看菜单里的四行(design 076): 顺序与右侧页签栏一致, 概览需要输入文件
+  // 查看菜单里的三行(design 076): 顺序与右侧页签栏一致, 概览需要输入文件
   const viewPanelMenuItems = useMemo<ViewPanelMenuItem[]>(
     () =>
       VIEW_PANELS.map((panel) => ({
@@ -2227,13 +2193,6 @@ function AppContent() {
                       onRenameVersion={versionsHook.renameVersion}
                       onClearAllVersions={versionsHook.clearAllVersions}
                       isSaving={versionsHook.isSavingVersion}
-                      onClose={viewDock.closeDock}
-                    />
-                  )}
-                  {viewDock.activePanel === "lineage" && (
-                    <DataLineagePanel
-                      lineageData={lineageHook.lineageData}
-                      onSaveLineage={handleExportLineage}
                       onClose={viewDock.closeDock}
                     />
                   )}

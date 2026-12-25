@@ -35,7 +35,7 @@ export function useViewDock() {
     setPanelWidth(clampDockWidth(width));
   }, []);
 
-  /** Alt+1..4 switch panels; the menu shows the same keycaps. */
+  /** Alt+1..3 switch panels; the menu shows the same keycaps. */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
