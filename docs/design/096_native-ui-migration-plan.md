@@ -652,3 +652,19 @@ UI 线程（CPUI 每帧）
 | 窄窗口命令面板 | 宽度 < 960px 或简易模式时没有标题栏输入框，Ctrl+F/搜索图标打开的面板顶部补 44px 查询行（`›` + 自动聚焦的 text_input + 发丝线），宽屏仍沿用标题栏居中输入框；输入后目录/搜索页正常刷新。 |
 | 验证 | `cargo check` 无警告、`cargo test -p easycsv-app`（57 passed）、`cargo test -p easycsv-core --lib`（228 passed）、`pnpm check:index` 通过。实机 1200×800：搜索框居中且面板顶在标题栏下方（`target/m6_17_centered_search.png`）；点击 Easy Csv 切到简易模式（`m6_18_simple_mode.png`）；缩到 784×592 后搜索框折叠为右侧图标、点击 Easy Csv 切回高级、Ctrl+F 面板带内置查询行（`m6_19_narrow_palette.png`）。 |
 | 已知取舍 | ① 窄于 960px 时右侧搜索图标与日志/面板/设置并排，图标组比宽屏多一个；② 简易模式下隐藏标题栏搜索框与日志/面板图标（React 同样在简易模式隐藏命令栏）；③ `Easy Csv` 蓝字为统一 accent 色，未按当前模式换色。 |
+
+---
+
+## 28. M6 实施记录（2026-12-25，第四刀：节点卡片 + 参数面板对齐 React Flow / ParamSheet）
+
+**状态：步骤节点从「编号徽章 + 标题 + 参数按钮 + 单行摘要」改为 React `PipelineStepNode` 的 220px 卡片（标题 + 参数胶囊、选中 accent 边框+ring、hover/选中上方图标条）；参数面板从 360px 窄表单改为 React `CommandDialog + ParamSheet` 的 480px 浮层（命令 token 盒、正在编辑单参数盒、还能加列表、必填进度页脚）。**
+
+| 项 | 实际落地 |
+|---|---|
+| 节点尺寸与卡片 | `model.rs`：`FILTER_NODE_W 304→220`、`FILTER_NODE_H 108→88`（与 React `w-[220px]` / `estimateStepHeight` 对齐）；卡片 padding 12、圆角 10，未选中 border 混 background 的淡边，hover border accent 45%，选中 border accent + 2px accent 22% ring + 轻微阴影；底 surface。 |
+| 步骤内容 | 删除 01 编号徽章、`xan` 字标与常显「参数」按钮；标题为 12.5px 中等字重命令名（filter 节点保留表达式输入 + `ƒx`）；命令参数按 React `PipelineStepNode` 顺序生成胶囊：非 flag `key=value`、已启用 flag `--flag`，每行 2 个最多 2 行（>4 个折叠为 `+N`），10.5px 文字 + muted 70% 底 + 细边；必填缺失仍显示红色「必填参数: …」。 |
+| 节点动作条 | 选中或 hover 的步骤卡顶部右侧出现 26px 高参数图标条（Settings 图标，surface 底 + 细边 + hover accent 10%），点击打开该节点参数面板；输入节点简化为文件名 + CSV 徽章 + 行列/分隔符副行。切刀离屏快照 `snapshot.rs` 同步改为新卡片（标题 + 胶囊），保持掉落分片与现卡一致。 |
+| 参数浮层外壳 | 宽度 480（窄画布自适应）、高度 `clamp(canvas-16, 260..560)`、圆角 10、popover surface + 细边 + shadow(28,12)；默认在节点右侧 12px，放不下时翻到左侧并夹在画布内；40px 标题栏（命令名 + 不同时显示 id + ghost 关闭图标），1px 发丝线，52px 页脚（无必填项 / 必填 x / y + 还差 names）。 |
+| ParamSheet 结构 | 顶部命令 token 盒（`xan view` 或原生命令名 + 可点击 token 药丸：当前编辑项 accent 边/底/字，末位 `+ 参数` 跳到首个未激活项）；「正在编辑」分隔线 + 单个参数盒（mono flag 名 / 描述 / 必填徽章 + 对应控件：select、文本、duckdb SQL 编辑器、flag 复选框）；「还能加」分隔线（右侧显示缺失项）+ 38px 参数行（`+`、名称 104px 列、描述、必填徽章、默认值），点击行或 token 切换正在编辑的参数；`panel_editing` 随 `open_panel` 初始化为首个非 flag 参数并在关闭时清空。 |
+| 验证 | `cargo check` 无警告；`cargo test -p easycsv-app`（57 passed）、`cargo test -p easycsv-core --lib`（228 passed）、`pnpm check:index` 通过；Windows 实机打开示例 → Ctrl+F 添加 `view`：节点宽 220、4 个参数胶囊分两行、选中 accent 边框/ring、上方参数图标条可见；参数浮层 480px，token 盒 / 正在编辑 --select / 还能加 all 行 / 无必填项页脚布局确认（`target/m7_01_param_sheet.png`）。 |
+| 已知取舍 / 遗留 | ① 节点动作条暂只做「参数」一个图标（React 版还有重命名、更多两个图标；原生节点尚无 alias 字段）；② 参数胶囊为单色文字（React 版 key 与 value 字重不同）、过长的值按 17 字符截断；③ 非编辑参数只列在「还能加」中不直接展开控件（点击后才进入正在编辑），与 React ParamSheet 一致；④ 输入节点仍是原生小卡片，未复刻 React 500px 表格节点；⑤ 浮层未实现拖拽标题栏移动和帮助按钮。 |

@@ -830,3 +830,4 @@ AI 助手前端逻辑,RAG 检索与提示词构建(`services/ai/`):
 ; **§25 M6 第一刀已落地**: `main.rs` 无边框+居中+640×420；`app.rs` 36px 自绘 chrome 标题栏（`.drag_window()` 拖动/双击最大化、Tauri 式菜单 文件/编辑/查看/工具/帮助/运行、右侧搜索/日志/面板/设置图标、46×36 最小化/最大化(Snap)/关闭红 hover）、紧凑标签条、左右分栏空状态与示例表、满高画布；`theme.rs` 增 `chrome/chrome_border`；`FlowState::can_undo/can_redo/undo/redo` 公开
 ; **§26 Ctrl+F 面板已对齐 React**: `app.rs` 顶栏改真实搜索框 + 根 stack 620px 居中浮层（14 类目录、排序搜索、↑↓/Enter/Esc 键帽页脚、点外关闭），`FlowState` palette 状态公开并移除画布内旧卡片；57+228 测通过
 ; **§27 标题栏再收紧**: 搜索框三段等分布局严格居中（<960px/简易模式折叠为右侧图标，面板内置 44px 查询行），删除简易/高级分段开关，点击 Easy Csv 蓝字（accent）切换模式并带 tooltip
+; **§28 节点/参数面板对齐 React**: 步骤卡 220×88、去编号/参数按钮、参数胶囊 2 行、选中 accent+ring、hover/选中参数图标条；参数浮层 480px + 40 标题/52 页脚、命令 token 盒、正在编辑单参数盒、还能加 38px 列表、必填进度；快照同步

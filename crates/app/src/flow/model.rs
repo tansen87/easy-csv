@@ -10,8 +10,8 @@ pub type NodeId = u64;
 
 pub const INPUT_NODE_W: f32 = 232.0;
 pub const INPUT_NODE_H: f32 = 88.0;
-pub const FILTER_NODE_W: f32 = 304.0;
-pub const FILTER_NODE_H: f32 = 108.0;
+pub const FILTER_NODE_W: f32 = 220.0;
+pub const FILTER_NODE_H: f32 = 88.0;
 pub const NODE_R: f32 = 10.0;
 pub const CURVATURE: f32 = 0.25;
 pub const MIN_ZOOM: f32 = 0.45;

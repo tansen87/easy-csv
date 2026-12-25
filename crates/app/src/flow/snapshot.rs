@@ -1,7 +1,7 @@
 //! Render a static replica of a filter card offscreen so that the cut
 //! animation can rotate, clip and fall the card while keeping its text.
 
-use cpui::{App, Bitmap, Context, Offscreen, Theme, Ui};
+use cpui::{App, Bitmap, Context, Offscreen, Style, Theme, Ui};
 
 use super::geometry::point_in_polygon;
 use super::model::{FallingHalf, NODE_R};
@@ -16,7 +16,6 @@ pub struct CardSnapshot {
 }
 
 struct CardReplica {
-  index: usize,
   title: String,
   body: String,
 }
@@ -37,25 +36,54 @@ fn short_expression(expression: &str) -> String {
 impl App for CardReplica {
   fn ui(&mut self, ui: &mut Ui<'_>) {
     let theme = ui.theme();
+    let chip_bg = theme.muted.mix(theme.surface, 0.35);
+    let chip_border = theme.border.alpha(0.65);
+    let chips: Vec<&str> = self
+      .body
+      .split(" · ")
+      .filter(|part| !part.is_empty())
+      .collect();
+    let is_command = chips.len() > 1 || self.body.contains('=') || self.body.starts_with("--");
     ui.column()
       .fill()
       .p(12)
-      .gap(7)
+      .gap(4)
       .rounded(NODE_R)
       .bg(theme.surface)
       .border(1.0, theme.border)
       .children(|ui| {
-        ui.row().gap(8).items_center().children(|ui| {
-          ui.badge(format!("{:02}", self.index)).primary();
-          ui.text(self.title.clone())
-            .font_medium()
-            .text_color(theme.foreground);
-          ui.spacer();
-          ui.text("xan").text_sm().text_color(theme.muted_foreground);
-        });
-        ui.text(short_expression(&self.body))
-          .text_sm()
+        ui.text(self.title.clone())
+          .font_medium()
+          .text_size(12.5)
           .text_color(theme.foreground);
+        if is_command && !chips.is_empty() {
+          ui.column().w_fill().gap(3.0).children(|ui| {
+            for row in chips.iter().take(4).collect::<Vec<_>>().chunks(2) {
+              ui.row().w_fill().gap(3.0).items_center().children(|ui| {
+                for chip in row {
+                  ui.container(
+                    Style::row()
+                      .h(18.0)
+                      .px(5.0)
+                      .items_center()
+                      .rounded(4.0)
+                      .bg(chip_bg)
+                      .border(1.0, chip_border),
+                  )
+                  .children(|ui| {
+                    ui.text(short_expression(chip))
+                      .text_size(10.5)
+                      .text_color(theme.muted_foreground);
+                  });
+                }
+              });
+            }
+          });
+        } else {
+          ui.text(short_expression(&self.body))
+            .text_size(11.5)
+            .text_color(theme.foreground);
+        }
       });
   }
 }
@@ -71,8 +99,8 @@ pub fn snapshot_step_card(
 ) -> Option<CardSnapshot> {
   let mut target = Offscreen::new_transparent(width, height, 2.0).ok()?;
   let mut ctx = Context::new(theme.clone());
+  let _ = index;
   let mut app = CardReplica {
-    index,
     title: title.to_string(),
     body: body.to_string(),
   };
