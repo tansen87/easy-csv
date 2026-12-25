@@ -80,6 +80,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     onOpenCleanChars: vi.fn(),
     onOpenSplitLines: vi.fn(),
     onOpenEnumerateByGroup: vi.fn(),
+    onOpenCatCsv: vi.fn(),
     onOpenConvertFormat: vi.fn(),
     onOpenCsvToExcel: vi.fn(),
     onOpenMergeExcel: vi.fn(),

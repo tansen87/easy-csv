@@ -42,6 +42,7 @@ import { SplitLinesDialog } from "@/modules/dialogs/file/SplitLinesDialog";
 import { EnumerateByGroupDialog } from "@/modules/dialogs/file/EnumerateByGroupDialog";
 import { CsvToExcelDialog } from "@/modules/dialogs/file/CsvToExcelDialog";
 import { ConvertFormatDialog } from "@/modules/dialogs/file/ConvertFormatDialog";
+import { CatCsvDialog } from "@/modules/dialogs/file/CatCsvDialog";
 import { MergeExcelDialog } from "@/modules/dialogs/file/MergeExcelDialog";
 import { DataProfilePanel } from "@/modules/data-preview/DataProfilePanel";
 import { AIPanel } from "@/modules/ai/AIPanel";
@@ -2024,6 +2025,12 @@ function AppContent() {
                     );
                     ui.setShowEnumerateByGroup(true);
                   }}
+                  onOpenCatCsv={() => {
+                    ui.setCatCsvInitialInput(
+                      tabsHook.getCurrentTab()?.inputFile || undefined,
+                    );
+                    ui.setShowCatCsv(true);
+                  }}
                   onOpenConvertFormat={() => {
                     ui.setConvertFormatInitialInput(
                       tabsHook.getCurrentTab()?.inputFile || undefined,
@@ -2527,6 +2534,14 @@ function AppContent() {
               onClose={() => ui.setShowCsvToExcel(false)}
               initialInputFile={ui.csvToExcelInitialInput}
               defaultDelimiter={settings.defaultDelimiter}
+              onShowToast={showToast}
+            />
+
+            {/* Concatenate CSV files with xan cat rows (default union) */}
+            <CatCsvDialog
+              isOpen={ui.showCatCsv}
+              onClose={() => ui.setShowCatCsv(false)}
+              initialInputFile={ui.catCsvInitialInput}
               onShowToast={showToast}
             />
 

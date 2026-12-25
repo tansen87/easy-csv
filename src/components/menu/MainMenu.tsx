@@ -113,6 +113,7 @@ interface MainMenuProps {
   onOpenCleanChars: () => void;
   onOpenSplitLines: () => void;
   onOpenEnumerateByGroup: () => void;
+  onOpenCatCsv: () => void;
   onOpenConvertFormat: () => void;
   onOpenCsvToExcel: () => void;
   onOpenMergeExcel: () => void;
@@ -192,6 +193,7 @@ export const MainMenu = React.memo(function MainMenu({
   onOpenCleanChars,
   onOpenSplitLines,
   onOpenEnumerateByGroup,
+  onOpenCatCsv,
   onOpenConvertFormat,
   onOpenCsvToExcel,
   onOpenMergeExcel,
@@ -862,9 +864,24 @@ export const MainMenu = React.memo(function MainMenu({
                   <ToolElapsed startedAt={toolRuns.enumerateByGroup} />
                 )}
               </button>
-              {/* Tools split in two: six one-file utilities, then the format
-                  and merge jobs that read or write more than one file. */}
+              {/* Tools split in two: one-file utilities, then the format,
+                  concatenate and merge jobs that read or write more than one file. */}
               <div className="mx-2.5 my-1.5 border-t border-foreground/15" />
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onOpenCatCsv();
+                  setActiveMenu(null);
+                }}
+                className="group flex items-center gap-2 w-full h-8 px-2.5 rounded-lg text-xs font-medium text-foreground transition-colors hover:bg-foreground/8"
+              >
+                <span className="flex-1 text-left whitespace-nowrap">
+                  {t.catCsv}
+                </span>
+                {toolRuns?.catCsv !== undefined && (
+                  <ToolElapsed startedAt={toolRuns.catCsv} />
+                )}
+              </button>
               <button
                 role="menuitem"
                 onClick={() => {

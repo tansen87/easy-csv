@@ -1076,6 +1076,29 @@ export interface Translations {
   mergeExcelUnionColumnNotInAll: string;
   mergeExcelUnionNearDuplicate: string;
 
+  // CatCsvDialog
+  catCsv: string;
+  catHint: string;
+  catStepSources: string;
+  catStepOptions: string;
+  catStepOutput: string;
+  catAddFiles: string;
+  catAddFolder: string;
+  catRecursive: string;
+  catUnion: string;
+  catUnionHint: string;
+  catScanning: string;
+  catFound: string;
+  catStart: string;
+  catRunning: string;
+  catNoSources: string;
+  catNoOutput: string;
+  catOutputPlaceholder: string;
+  catResultDone: string;
+  catFileCount: string;
+  catElapsed: string;
+  catRemoveSource: string;
+
   // DuckDB table picker
   duckdbSelectTable: string;
   duckdbNoTables: string;

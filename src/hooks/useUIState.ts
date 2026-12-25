@@ -69,6 +69,10 @@ export function useUIState() {
   const [splitLinesInitialInput, setSplitLinesInitialInput] = useState<
     string | undefined
   >(undefined);
+  const [showCatCsv, setShowCatCsv] = useState(false);
+  const [catCsvInitialInput, setCatCsvInitialInput] = useState<
+    string | undefined
+  >(undefined);
   const [showMergeExcel, setShowMergeExcel] = useState(false);
   const [mergeExcelInitialInput, setMergeExcelInitialInput] = useState<
     string | undefined
@@ -134,6 +138,10 @@ export function useUIState() {
     setShowSplitLines,
     splitLinesInitialInput,
     setSplitLinesInitialInput,
+    showCatCsv,
+    setShowCatCsv,
+    catCsvInitialInput,
+    setCatCsvInitialInput,
     showMergeExcel,
     setShowMergeExcel,
     mergeExcelInitialInput,
