@@ -99,7 +99,7 @@ describe("useViewDock (design 076)", () => {
     expect(railButtons()[1]).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("binds Alt+1..3 to the panels", () => {
+  it("binds Alt+1..4 to the panels", () => {
     renderHarness();
 
     fireEvent.keyDown(window, { key: "1", altKey: true });
@@ -113,8 +113,20 @@ describe("useViewDock (design 076)", () => {
 
     fireEvent.keyDown(window, { key: "3", altKey: true });
     expect(screen.getByTestId("active-panel")).toHaveTextContent("variables");
-    fireEvent.keyDown(window, { key: "3", altKey: true });
+
+    fireEvent.keyDown(window, { key: "4", altKey: true });
+    expect(screen.getByTestId("active-panel")).toHaveTextContent("ai");
+    fireEvent.keyDown(window, { key: "4", altKey: true });
     expect(screen.getByTestId("active-panel")).toHaveTextContent("none");
+  });
+
+  it("keeps the rail order: version, profile, variables, AI", () => {
+    expect(VIEW_PANELS.map((panel) => panel.id)).toEqual([
+      "version",
+      "profile",
+      "variables",
+      "ai",
+    ]);
   });
 
   it("clamps the draggable width to the documented range", () => {

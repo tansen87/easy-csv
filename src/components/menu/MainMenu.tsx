@@ -2,8 +2,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronRight,
-  ScrollText,
-  Bot,
+  PanelBottom,
   PanelRight,
   Settings,
   Search,
@@ -147,8 +146,6 @@ interface MainMenuProps {
   activeViewPanel: ViewPanelId | null;
   /** Clicking 查看 opens (or closes) the version control panel directly. */
   onSelectViewPanel: (id: ViewPanelId) => void;
-  showAIPanel: boolean;
-  onToggleAIPanel: () => void;
   /**
    * Whether the settings dialog is open. The Settings entry sits in the
    * right-hand icon group, which highlights the panel it toggles; the dialog is
@@ -211,8 +208,6 @@ export const MainMenu = React.memo(function MainMenu({
   onToggleLogPanel,
   activeViewPanel,
   onSelectViewPanel,
-  showAIPanel,
-  onToggleAIPanel,
   showSettingsDialog,
   viewMode,
 }: MainMenuProps) {
@@ -1177,35 +1172,22 @@ export const MainMenu = React.memo(function MainMenu({
               <Search className="h-4 w-4" />
             </button>
           </Tooltip>
-          {/* High-frequency panel toggles */}
-          <Tooltip content={t.logPanel}>
+          {/* Bottom dock: logs, runs and results all live in the panel. */}
+          <Tooltip content={t.bottomDock}>
             <button
               onClick={onToggleLogPanel}
+              aria-label={t.bottomDock}
               className={cn(
                 commandButtonClass(showLogPanel),
                 viewMode !== "advanced" && "hidden",
               )}
             >
-              <ScrollText className="h-4 w-4" />
+              <PanelBottom className="h-4 w-4" />
               {showLogPanel && (
                 <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 h-0.5 w-3 rounded-full bg-current" />
               )}
               {showLogErrorBadge && (
                 <span className="absolute top-0.5 right-0.5 h-2 w-2 rounded-full bg-danger" />
-              )}
-            </button>
-          </Tooltip>
-          <Tooltip content={t.ai}>
-            <button
-              onClick={onToggleAIPanel}
-              className={cn(
-                commandButtonClass(showAIPanel),
-                viewMode !== "advanced" && "hidden",
-              )}
-            >
-              <Bot className="h-4 w-4" />
-              {showAIPanel && (
-                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 h-0.5 w-3 rounded-full bg-current" />
               )}
             </button>
           </Tooltip>
@@ -1231,7 +1213,7 @@ export const MainMenu = React.memo(function MainMenu({
               )}
             </button>
           </Tooltip>
-          {/* Settings sits last, right of AI, and is icon-only with a tooltip so
+          {/* Settings sits last, right of the Sidebar toggle, and is icon-only with a tooltip so
               the widest label in the bar stops pushing "Execute" around. Its
               highlight tracks the open dialog, matching the panel toggles it
               sits beside - including the 12px underline that marks them as

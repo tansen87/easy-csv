@@ -1,4 +1,4 @@
-import { Braces, History, Table2, type LucideIcon } from "lucide-react";
+import { Bot, Braces, History, Table2, type LucideIcon } from "lucide-react";
 
 import type { ViewPanelId } from "@/types/viewDock";
 
@@ -13,7 +13,7 @@ import type { ViewPanelId } from "@/types/viewDock";
 export interface ViewPanelDef {
   id: ViewPanelId;
   /** i18n key holding the panel name (used by the rail). */
-  labelKey: "dataProfile" | "versionHistory" | "variables";
+  labelKey: "dataProfile" | "versionHistory" | "variables" | "ai";
   icon: LucideIcon;
   /** `Alt + <key>` opens this panel. */
   key: string;
@@ -37,6 +37,12 @@ export const VIEW_PANELS: readonly ViewPanelDef[] = [
     labelKey: "variables",
     icon: Braces,
     key: "3",
+  },
+  {
+    id: "ai",
+    labelKey: "ai",
+    icon: Bot,
+    key: "4",
   },
 ] as const;
 

@@ -284,9 +284,8 @@ function AppContent() {
     beforeInstall: () => session.flushSession(),
   });
 
-  /** Space the right-side panels and floating pieces must leave for the AI dock. */
+  /** Conversation history drawer state for the AI panel. */
   const [aiHistoryOpen, setAiHistoryOpen] = useState(false);
-  const aiDockWidth = ui.showAIPanel ? (aiHistoryOpen ? 520 : 360) : 0;
 
   // Collapsed capsules stack in a fixed order at the top-right corner,
   // below the app header (36px), one slot per collapsed panel.
@@ -1623,7 +1622,7 @@ function AppContent() {
       onExecute: handleExecuteAndMarkSaved,
       onLogs: onToggleLogPanel,
       onResults: onToggleResultsPanel,
-      onAI: () => ui.setShowAIPanel(!ui.showAIPanel),
+      onAI: () => viewDock.togglePanel("ai"),
       onCommandPalette: () => ui.setShowCommandPalette(!ui.showCommandPalette),
       onOpenTemplates: openTemplates,
     },
@@ -2062,8 +2061,6 @@ function AppContent() {
                   onToggleLogPanel={onToggleLogPanel}
                   activeViewPanel={viewDock.activePanel}
                   onSelectViewPanel={viewDock.togglePanel}
-                  showAIPanel={ui.showAIPanel}
-                  onToggleAIPanel={() => ui.setShowAIPanel(!ui.showAIPanel)}
                 />
               </div>
               {usesCustomTitleBar && <WindowControls />}
@@ -2071,12 +2068,8 @@ function AppContent() {
 
             <main className="absolute inset-0 flex flex-col overflow-hidden">
               {/* Canvas and the right-hand dock share one row, so the dock is a
-                real column instead of an overlay (design 076). AI is still
-                fixed to the window edge; its width is reserved here. */}
-              <div
-                className="flex flex-1 overflow-hidden"
-                style={{ paddingRight: isSimpleMode ? 0 : aiDockWidth }}
-              >
+                real column instead of an overlay (design 076). */}
+              <div className="flex flex-1 overflow-hidden">
                 <div className="min-w-0 flex-1">
                   <HomeView
                     viewMode={viewMode}
@@ -2129,7 +2122,7 @@ function AppContent() {
                     commandCount={xanCommands.length}
                     onOpenCommandSearch={() => ui.setShowCommandPalette(true)}
                     onShowCommandHelp={showCommandHelp}
-                    onOpenAIPanel={() => ui.setShowAIPanel(true)}
+                    onOpenAIPanel={() => viewDock.openPanel("ai")}
                     onLoadDemo={handleLoadDemo}
                     onDismissOnboardingGuide={onboarding.markSeen}
                     demoReveal={demoRevealPill}
@@ -2179,6 +2172,24 @@ function AppContent() {
                       onClose={viewDock.closeDock}
                     />
                   )}
+                  {/* Kept mounted regardless of the active panel so the conversation state
+                      survives switching dock tabs. */}
+                  <AIPanel
+                    isVisible={viewDock.activePanel === "ai"}
+                    onClose={() => {
+                      viewDock.closeDock();
+                      setAiHistoryOpen(false);
+                    }}
+                    historyOpen={aiHistoryOpen}
+                    onHistoryOpenChange={setAiHistoryOpen}
+                    context={{
+                      headers: tabsHook.getCurrentTab()?.headers || [],
+                      pipelineSteps: tabsHook.getCurrentPipeline().length,
+                      inputFile: tabsHook.getCurrentTab()?.inputFile,
+                    }}
+                    onAddCommand={handleCommandClick}
+                    onAddCommands={handleCommandsClick}
+                  />
                 </ViewDock>
                 )}
               </div>
@@ -2272,7 +2283,7 @@ function AppContent() {
               onDockChange={(patch) =>
                 session.updatePanelState("logPanel", patch)
               }
-              rightInset={aiDockWidth + viewDock.dockWidth}
+              rightInset={viewDock.dockWidth}
             >
               <LogPanel
                 embedded
@@ -2313,7 +2324,7 @@ function AppContent() {
                 session.updatePanelState("chartPanel", patch)
               }
               capsuleY={collapsedStack.chartPanel}
-              capsuleRight={8 + aiDockWidth + viewDock.dockWidth}
+              capsuleRight={8 + viewDock.dockWidth}
               chartState={ui.chartsByTab[tabsHook.selectedTabId] ?? null}
             />
 
@@ -2544,23 +2555,6 @@ function AppContent() {
                 onClose={() => resolveDuckdbTable(null)}
               />
             )}
-
-            <AIPanel
-              isVisible={!isSimpleMode && ui.showAIPanel}
-              onClose={() => {
-                ui.setShowAIPanel(false);
-                setAiHistoryOpen(false);
-              }}
-              historyOpen={aiHistoryOpen}
-              onHistoryOpenChange={setAiHistoryOpen}
-              context={{
-                headers: tabsHook.getCurrentTab()?.headers || [],
-                pipelineSteps: tabsHook.getCurrentPipeline().length,
-                inputFile: tabsHook.getCurrentTab()?.inputFile,
-              }}
-              onAddCommand={handleCommandClick}
-              onAddCommands={handleCommandsClick}
-            />
 
             {variablePrompt && (
               <VariableValuesDialog

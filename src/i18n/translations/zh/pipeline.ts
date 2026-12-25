@@ -17,7 +17,7 @@ export const zhPipeline = {
   executionCancelled: "执行已取消",
   maxConcurrentRuns: "同时执行的标签页数上限",
   maxConcurrentRunsDesc: "超出上限的执行会排队等待, 有空位时自动开始(1~16)",
-  logPanel: "日志",
+  bottomDock: "底边栏",
   sidebar: "侧边栏",
   viewDockResize: "调整面板宽度",
   search: "搜索",

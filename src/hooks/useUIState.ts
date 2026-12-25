@@ -26,7 +26,6 @@ export function useUIState() {
   const [showRefreshDialog, setShowRefreshDialog] = useState(false);
   // Update check/install state lives in `useUpdater`; only dialog visibility is
   // pure UI state.
-  const [showAIPanel, setShowAIPanel] = useState(false);
   const [showChartPanel, setShowChartPanel] = useState(false);
   /**
    * Chart of each tab. Charts belong to the tab that produced
@@ -109,8 +108,6 @@ export function useUIState() {
     setShowUpdateDialog,
     showRefreshDialog,
     setShowRefreshDialog,
-    showAIPanel,
-    setShowAIPanel,
     showChartPanel,
     setShowChartPanel,
     chartsByTab,

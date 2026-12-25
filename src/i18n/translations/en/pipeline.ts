@@ -20,7 +20,7 @@ export const enPipeline = {
   maxConcurrentRuns: "Concurrent executions",
   maxConcurrentRunsDesc:
     "Runs beyond this limit wait in line and start as soon as a slot frees up (1-16)",
-  logPanel: "Logs",
+  bottomDock: "Bottom dock",
   sidebar: "Sidebar",
   viewDockResize: "Resize panel",
   search: "Search",

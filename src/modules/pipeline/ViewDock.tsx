@@ -16,9 +16,9 @@ import type { ViewPanelId } from "@/types/viewDock";
  * Right-hand dock shell (design 076 · option A).
  *
  * One column plus a 40px rail. The rail is the whole point: before it, the only
- * way to reach the other three panels was the 「查看」menu, so opening a second
- * one silently covered the first. Here the rail keeps all four visible, and the
- * column can only ever hold one of them.
+ * way to reach the other panels was the 「查看」menu, so opening a second
+ * one silently covered the first. Here the rail keeps all panels visible
+ * (版本控制 / 数据概览 / 管道变量 / AI), and the column can only ever hold one.
  */
 interface ViewDockProps {
   activePanel: ViewPanelId | null;
@@ -66,66 +66,71 @@ export function ViewDock({
     }
   }, []);
 
-  if (!activePanel) return null;
-
   return (
     <div
-      className="relative mt-9 flex h-[calc(100%-2.25rem)] flex-none border-l border-border-soft"
-      style={{ width: width + DOCK_RAIL_WIDTH }}
-      data-testid="view-dock"
-      data-active-panel={activePanel}
+      className={
+        activePanel
+          ? "relative mt-9 flex h-[calc(100%-2.25rem)] flex-none border-l border-border-soft"
+          : "hidden"
+      }
+      style={
+        activePanel ? { width: width + DOCK_RAIL_WIDTH } : undefined
+      }
+      data-testid={activePanel ? "view-dock" : undefined}
+      data-active-panel={activePanel ?? undefined}
     >
       {/* Drag the inner edge; double-click restores the default width. */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t.viewDockResize}
-        aria-valuemin={DOCK_WIDTH_MIN}
-        aria-valuemax={DOCK_WIDTH_MAX}
-        aria-valuenow={width}
-        tabIndex={-1}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onDoubleClick={() => onWidthChange(DOCK_WIDTH_DEFAULT)}
-        className="absolute inset-y-0 left-0 z-10 w-1.5 -translate-x-1/2 cursor-col-resize"
-      />
+      {activePanel && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t.viewDockResize}
+          aria-valuemin={DOCK_WIDTH_MIN}
+          aria-valuemax={DOCK_WIDTH_MAX}
+          aria-valuenow={width}
+          tabIndex={-1}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onDoubleClick={() => onWidthChange(DOCK_WIDTH_DEFAULT)}
+          className="absolute inset-y-0 left-0 z-10 w-1.5 -translate-x-1/2 cursor-col-resize"
+        />
+      )}
 
-      {/* `key` restarts the 120ms fade when the panel changes, so a switch reads
-          as one surface replacing another instead of content mutating. */}
-      <div
-        key={activePanel}
-        className="dock-panel-in min-w-0 flex-1 overflow-hidden"
-      >
+      {/* The body stays mounted while the dock is closed so stateful panels
+          (the AI conversation) survive switching between dock tabs. */}
+      <div className="dock-panel-in min-w-0 flex-1 overflow-hidden">
         {children}
       </div>
 
-      <div className="flex w-10 flex-none flex-col items-center gap-0.5 border-l border-border-soft bg-muted/40 py-1.5">
-        {VIEW_PANELS.map((panel) => {
-          const Icon = panel.icon;
-          const label = t[panel.labelKey];
-          const active = panel.id === activePanel;
-          return (
-            <Tooltip key={panel.id} content={label} side="left">
-              <button
-                type="button"
-                aria-label={label}
-                aria-pressed={active}
-                onClick={() => onSelectPanel(panel.id)}
-                className={cn(
-                  "grid h-[28px] w-[28px] place-items-center rounded-md transition-colors",
-                  active
-                    ? "bg-primary/12 text-primary"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                )}
-              >
-                <Icon className="h-4 w-4" strokeWidth={1.5} />
-              </button>
-            </Tooltip>
-          );
-        })}
-      </div>
+      {activePanel && (
+        <div className="flex w-10 flex-none flex-col items-center gap-0.5 border-l border-border-soft bg-muted/40 py-1.5">
+          {VIEW_PANELS.map((panel) => {
+            const Icon = panel.icon;
+            const label = t[panel.labelKey];
+            const active = panel.id === activePanel;
+            return (
+              <Tooltip key={panel.id} content={label} side="left">
+                <button
+                  type="button"
+                  aria-label={label}
+                  aria-pressed={active}
+                  onClick={() => onSelectPanel(panel.id)}
+                  className={cn(
+                    "grid h-[28px] w-[28px] place-items-center rounded-md transition-colors",
+                    active
+                      ? "bg-primary/12 text-primary"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-4 w-4" strokeWidth={1.5} />
+                </button>
+              </Tooltip>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

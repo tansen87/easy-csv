@@ -30,7 +30,7 @@ const LABEL_KEYS: Record<ShortcutActionId, SettingsTextKey> = {
   execute: "execute",
   openTemplates: "newFromTemplate",
   commandPalette: "commandPalette",
-  toggleLogs: "logPanel",
+  toggleLogs: "bottomDock",
   toggleResults: "results",
   toggleAI: "ai",
 };

@@ -5,4 +5,4 @@
  * can name a panel without importing business code (019 §5.2 forbids that).
  */
 
-export type ViewPanelId = "profile" | "version" | "variables";
+export type ViewPanelId = "profile" | "version" | "variables" | "ai";

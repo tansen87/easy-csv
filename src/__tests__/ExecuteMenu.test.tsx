@@ -94,8 +94,6 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     activeViewPanel: null,
     onSelectViewPanel: vi.fn(),
     hasInputFile: true,
-    showAIPanel: false,
-    onToggleAIPanel: vi.fn(),
     showSettingsDialog: false,
     viewMode: "advanced",
     ...overrides,
@@ -534,13 +532,13 @@ describe("settings entry in the toolbar", () => {
     expect(settings!.querySelector("svg")).toBeTruthy();
   });
 
-  it("sits last in the right-hand group, right of the Sidebar and AI toggles", () => {
+  it("sits last in the right-hand group, right of the Sidebar toggle", () => {
     const { container } = renderMenu();
     const group = container.querySelector("button[aria-label='Settings']")!
       .parentElement!.parentElement!;
     const groupButtons = Array.from(group.querySelectorAll("button"));
 
-    // Order: search (narrow only), log panel, AI, sidebar, settings.
+    // Order: search (narrow only), bottom dock, sidebar, settings.
     expect(groupButtons[groupButtons.length - 1]).toBe(
       settingsButton(container),
     );
@@ -579,11 +577,10 @@ describe("settings entry in the toolbar", () => {
   });
 
   it("carries the same open-state underline as the panel toggles", () => {
-    // All five right-hand buttons must agree: one 12px bar, same classes.
+    // All right-hand toggles must agree: one 12px bar, same classes.
     const { container } = renderMenu({
       showSettingsDialog: true,
       showLogPanel: true,
-      showAIPanel: true,
       activeViewPanel: "version",
     });
 
@@ -593,7 +590,7 @@ describe("settings entry in the toolbar", () => {
       // Design 073 adds a narrow-window search icon; it is not a panel toggle.
       (button) => !button.className.includes("command-field-compact"),
     );
-    expect(buttons.length).toBe(4);
+    expect(buttons.length).toBe(3);
 
     const shapes = buttons.map((button) => {
       const bar = underline(button);

@@ -755,15 +755,11 @@ export const AIPanel = React.memo(function AIPanel({
   return (
     <>
       <div
-        className={`fixed right-0 top-9 bottom-0 z-30 flex ${
-          historyOpen
-            ? "w-[min(520px,calc(100vw-80px))]"
-            : "w-[min(360px,calc(100vw-80px))]"
-        }`}
+        className="relative flex h-full w-full min-w-0"
         onContextMenu={(e) => e.preventDefault()}
       >
         {historyOpen && (
-          <div className="flex w-40 shrink-0 flex-col border-r border-border/60 bg-muted/30">
+          <div className="absolute inset-y-0 left-0 z-10 flex w-40 shrink-0 flex-col border-r border-border/60 bg-muted/30 shadow-[6px_0_16px_-10px_rgba(0,0,0,0.18)]">
             <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/50 px-3">
               <span className="text-xs font-medium">{t.aiSessions}</span>
               <span className="ml-auto font-mono text-[9px] tabular-nums text-muted-foreground/60">
@@ -880,7 +876,7 @@ export const AIPanel = React.memo(function AIPanel({
 
         <aside
           aria-label={t.ai}
-          className="relative flex h-full min-w-0 flex-1 flex-col border-l border-border bg-canvas-bg"
+          className="relative flex h-full min-w-0 flex-1 flex-col bg-canvas-bg"
         >
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/50 px-3">
             <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md bg-primary/10 text-primary">

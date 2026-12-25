@@ -40,7 +40,7 @@ export interface Translations {
   /** Parallel run limit shown in settings. */
   maxConcurrentRuns: string;
   maxConcurrentRunsDesc: string;
-  logPanel: string;
+  bottomDock: string;
   sidebar: string;
   /** Right-hand dock of the sidebar (design 076). */
   viewDockResize: string;
