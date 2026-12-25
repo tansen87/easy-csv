@@ -139,7 +139,7 @@
    - 主菜单"另存为模板"(当前管道 → 模板,含变量声明后与 F3 天然联动);
 
    - 空画布/命令面板"从模板新建"(`CommandPalette` 已有 action 体系,加模板分组);
-3. 模板管理对话框:重命名、删除、导出/导入 `.ecsv-template.json`(与现有管道 JSON 导入导出共用对话框);
+3. 模板管理对话框:重命名、删除、导出/导入 `.easycsv-template.json`(与现有管道 JSON 导入导出共用对话框);
 4. 内置 3\~5 个官方模板(去重清洗、分组统计、编码转换+导出),随 `resources/` 分发,只读展示;
 5. 新命令:`save_pipeline_template`/`load_pipeline_templates`/`delete_pipeline_template`(后端模式与 `save_pipeline_versions` 一致)。
 

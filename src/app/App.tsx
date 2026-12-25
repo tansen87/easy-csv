@@ -1541,10 +1541,10 @@ function AppContent() {
           filters: [
             {
               name: "EasyCSV Template",
-              extensions: ["ecsv-template.json"],
+              extensions: ["easycsv-template.json"],
             },
           ],
-          defaultPath: `${template.name}.ecsv-template.json`,
+          defaultPath: `${template.name}.easycsv-template.json`,
         });
         if (!filePath) return;
         const payload = { version: 1, templates: [template] };
@@ -1567,7 +1567,7 @@ function AppContent() {
       filters: [
         {
           name: "EasyCSV Template",
-          extensions: ["ecsv-template.json", "json"],
+          extensions: ["easycsv-template.json"],
         },
       ],
     });

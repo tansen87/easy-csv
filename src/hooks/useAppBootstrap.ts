@@ -98,8 +98,7 @@ export function useAppBootstrap({
           const paths = event.payload.paths;
           if (paths.length > 0) {
             const filePath = paths[0];
-            const ext = filePath.split(".").pop()?.toLowerCase();
-            if (ext === "xanflow") {
+            if (filePath.toLowerCase().endsWith(".easycsv-flow.json")) {
               void importPipelineFromPath(filePath);
             } else {
               void loadCsvData(selectedTabId, filePath);

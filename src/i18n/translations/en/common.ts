@@ -32,7 +32,7 @@ export const enCommon = {
   emptySubtitle:
     "Open data, filter by column, sort, group, then run and export",
   emptyFormats: "CSV · Excel · Parquet · DuckDB",
-  emptyImportFlow: "Import a .xanflow pipeline",
+  emptyImportFlow: "Import a .easycsv-flow.json workflow",
   emptyAddStepShort: "Add a step",
   emptySampleCaption:
     "Sample data, 219 rows · row 8 has no amount; search drops it",

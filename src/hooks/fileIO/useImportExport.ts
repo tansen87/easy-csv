@@ -27,7 +27,7 @@ interface UseImportExportProps {
   selectedTabId: string;
 }
 
-/** Export the current pipeline as `.xanflow` JSON / import one back. */
+/** Export the current pipeline as `.easycsv-flow.json` / import one back. */
 export function useImportExport({
   getCurrentPipeline,
   getCurrentTab,
@@ -66,8 +66,8 @@ export function useImportExport({
 
       const jsonContent = JSON.stringify(pipelineData, null, 2);
       const filePath = await save({
-        filters: [{ name: "Workflow Files", extensions: ["xanflow"] }],
-        defaultPath: `${currentTab.name}.xanflow`,
+        filters: [{ name: "EasyCsv Workflow", extensions: ["easycsv-flow.json"] }],
+        defaultPath: `${currentTab.name}.easycsv-flow.json`,
       });
 
       if (filePath) {
@@ -89,7 +89,7 @@ export function useImportExport({
   const handleImportPipeline = useCallback(async () => {
     const file = await open({
       multiple: false,
-      filters: [{ name: "Workflow Files", extensions: ["xanflow"] }],
+      filters: [{ name: "EasyCsv Workflow", extensions: ["easycsv-flow.json"] }],
     });
 
     if (!file) return;

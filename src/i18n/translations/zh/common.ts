@@ -27,7 +27,7 @@ export const zhCommon = {
   emptyTitle: "把表格串成一条管道",
   emptySubtitle: "打开数据, 按列筛选、排序、分组, 一键执行并导出",
   emptyFormats: "CSV · Excel · Parquet · DuckDB",
-  emptyImportFlow: "导入 .xanflow 工作流",
+  emptyImportFlow: "导入 .easycsv-flow.json 工作流",
   emptyAddStepShort: "添加操作",
   emptySampleCaption: "示例销售数据 219 行 · 第 8 行金额为空, 会被 search 去掉",
   emptyResultRows: "5 行",
@@ -71,7 +71,7 @@ export const zhCommon = {
   otherTabsRunning: "另有 {count} 个标签页在运行",
   crossTabOverwriteTitle: "另一个标签页正在写这个文件?",
   crossTabOverwriteMessage:
-    "标签页「{name}」正在写入同一个输出文件:{path}. 继续执行会覆盖它的结果.",
+    "标签页「{name}」正在写入同一个输出文件: {path}. 继续执行会覆盖它的结果.",
   logFilterCurrent: "当前标签页",
   logFilterAll: "全部",
   logLevelFilter: "日志级别过滤",
