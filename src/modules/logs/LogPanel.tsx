@@ -667,14 +667,18 @@ export const LogPanel = React.memo(function LogPanel({
         embedded
           ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas-bg"
           : `fixed z-floating flex flex-col overflow-hidden bg-canvas-bg shadow-lg ${
-              isMaximized
-                ? "w-full"
-                : "rounded-t-lg border-x border-t border-border"
+              isMaximized ? "w-full" : "border-x border-border"
             }`
       }
       onContextMenu={(e) => e.preventDefault()}
       data-testid="log-panel"
     >
+      {!embedded && (
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] bg-primary/40"
+          aria-hidden="true"
+        />
+      )}
       {/* Top edge: the resize grip (hidden while maximized). */}
       {!embedded && !isMaximized && (
         <div
@@ -693,7 +697,7 @@ export const LogPanel = React.memo(function LogPanel({
           ? createPortal(toolbar, headerSlot)
           : null
       ) : (
-        <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3">
+        <div className="flex h-8 shrink-0 items-center gap-2 px-3">
           {toolbar}
         </div>
       )}
@@ -712,12 +716,6 @@ export const LogPanel = React.memo(function LogPanel({
           </div>
         ) : (
           <div className="relative pb-2 pl-7">
-            {/* Timeline rail — the drawer's signature (071-02): one run = one
-                stop; the node carries the run's worst severity. */}
-            <div
-              className="absolute bottom-4 top-2 w-px bg-border-soft"
-              style={{ left: 15 }}
-            />
             {groups.map((group) => {
               const isCollapsed = collapsed.has(group.key);
               const day = dayLabel(group.startedAt);
@@ -729,13 +727,9 @@ export const LogPanel = React.memo(function LogPanel({
                     <div className="flex items-center gap-2.5 py-2.5 pr-3 font-mono text-[9.5px] tabular-nums text-muted-foreground/80">
                       <span>{day}</span>
                       {group.hasDisk && <span>· {t.logFromDisk}</span>}
-                      <span className="h-px flex-1 bg-border-soft" />
                     </div>
                   )}
-                  <div
-                    className="relative border-b border-border-soft last:border-b-0"
-                    data-log-group={group.key}
-                  >
+                  <div className="relative" data-log-group={group.key}>
                     <span
                       className={`absolute left-[-17px] top-[11px] h-[9px] w-[9px] rounded-full border-[1.5px] bg-card ${
                         RAIL_NODE_CLASS[group.status]

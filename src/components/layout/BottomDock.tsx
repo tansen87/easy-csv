@@ -201,11 +201,17 @@ export function BottomDock({
       }
       className={cn(
         "fixed z-floating flex flex-col overflow-hidden bg-canvas-bg shadow-lg",
-        isMaximized ? "w-full" : "rounded-t-lg border-x border-t border-border",
+        isMaximized ? "w-full" : "border-x border-border",
       )}
       onContextMenu={(event) => event.preventDefault()}
       data-testid="bottom-dock"
     >
+      {/* Theme edge: the only line on the dock; separates it from the canvas
+          without internal dividers. */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] bg-primary/40"
+        aria-hidden="true"
+      />
       {!isMaximized && (
         <div
           onPointerDown={handleResizeStart}
@@ -215,7 +221,7 @@ export function BottomDock({
         />
       )}
 
-      <div className="flex h-8 flex-none items-center gap-2 border-b border-border-soft px-2">
+      <div className="flex h-8 flex-none items-center gap-2 px-2">
         <div
           role="tablist"
           {...(label ? { "aria-label": label } : {})}
@@ -255,8 +261,6 @@ export function BottomDock({
             </button>
           ))}
         </div>
-
-        <span className="h-3 w-px shrink-0 bg-border-soft" aria-hidden="true" />
 
         {/* One flexible middle: the active result's chain/counts/copy, or the
             log panel's filters (portaled, so its state stays in LogPanel). */}
