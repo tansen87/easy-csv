@@ -864,7 +864,17 @@ export function CsvDiffDialog({
             <span className="shrink-0 text-[11px] text-muted-foreground">
               {t.keyColumns}
             </span>
-            {renderKeyColumnChips("max-h-24 flex-wrap overflow-y-auto")}
+            {headersA && headersA.length > 0 ? (
+              <ScrollArea
+                className="min-w-0 max-w-full"
+                hideHorizontalScrollbar
+                viewportClassName="max-h-24 overflow-y-auto"
+              >
+                {renderKeyColumnChips("flex-wrap")}
+              </ScrollArea>
+            ) : (
+              renderKeyColumnChips("")
+            )}
           </div>
           {error && <p className="mt-2 text-[11px] text-danger">{error}</p>}
           <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-2.5">

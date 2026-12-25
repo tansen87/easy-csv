@@ -6,6 +6,8 @@ dist/
 dist-ssr/
 build/
 
+/target/
+
 # Tauri
 src-tauri/target/
 
