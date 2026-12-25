@@ -396,7 +396,10 @@ export const enDialog = {
   catNoOutput: "Choose an output file",
   catOutputPlaceholder: "Output CSV path",
   catResultDone: "Concatenation complete",
+  catLastResult: "Last concatenation",
   catFileCount: "Source files",
+  catStatAlign: "Alignment",
+  catNoResult: "Pick sources and start concatenating; the result will show here",
   catElapsed: "Elapsed",
   catRemoveSource: "Remove",
   // DuckDB table picker

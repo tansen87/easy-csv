@@ -6,7 +6,6 @@ import { readDir, remove, writeFile } from "@tauri-apps/plugin-fs";
 import {
   AlertCircle,
   CheckCircle2,
-  RefreshCw,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -16,7 +15,13 @@ import { Button } from "@/components/ui/Button";
 import { RunTimer } from "@/components/ui/RunTimer";
 import { useLanguage } from "@/i18n";
 import { useToolRun } from "@/hooks/useToolRuns";
-import { formatElapsed } from "@/utils/format";
+import { formatDateTime, formatElapsed } from "@/utils/format";
+import {
+  clearLastCatCsvResult,
+  loadLastCatCsvResult,
+  saveLastCatCsvResult,
+  type StoredCatCsvResult,
+} from "@/utils/catCsvHistory";
 import type { ToastType } from "@/components/setting/Toast";
 
 export interface CatSourceFile {
@@ -129,6 +134,20 @@ async function scanSources(
   return { files, warnings };
 }
 
+/** One cell of the result summary grid (label on top, value below). */
+function StatCell({ label, value }: { label: string; value: string }) {
+  return (
+    <div
+      role="group"
+      aria-label={`${label}: ${value}`}
+      className="rounded-md bg-muted/60 p-2 min-w-0"
+    >
+      <p className="text-[11px] text-muted-foreground truncate">{label}</p>
+      <p className="text-base font-medium text-foreground truncate">{value}</p>
+    </div>
+  );
+}
+
 export function CatCsvDialog({
   isOpen,
   onClose,
@@ -148,7 +167,9 @@ export function CatCsvDialog({
   const [union, setUnion] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
   const busy = isRunning || running;
-  const [result, setResult] = useState<CatResult | null>(null);
+  const [lastResult, setLastResult] = useState<StoredCatCsvResult | null>(null);
+  const [isStaleResult, setIsStaleResult] = useState(false);
+  const [outputExists, setOutputExists] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const isOpenRef = useRef(isOpen);
@@ -156,16 +177,40 @@ export function CatCsvDialog({
 
   useEffect(() => {
     if (!isOpen) return;
-    setSources(initialInputFile ? [initialInputFile] : []);
-    setRecursive(false);
+    const stored = loadLastCatCsvResult();
+    setSources(initialInputFile ? [initialInputFile] : (stored?.sources ?? []));
+    setRecursive(stored?.recursive ?? false);
     setScanResult(null);
-    setExcluded([]);
-    setOutputPath("");
-    setOutputTouched(false);
-    setUnion(true);
-    setResult(null);
+    setExcluded(stored?.excluded ?? []);
+    setOutputPath(stored?.outputPath ?? "");
+    setOutputTouched(stored !== null);
+    setUnion(stored?.union ?? true);
+    setLastResult(stored);
+    setIsStaleResult(stored !== null);
     setError(null);
   }, [isOpen, initialInputFile]);
+
+  // Flag a stored result whose output file was moved/deleted meanwhile.
+  useEffect(() => {
+    if (!isOpen || !lastResult) {
+      setOutputExists(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const exists = await invoke<boolean>("file_exists", {
+          filePath: lastResult.outputPath,
+        });
+        if (!cancelled) setOutputExists(exists);
+      } catch {
+        if (!cancelled) setOutputExists(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, lastResult]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -233,8 +278,24 @@ export function CatCsvDialog({
 
   const clearFeedback = useCallback(() => {
     setError(null);
-    if (result) setResult(null);
-  }, [result]);
+    if (lastResult) setIsStaleResult(true);
+  }, [lastResult]);
+
+  const handleOpenPaths = useCallback(async () => {
+    if (!lastResult) return;
+    try {
+      await invoke("reveal_paths", { paths: [lastResult.outputPath] });
+    } catch (err) {
+      onShowToast?.(String(err), "error");
+    }
+  }, [lastResult, onShowToast]);
+
+  const handleClearRecord = useCallback(() => {
+    clearLastCatCsvResult();
+    setLastResult(null);
+    setIsStaleResult(false);
+    setOutputExists(null);
+  }, []);
 
   const addFiles = useCallback(async () => {
     const picked = await open({
@@ -323,7 +384,26 @@ export function CatCsvDialog({
           ? [{ name: "union", value: "true", isPositional: false }]
           : []),
         { name: "paths", value: manifestPath, isPositional: false },
-        { name: "output", value: output, isPositional: false },
+        {
+          name: "source-column",
+          value: "easycsv_source",
+          isPositional: false,
+        },
+      ];
+      const commands = [
+        { name: "cat", parameters },
+        {
+          name: "map",
+          parameters: [
+            {
+              name: "expression",
+              value: "basename(easycsv_source) as easycsv_source",
+              isPositional: true,
+            },
+            { name: "overwrite", value: "true", isPositional: false },
+            { name: "output", value: output, isPositional: false },
+          ],
+        },
       ];
       await writeFile(
         manifestPath,
@@ -336,7 +416,7 @@ export function CatCsvDialog({
           success: boolean;
           error?: string;
         }>("execute_xan_pipeline", {
-          commands: [{ name: "cat", parameters }],
+          commands,
           inputFile: activeFiles[0].path,
           runId: `cat-csv-${Date.now()}`,
           defaultDelimiter: ",",
@@ -347,14 +427,22 @@ export function CatCsvDialog({
       } finally {
         await remove(manifestPath).catch(() => {});
       }
-      const data: CatResult = {
-        output_path: output,
-        file_count: activeFiles.length,
-        elapsed_ms: Math.round(performance.now() - started),
+      const stored: StoredCatCsvResult = {
+        outputPath: output,
+        fileCount: activeFiles.length,
+        elapsedMs: Math.round(performance.now() - started),
+        finishedAt: new Date().toISOString(),
+        sources: [...sources],
+        excluded: [...excluded],
+        recursive,
+        union,
       };
-      setResult(data);
+      saveLastCatCsvResult(stored);
+      setLastResult(stored);
+      setOutputExists(null);
+      setIsStaleResult(false);
       if (!isOpenRef.current) {
-        onShowToast?.(`${t.catResultDone}: ${data.output_path}`, "success");
+        onShowToast?.(`${t.catResultDone}: ${stored.outputPath}`, "success");
       }
     } catch (err) {
       setError(String(err));
@@ -367,7 +455,9 @@ export function CatCsvDialog({
     }
   }, [
     busy,
-    sources.length,
+    sources,
+    excluded,
+    recursive,
     scanResult,
     activeFiles,
     outputPath,
@@ -381,7 +471,9 @@ export function CatCsvDialog({
 
   if (!isOpen) return null;
 
-  const commandPreview = `xan cat rows${union ? " -U" : ""} --paths <list> -o ${outputPath.trim() || "<output.csv>"}`;
+  const outputMissing = outputExists === false;
+  const canOpenPaths = outputExists !== false;
+  const commandPreview = `xan cat rows${union ? " -U" : ""} --paths <list> --source-column easycsv_source | xan map -O 'basename(easycsv_source) as easycsv_source' -o ${outputPath.trim() || "<output.csv>"}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -609,22 +701,74 @@ export function CatCsvDialog({
               </p>
             )}
 
-            {result && (
-              <div className="rounded-lg border border-success/30 bg-success/5 p-3 space-y-2">
-                <p className="flex items-center gap-2 text-xs font-medium text-success">
-                  <CheckCircle2 className="h-4 w-4" />
-                  {t.catResultDone}
-                  <span className="font-normal text-muted-foreground">
-                    · {t.catFileCount} {result.file_count}
-                    {result.elapsed_ms > 0 &&
-                      ` · ${t.catElapsed} ${formatElapsed(result.elapsed_ms)}`}
-                  </span>
+            {/* Result card */}
+            <div className="rounded-lg border border-border/50 p-3">
+              {lastResult ? (
+                <div className="space-y-3">
+                  <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-success">
+                    <span className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4" />
+                      {isStaleResult ? t.catLastResult : t.catResultDone}
+                    </span>
+                    <span className="font-normal text-muted-foreground">
+                      · {t.finishedAt}{" "}
+                      {formatDateTime(new Date(lastResult.finishedAt))}
+                      {formatElapsed(lastResult.elapsedMs) !== "" &&
+                        ` · ${t.elapsed} ${formatElapsed(lastResult.elapsedMs)}`}
+                    </span>
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <StatCell
+                      label={t.catFileCount}
+                      value={String(lastResult.fileCount)}
+                    />
+                    <StatCell
+                      label={t.catStatAlign}
+                      value={lastResult.union ? "union" : "strict"}
+                    />
+                    <StatCell
+                      label={t.catElapsed}
+                      value={formatElapsed(lastResult.elapsedMs) || "—"}
+                    />
+                  </div>
+                  {/* Plain wrapping box: one output path never needs its own
+                      scrollbar. */}
+                  <div className="rounded-md border border-border/50 p-2">
+                    <p className="text-xs text-muted-foreground/80 break-all">
+                      {lastResult.outputPath}
+                    </p>
+                  </div>
+                  {outputMissing && (
+                    <p className="flex items-center gap-2 text-xs text-warning">
+                      <AlertCircle className="h-3.5 w-3.5" />
+                      {t.lastResultNoOutput}
+                    </p>
+                  )}
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void handleOpenPaths()}
+                      disabled={!canOpenPaths}
+                      title={canOpenPaths ? undefined : t.lastResultNoOutput}
+                    >
+                      {t.openPath}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleClearRecord}
+                    >
+                      {t.clearRecord}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {t.catNoResult}
                 </p>
-                <p className="font-mono text-[11px] text-foreground/80 break-all">
-                  {result.output_path}
-                </p>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </ScrollArea>
 

@@ -28,6 +28,14 @@ export const combineCommands: XanCommand[] = [
         isPositional: true,
       },
       {
+        name: "source-column",
+        type: "string",
+        description:
+          "Name of a column to prepend in the output of 'cat rows' indicating the path to source file",
+        descriptionCn: "在'cat rows'输出中添加的列名, 指示源文件路径",
+        required: false,
+      },
+      {
         name: "pad",
         type: "flag",
         description:
@@ -80,14 +88,6 @@ export const combineCommands: XanCommand[] = [
         type: "string",
         description: "Use given glob pattern to collect files to concatenate",
         descriptionCn: "使用给定的glob模式收集要拼接的文件",
-        required: false,
-      },
-      {
-        name: "source-column",
-        type: "string",
-        description:
-          "Name of a column to prepend in the output of 'cat rows' indicating the path to source file",
-        descriptionCn: "在'cat rows'输出中添加的列名, 指示源文件路径",
         required: false,
       },
       {

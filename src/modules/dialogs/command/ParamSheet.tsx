@@ -100,11 +100,28 @@ export function ParamSheet({
   const tokens = buildCommandTokens(visibleCommand, effective, effectiveLanguage);
   const onCommand = new Set(tokens.map((token) => token.name));
   const inactive = visible.filter((param) => !onCommand.has(param.name));
-  const ordered = [...inactive].sort(
-    (a, b) =>
+  const ordered = [...inactive].sort((a, b) => {
+    if (command.id === "cat") {
+      const priority = [
+        "inputs",
+        "source-column",
+        "union",
+        "intersection",
+        "pad",
+      ];
+      const ai = priority.indexOf(a.name);
+      const bi = priority.indexOf(b.name);
+      if (ai !== -1 || bi !== -1) {
+        if (ai === -1) return 1;
+        if (bi === -1) return -1;
+        return ai - bi;
+      }
+    }
+    return (
       PARAM_GROUP_ORDER.indexOf(paramGroup(a)) -
-      PARAM_GROUP_ORDER.indexOf(paramGroup(b)),
-  );
+      PARAM_GROUP_ORDER.indexOf(paramGroup(b))
+    );
+  });
   const required = visible.filter((param) => param.required);
   const missing = required.filter(
     (param) => !paramHasValue(param, effective[param.name]),

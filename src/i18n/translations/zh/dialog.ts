@@ -380,7 +380,10 @@ export const zhDialog = {
   catNoOutput: "请选择输出文件",
   catOutputPlaceholder: "输出 CSV 文件路径",
   catResultDone: "拼接完成",
+  catLastResult: "上次拼接",
   catFileCount: "来源文件",
+  catStatAlign: "拼接方式",
+  catNoResult: "选择来源并点击开始拼接，结果会显示在这里",
   catElapsed: "耗时",
   catRemoveSource: "移除",
   // DuckDB 表选择

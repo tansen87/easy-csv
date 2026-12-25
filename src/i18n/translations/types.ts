@@ -1095,7 +1095,10 @@ export interface Translations {
   catNoOutput: string;
   catOutputPlaceholder: string;
   catResultDone: string;
+  catLastResult: string;
   catFileCount: string;
+  catStatAlign: string;
+  catNoResult: string;
   catElapsed: string;
   catRemoveSource: string;
 
