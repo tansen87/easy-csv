@@ -1931,7 +1931,11 @@ function AppContent() {
               data-tauri-drag-region={usesCustomTitleBar ? "deep" : undefined}
             >
               <div ref={switchWrapRef} className="mr-1 flex-none">
-                <ViewModeSwitch value={viewMode} onChange={setViewMode} />
+                <ViewModeSwitch
+                  value={viewMode}
+                  onChange={setViewMode}
+                  onNotify={(message) => showToast(message, "info")}
+                />
               </div>
               {!isSimpleMode && (
                 <CommandBar
