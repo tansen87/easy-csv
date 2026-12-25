@@ -3,33 +3,33 @@ import { Braces, History, Table2, type LucideIcon } from "lucide-react";
 import type { ViewPanelId } from "@/types/viewDock";
 
 /**
- * The right-hand dock behind 「view」(design 076).
+ * The right-hand dock behind the 查看 icon (design 076).
  *
  * One slot, one panel, plus a 40px tab rail. The order here is the order of the
- * View menu and of the rail, and it never changes at runtime — switching panels
- * only swaps the body, so nothing moves under the pointer.
+ * rail (and the `Alt` shortcuts), and it never changes at runtime — switching
+ * panels only swaps the body, so nothing moves under the pointer.
  */
 
 export interface ViewPanelDef {
   id: ViewPanelId;
-  /** i18n key holding the panel name (also used by the menu and the rail). */
+  /** i18n key holding the panel name (used by the rail). */
   labelKey: "dataProfile" | "versionHistory" | "variables";
   icon: LucideIcon;
-  /** `Alt + <key>` opens this panel (menu shows the same keycap). */
+  /** `Alt + <key>` opens this panel. */
   key: string;
 }
 
 export const VIEW_PANELS: readonly ViewPanelDef[] = [
   {
-    id: "profile",
-    labelKey: "dataProfile",
-    icon: Table2,
-    key: "1",
-  },
-  {
     id: "version",
     labelKey: "versionHistory",
     icon: History,
+    key: "1",
+  },
+  {
+    id: "profile",
+    labelKey: "dataProfile",
+    icon: Table2,
     key: "2",
   },
   {

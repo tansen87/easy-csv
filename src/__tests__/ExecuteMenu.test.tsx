@@ -92,11 +92,6 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     showLogPanel: false,
     onToggleLogPanel: vi.fn(),
     activeViewPanel: null,
-    viewPanels: [
-      { id: "profile", label: "Data Profile", key: "1" },
-      { id: "version", label: "Version History", key: "2" },
-      { id: "variables", label: "Variables", key: "3" },
-    ],
     onSelectViewPanel: vi.fn(),
     hasInputFile: true,
     showAIPanel: false,
@@ -539,15 +534,19 @@ describe("settings entry in the toolbar", () => {
     expect(settings!.querySelector("svg")).toBeTruthy();
   });
 
-  it("sits last in the right-hand group, right of the AI toggle", () => {
+  it("sits last in the right-hand group, right of the Sidebar and AI toggles", () => {
     const { container } = renderMenu();
     const group = container.querySelector("button[aria-label='Settings']")!
       .parentElement!.parentElement!;
     const groupButtons = Array.from(group.querySelectorAll("button"));
 
-    // Order: search (narrow only), log panel, AI, settings.
+    // Order: search (narrow only), log panel, AI, sidebar, settings.
     expect(groupButtons[groupButtons.length - 1]).toBe(
       settingsButton(container),
+    );
+    expect(groupButtons[groupButtons.length - 2]).toHaveAttribute(
+      "aria-label",
+      "Sidebar",
     );
   });
 
@@ -580,11 +579,12 @@ describe("settings entry in the toolbar", () => {
   });
 
   it("carries the same open-state underline as the panel toggles", () => {
-    // All four right-hand buttons must agree: one 12px bar, same classes.
+    // All five right-hand buttons must agree: one 12px bar, same classes.
     const { container } = renderMenu({
       showSettingsDialog: true,
       showLogPanel: true,
       showAIPanel: true,
+      activeViewPanel: "version",
     });
 
     const group = container.querySelector("button[aria-label='Settings']")!
@@ -593,7 +593,7 @@ describe("settings entry in the toolbar", () => {
       // Design 073 adds a narrow-window search icon; it is not a panel toggle.
       (button) => !button.className.includes("command-field-compact"),
     );
-    expect(buttons.length).toBe(3);
+    expect(buttons.length).toBe(4);
 
     const shapes = buttons.map((button) => {
       const bar = underline(button);
@@ -655,27 +655,16 @@ describe("menu-bar dropdowns (design 054)", () => {
     expect(document.activeElement).toBe(view);
   });
 
-  it("offers the dock panels as one radio group (design 076)", () => {
+  it("opens version control directly from the Sidebar icon without a dropdown", () => {
     const onSelectViewPanel = vi.fn();
-    const first = renderMenu({ activeMenu: "view", onSelectViewPanel });
+    const { container } = renderMenu({ onSelectViewPanel });
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Sidebar"]',
+    )!;
 
-    const items = first.getAllByRole("menuitemradio");
-    expect(items).toHaveLength(3);
-    expect(
-      items.every((item) => item.getAttribute("aria-checked") === "false"),
-    ).toBe(true);
-
-    fireEvent.click(items[2]);
-    expect(onSelectViewPanel).toHaveBeenCalledWith("variables");
-    first.unmount();
-
-    // One slot means one check: the menu can never claim three panels are open.
-    const second = renderMenu({ activeMenu: "view", activeViewPanel: "variables" });
-    const checked = second
-      .getAllByRole("menuitemradio")
-      .filter((item) => item.getAttribute("aria-checked") === "true");
-    expect(checked).toHaveLength(1);
-    expect(checked[0].textContent).toContain("Variables");
+    fireEvent.click(button);
+    expect(onSelectViewPanel).toHaveBeenCalledWith("version");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 
   it("shows a quiet elapsed readout for a tool that is still running (design 077)", () => {
@@ -699,16 +688,22 @@ describe("menu-bar dropdowns (design 054)", () => {
     expect(row.textContent).toContain("运行中");
   });
 
-  it("marks the 查看 trigger when one of its panels is open", () => {
+  it("marks the Sidebar trigger when the version control panel is open", () => {
     const closed = renderMenu({ activeMenu: null });
-    expect(trigger(closed.container, "view").querySelector("span")).toBeNull();
+    const closedButton = closed.container.querySelector<HTMLElement>(
+      'button[aria-label="Sidebar"]',
+    )!;
+    expect(closedButton.querySelector("span")).toBeNull();
     closed.unmount();
 
-    const open = renderMenu({ activeViewPanel: "profile" });
-    const rail = trigger(open.container, "view").querySelector("span");
+    const open = renderMenu({ activeViewPanel: "version" });
+    const button = open.container.querySelector<HTMLElement>(
+      'button[aria-label="Sidebar"]',
+    )!;
+    const rail = button.querySelector("span");
     expect(rail).not.toBeNull();
     // Same 12px bar the toolbar toggles use, so the bar reads as one system.
     expect(rail!.className).toContain("bottom-0.5");
-    expect(rail!.className).toContain("bg-primary");
+    expect(rail!.className).toContain("bg-current");
   });
 });

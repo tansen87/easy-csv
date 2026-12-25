@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ScrollText,
   Bot,
+  PanelRight,
   Settings,
   Search,
 } from "lucide-react";
@@ -17,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { usesCustomTitleBar } from "@/lib/platform";
 import { formatRunningTime } from "@/components/ui/RunTimer";
 import type { ToolRuns } from "@/hooks/useToolRuns";
-import type { ViewPanelId, ViewPanelMenuItem } from "@/types/viewDock";
+import type { ViewPanelId } from "@/types/viewDock";
 import type { ViewMode } from "@/hooks/useViewMode";
 
 /** "0.8.0" → "v0.8.0"; an already-prefixed value is left as is. */
@@ -66,14 +67,10 @@ function ToolElapsed({ startedAt }: { startedAt: number }) {
   );
 }
 
-/** The 12px underline that means "this entry has something open behind it". */
-const OPEN_UNDERLINE =
-  "absolute bottom-0.5 left-1/2 h-0.5 w-3 -translate-x-1/2 rounded-full bg-primary";
-
 interface MainMenuProps {
-  activeMenu: "file" | "edit" | "view" | "tools" | "help" | null;
+  activeMenu: "file" | "edit" | "tools" | "help" | null;
   setActiveMenu: (
-    menu: "file" | "edit" | "view" | "tools" | "help" | null,
+    menu: "file" | "edit" | "tools" | "help" | null,
   ) => void;
   isMenuActivated: boolean;
   setIsMenuActivated: (activated: boolean) => void;
@@ -148,19 +145,10 @@ interface MainMenuProps {
    * the same field, so a checkmark can never point at a panel you cannot see.
    */
   activeViewPanel: ViewPanelId | null;
-  /** The four rows, in dock order; the shell owns labels and disabled state. */
-  viewPanels: ViewPanelMenuItem[];
-  /** Selecting the panel that is already open closes the dock. */
+  /** Clicking 查看 opens (or closes) the version control panel directly. */
   onSelectViewPanel: (id: ViewPanelId) => void;
   showAIPanel: boolean;
   onToggleAIPanel: () => void;
-  /**
-   * Referenced pipeline variables whose default value is empty (design 046).
-   * Rendered as a small amber count next to the 管道变量 entry so the "this
-   * run will stop and ask for values" state is visible before opening the
-   * panel; 0 renders nothing.
-   */
-  pendingVariables?: number;
   /**
    * Whether the settings dialog is open. The Settings entry sits in the
    * right-hand icon group, which highlights the panel it toggles; the dialog is
@@ -222,11 +210,9 @@ export const MainMenu = React.memo(function MainMenu({
   showLogPanel,
   onToggleLogPanel,
   activeViewPanel,
-  viewPanels,
   onSelectViewPanel,
   showAIPanel,
   onToggleAIPanel,
-  pendingVariables = 0,
   showSettingsDialog,
   viewMode,
 }: MainMenuProps) {
@@ -507,7 +493,7 @@ export const MainMenu = React.memo(function MainMenu({
 
   // Menu-bar behaviour: a click opens a menu; while any menu is open, hovering
   // another menu button switches to it (design: File / Edit / View / Tools / Help).
-  const toggleMenu = (menu: "file" | "edit" | "view" | "tools" | "help") => {
+  const toggleMenu = (menu: "file" | "edit" | "tools" | "help") => {
     setExecMenuOpen(false);
     if (!isMenuActivated) {
       setIsMenuActivated(true);
@@ -517,7 +503,7 @@ export const MainMenu = React.memo(function MainMenu({
     }
   };
 
-  const hoverMenu = (menu: "file" | "edit" | "view" | "tools" | "help") => {
+  const hoverMenu = (menu: "file" | "edit" | "tools" | "help") => {
     // The execute menu is a peer of File/Edit/View/Tools/Help: hovering a menu-bar
     // button while it is open hands the menu bar over to that button.
     if (execMenuOpen) {
@@ -597,7 +583,7 @@ export const MainMenu = React.memo(function MainMenu({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeMenu, setActiveMenu]);
 
-  const anyCollapsedPanelOpen = activeViewPanel !== null;
+  const versionPanelOpen = activeViewPanel === "version";
 
   const commandButtonClass = (active: boolean) =>
     cn(
@@ -766,81 +752,7 @@ export const MainMenu = React.memo(function MainMenu({
           )}
         </div>
 
-        {/* View menu - renamed from "More panels"; command palette sits first */}
-        <div className={cn("relative", viewMode !== "advanced" && "hidden")}>
-          <button
-            onClick={() => toggleMenu("view")}
-            onMouseEnter={() => hoverMenu("view")}
-            aria-haspopup="menu"
-            aria-expanded={activeMenu === "view"}
-            data-menu-trigger="view"
-            className={cn(
-              "relative flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-primary transition-colors",
-              activeMenu === "view" ? "bg-primary/12" : "hover:bg-primary/10",
-            )}
-          >
-            {t.view}
-            {/* Two separate signals: the surface says "this menu is open",
-                the underline says "a panel it controls is open". */}
-            {anyCollapsedPanelOpen && (
-              <span aria-hidden="true" className={OPEN_UNDERLINE} />
-            )}
-          </button>
-          {activeMenu === "view" && (
-            <div role="menu" className={MENU_PANEL}>
-              {viewPanels.map((panel) => {
-                const disabled = panel.disabled === true;
-                const active = activeViewPanel === panel.id;
-                return (
-                  <button
-                    key={panel.id}
-                    role="menuitemradio"
-                    aria-checked={active}
-                    aria-disabled={disabled}
-                    disabled={disabled}
-                    title={
-                      disabled && panel.id === "profile"
-                        ? t.dataProfileRequiresInput
-                        : undefined
-                    }
-                    onClick={() => {
-                      if (disabled) return;
-                      onSelectViewPanel(panel.id);
-                      setActiveMenu(null);
-                    }}
-                    className={cn(
-                      "group flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium transition-colors",
-                      disabled
-                        ? "text-foreground/40 cursor-not-allowed"
-                        : active
-                          ? "bg-primary/10 text-foreground"
-                          : "text-muted-foreground hover:bg-foreground/8",
-                    )}
-                  >
-                    <span className="whitespace-nowrap">{panel.label}</span>
-                    {panel.id === "variables" && pendingVariables > 0 && (
-                      <span
-                        data-testid="pending-variable-count"
-                        className="ml-auto rounded-full bg-warning-soft px-1.5 font-mono text-[9.5px] leading-[15px] tabular-nums text-warning"
-                      >
-                        {pendingVariables}
-                      </span>
-                    )}
-                    <kbd
-                      className={cn(
-                        "text-[10px] leading-4 text-muted-foreground/70 border border-border rounded px-1",
-                        (panel.id !== "variables" || pendingVariables === 0) &&
-                          "ml-auto",
-                      )}
-                    >
-                      Alt {panel.key}
-                    </kbd>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        {/* View menu lives in the right-hand icon group, left of Settings. */}
 
         {/* Tools menu - one-shot file utilities that never touch the pipeline:
             diff / encoding conversion / separate good-bad rows / split by line
@@ -1293,6 +1205,28 @@ export const MainMenu = React.memo(function MainMenu({
             >
               <Bot className="h-4 w-4" />
               {showAIPanel && (
+                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 h-0.5 w-3 rounded-full bg-current" />
+              )}
+            </button>
+          </Tooltip>
+          {/* Sidebar: opens the dock panel (version control first) directly, sitting
+              left of Settings; the other panels are reached from the rail. */}
+          <Tooltip content={t.sidebar}>
+            <button
+              onClick={() => {
+                setActiveMenu(null);
+                setExecMenuOpen(false);
+                onSelectViewPanel("version");
+              }}
+              aria-label={t.sidebar}
+              aria-pressed={versionPanelOpen}
+              className={cn(
+                commandButtonClass(versionPanelOpen),
+                viewMode !== "advanced" && "hidden",
+              )}
+            >
+              <PanelRight className="h-4 w-4" />
+              {versionPanelOpen && (
                 <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 h-0.5 w-3 rounded-full bg-current" />
               )}
             </button>

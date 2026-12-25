@@ -21,7 +21,7 @@ export const enPipeline = {
   maxConcurrentRunsDesc:
     "Runs beyond this limit wait in line and start as soon as a slot frees up (1-16)",
   logPanel: "Logs",
-  view: "View",
+  sidebar: "Sidebar",
   viewDockResize: "Resize panel",
   search: "Search",
   helpCenter: "Help Center",

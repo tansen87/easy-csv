@@ -6,13 +6,3 @@
  */
 
 export type ViewPanelId = "profile" | "version" | "variables";
-
-/** One row of the View menu; the app shell builds these from the registry. */
-export interface ViewPanelMenuItem {
-  id: ViewPanelId;
-  label: string;
-  /** Keycap shown after "Alt". */
-  key: string;
-  /** 数据概览 needs an input file; the other three always open. */
-  disabled?: boolean;
-}

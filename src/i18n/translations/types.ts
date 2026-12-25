@@ -41,8 +41,8 @@ export interface Translations {
   maxConcurrentRuns: string;
   maxConcurrentRunsDesc: string;
   logPanel: string;
-  view: string;
-  /** Right-hand dock of the View menu (design 076). */
+  sidebar: string;
+  /** Right-hand dock of the sidebar (design 076). */
   viewDockResize: string;
   search: string;
   helpCenter: string;

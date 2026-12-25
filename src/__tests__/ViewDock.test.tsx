@@ -89,27 +89,32 @@ describe("useViewDock (design 076)", () => {
     fireEvent.click(screen.getByText("toggle-profile"));
 
     expect(railButtons()).toHaveLength(VIEW_PANELS.length);
-    expect(railButtons()[0]).toHaveAttribute("aria-pressed", "true");
-    expect(railButtons()[1]).toHaveAttribute("aria-pressed", "false");
-
-    fireEvent.click(railButtons()[1]);
-    expect(screen.getByTestId("active-panel")).toHaveTextContent("version");
+    // Rail order: version control, data profile, variables.
     expect(railButtons()[1]).toHaveAttribute("aria-pressed", "true");
     expect(railButtons()[0]).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(railButtons()[0]);
+    expect(screen.getByTestId("active-panel")).toHaveTextContent("version");
+    expect(railButtons()[0]).toHaveAttribute("aria-pressed", "true");
+    expect(railButtons()[1]).toHaveAttribute("aria-pressed", "false");
   });
 
   it("binds Alt+1..3 to the panels", () => {
     renderHarness();
 
-    fireEvent.keyDown(window, { key: "3", altKey: true });
-    expect(screen.getByTestId("active-panel")).toHaveTextContent("variables");
+    fireEvent.keyDown(window, { key: "1", altKey: true });
+    expect(screen.getByTestId("active-panel")).toHaveTextContent("version");
 
-    fireEvent.keyDown(window, { key: "3", altKey: true });
+    fireEvent.keyDown(window, { key: "1", altKey: true });
     expect(screen.getByTestId("active-panel")).toHaveTextContent("none");
 
-    fireEvent.keyDown(window, { key: "1", altKey: true });
-    fireEvent.keyDown(window, { key: "1", altKey: true });
-    expect(screen.queryByTestId("view-dock")).toBeNull();
+    fireEvent.keyDown(window, { key: "2", altKey: true });
+    expect(screen.getByTestId("active-panel")).toHaveTextContent("profile");
+
+    fireEvent.keyDown(window, { key: "3", altKey: true });
+    expect(screen.getByTestId("active-panel")).toHaveTextContent("variables");
+    fireEvent.keyDown(window, { key: "3", altKey: true });
+    expect(screen.getByTestId("active-panel")).toHaveTextContent("none");
   });
 
   it("clamps the draggable width to the documented range", () => {

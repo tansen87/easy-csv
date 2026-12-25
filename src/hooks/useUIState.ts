@@ -18,7 +18,7 @@ export function useUIState() {
    */
   const [resultsUnseen, setResultsUnseen] = useState(false);
   const [activeMenu, setActiveMenu] = useState<
-    "file" | "edit" | "view" | "tools" | "help" | null
+    "file" | "edit" | "tools" | "help" | null
   >(null);
   const [isMenuActivated, setIsMenuActivated] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
