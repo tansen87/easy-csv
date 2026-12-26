@@ -38,7 +38,6 @@ const LABEL_KEYS: Record<ShortcutActionId, SettingsTextKey> = {
 interface ShortcutsSectionProps {
   sectionId: string;
   name: string;
-  index: number;
   shortcuts: ShortcutMap;
   onChange: (id: ShortcutActionId, combo: string) => void;
   onReset: () => void;
@@ -55,7 +54,6 @@ interface ShortcutsSectionProps {
 export function ShortcutsSection({
   sectionId,
   name,
-  index,
   shortcuts,
   onChange,
   onReset,
@@ -104,7 +102,7 @@ export function ShortcutsSection({
 
   return (
     <>
-      <SettingsSectionHeading id={sectionId} name={name} index={index} />
+      <SettingsSectionHeading id={sectionId} name={name} />
       <SettingsGroupCard>
         {SHORTCUT_ACTION_IDS.map((id) => {
           const isRecording = recording === id;

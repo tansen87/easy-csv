@@ -4,7 +4,6 @@ import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useLanguage } from "@/i18n";
 import { useTheme } from "@/components/setting/ThemeProvider";
-import { useScrollSpy } from "@/hooks/useScrollSpy";
 import { AIConfig } from "@/services/ai/types";
 import type { UpdateSource } from "@/services/update";
 import type { DelimiterMode } from "@/types/xan";
@@ -14,10 +13,8 @@ import { SettingsNav } from "./SettingsNav";
 import { SettingsSearch } from "./SettingsSearch";
 import { SettingsTabContent } from "./SettingsTabContent";
 import {
-  SECTION_ID_PREFIX,
   SETTINGS_GROUP_IDS,
   buildSettingsModel,
-  sectionElementId,
 } from "./settingsSections";
 
 /**
@@ -133,15 +130,17 @@ export function SettingsDialog({
   const { t } = useLanguage();
   const { theme, setTheme, accent, setAccent } = useTheme();
   const [query, setQuery] = useState("");
+  const [activeGroupId, setActiveGroupId] = useState(
+    SETTINGS_GROUP_IDS[0] ?? "",
+  );
   const [isResetClicked, setIsResetClicked] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const scrollRootRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const model = useMemo(() => buildSettingsModel(t), [t]);
   const filtered = useMemo(() => filterSettings(model, query), [model, query]);
-  const searching = query.length > 0;
+  const searching = query.trim().length > 0;
   const resultCount = useMemo(() => countMatches(filtered), [filtered]);
   const dimmedIds = useMemo(() => {
     const kept = new Set(filtered.map((group) => group.id));
@@ -150,25 +149,18 @@ export function SettingsDialog({
     );
   }, [model, filtered]);
 
-  // Scroll-linked highlight. Off while searching: "the group I am in" has no
-  // meaning in a filtered list, and a stale highlight would mislead.
-  const { activeId, lockTo } = useScrollSpy(SETTINGS_GROUP_IDS, scrollRootRef, {
-    idPrefix: SECTION_ID_PREFIX,
-    enabled: isOpen && !searching,
-  });
+  // Normal mode shows exactly one category; search temporarily replaces it
+  // with every matching category grouped together.
+  const visibleGroups = useMemo(() => {
+    if (searching) return filtered;
+    const current = model.find((group) => group.id === activeGroupId);
+    return current ? [current] : [];
+  }, [searching, filtered, model, activeGroupId]);
 
-  const handleNavigate = useCallback(
-    (groupId: string) => {
-      const section = document.getElementById(sectionElementId(groupId));
-      if (!section) return;
-      lockTo(groupId);
-      section.scrollIntoView({ behavior: "smooth", block: "start" });
-      // Keyboard users land on the heading, so the next Tab walks that group's
-      // rows instead of restarting at the top of the dialog.
-      section.focus({ preventScroll: true });
-    },
-    [lockTo],
-  );
+  const handleNavigate = useCallback((groupId: string) => {
+    setQuery("");
+    setActiveGroupId(groupId);
+  }, []);
 
   const handleReset = useCallback(() => {
     // Appearance + accent back to their defaults, plus the five other values
@@ -279,9 +271,8 @@ export function SettingsDialog({
             groups={model.map((group) => ({
               id: group.id,
               name: group.name,
-              index: group.index,
             }))}
-            activeId={searching ? null : activeId}
+            activeId={searching ? null : activeGroupId}
             dimmedIds={dimmedIds}
             onNavigate={handleNavigate}
           />
@@ -293,9 +284,8 @@ export function SettingsDialog({
               inputRef={searchInputRef}
             />
             <SettingsTabContent
-              groups={filtered}
+              groups={visibleGroups}
               query={query}
-              scrollRootRef={scrollRootRef}
               theme={theme}
               onThemeChange={setTheme}
               accent={accent}

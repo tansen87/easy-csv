@@ -1,19 +1,19 @@
 import type { Translations } from "@/i18n/translations/types";
 
 /**
- * The settings directory: groups and rows defined **once**, then
- * rendered by both the sidebar (`SettingsNav`) and the content list
- * (`SettingsTabContent`). Two contracts hang off this file:
+ * The settings directory: groups and rows defined **once**, then rendered by
+ * both the sidebar (`SettingsNav`) and the content pane (`SettingsTabContent`).
+ * Two contracts hang off this file:
  *
  * 1. every row id appears exactly once here and is used verbatim as the row's
  *    `data-settings-row` / anchor id - no second list to drift;
  * 2. the group list is the single source for both the nav entries and the
- *    content headings. Both are asserted in `SettingsDialog.test.tsx`.
+ *    content pages. Both are asserted in `SettingsDialog.test.tsx`.
  *
- * Group order: `界面`, `数据`, `窗口`, `快捷键`, `运行`, `日志`, then **plugins before
- * AI** (xan must be installed before anything runs; AI is optional), then
- * `更新` and `维护` last - resets and destructive actions go at the bottom.
- * The plugin group is a heading status line, not a list.
+ * Order: General, Data & canvas, Window & notifications, Runs & logs,
+ * Shortcuts, Plugins, AI, Updates, Maintenance. Destructive actions live in
+ * Maintenance at the bottom; plugins precede AI because xan must be installed
+ * before anything runs while AI is optional.
  */
 
 export type SettingsTextKey = keyof Translations;
@@ -64,8 +64,8 @@ export interface SettingsGroupDef {
 
 export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   {
-    id: "appearance",
-    nameKey: "settingsGroupAppearance",
+    id: "general",
+    nameKey: "general",
     rows: [
       {
         id: "language",
@@ -137,8 +137,8 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
     ],
   },
   {
-    id: "data",
-    nameKey: "settingsGroupData",
+    id: "data-canvas",
+    nameKey: "settingsGroupDataCanvas",
     rows: [
       {
         id: "delimiter",
@@ -161,6 +161,22 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
         descKey: "noHeadersDesc",
         control: "checkbox",
         keywords: ["header", "headers", "column names", "表头", "首行", "列名"],
+      },
+      {
+        id: "fit-view",
+        titleKey: "doubleClickFitView",
+        descKey: "doubleClickFitViewDesc",
+        control: "checkbox",
+        keywords: [
+          "fit",
+          "zoom",
+          "canvas",
+          "double click",
+          "视图",
+          "缩放",
+          "双击",
+          "画布",
+        ],
       },
     ],
   },
@@ -190,48 +206,11 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
           "后台",
         ],
       },
-      {
-        id: "fit-view",
-        titleKey: "doubleClickFitView",
-        descKey: "doubleClickFitViewDesc",
-        control: "checkbox",
-        keywords: [
-          "fit",
-          "zoom",
-          "canvas",
-          "double click",
-          "视图",
-          "缩放",
-          "双击",
-          "画布",
-        ],
-      },
     ],
   },
   {
-    // Design 083: bindings are edited as keycaps, so the group renders its own
-    // panel; the keyword list keeps it findable from the search field.
-    id: "shortcuts",
-    nameKey: "settingsGroupShortcuts",
-    groupKeywords: [
-      "shortcut",
-      "shortcuts",
-      "keybinding",
-      "hotkey",
-      "keys",
-      "keyboard",
-      "快捷键",
-      "键位",
-      "按键",
-      "热键",
-      "绑定",
-    ],
-    rows: [],
-    summary: "shortcuts",
-  },
-  {
-    id: "run",
-    nameKey: "settingsGroupRun",
+    id: "run-logs",
+    nameKey: "settingsGroupRunLogs",
     rows: [
       {
         id: "max-concurrent",
@@ -248,12 +227,6 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
           "排队",
         ],
       },
-    ],
-  },
-  {
-    id: "logs",
-    nameKey: "settingsGroupLogs",
-    rows: [
       {
         id: "auto-open-logs",
         titleKey: "autoShowLogPanel",
@@ -285,6 +258,27 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
         ],
       },
     ],
+  },
+  {
+    // Design 083: bindings are edited as keycaps, so the group renders its own
+    // panel; the keyword list keeps it findable from the search field.
+    id: "shortcuts",
+    nameKey: "settingsGroupShortcuts",
+    groupKeywords: [
+      "shortcut",
+      "shortcuts",
+      "keybinding",
+      "hotkey",
+      "keys",
+      "keyboard",
+      "快捷键",
+      "键位",
+      "按键",
+      "热键",
+      "绑定",
+    ],
+    rows: [],
+    summary: "shortcuts",
   },
   {
     id: "plugins",
@@ -342,31 +336,6 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
           "凭据",
           "令牌",
         ],
-      },
-      // One row per AI data action, so each is searchable (design 030 §0.5).
-      {
-        id: "ai-clear-conversations",
-        titleKey: "aiClearConversations",
-        descKey: "aiClearConversationsDesc",
-        control: "danger",
-        dangerous: true,
-        keywords: ["conversation", "chat", "history", "对话", "聊天", "清除", "删除"],
-      },
-      {
-        id: "ai-clear-feedback",
-        titleKey: "aiClearFeedback",
-        descKey: "aiClearFeedbackDesc",
-        control: "danger",
-        dangerous: true,
-        keywords: ["feedback", "rating", "反馈", "评价", "清除", "删除"],
-      },
-      {
-        id: "ai-clear-corrections",
-        titleKey: "aiClearCorrections",
-        descKey: "aiClearCorrectionsDesc",
-        control: "danger",
-        dangerous: true,
-        keywords: ["correction", "rule", "纠正", "规则", "清除", "删除"],
       },
     ],
   },
@@ -433,6 +402,31 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
         dangerous: true,
         keywords: ["history", "clear", "delete", "历史", "清除", "删除", "记录"],
       },
+      // One row per AI data action, so each is searchable (design 030 §0.5).
+      {
+        id: "ai-clear-conversations",
+        titleKey: "aiClearConversations",
+        descKey: "aiClearConversationsDesc",
+        control: "danger",
+        dangerous: true,
+        keywords: ["conversation", "chat", "history", "对话", "聊天", "清除", "删除"],
+      },
+      {
+        id: "ai-clear-feedback",
+        titleKey: "aiClearFeedback",
+        descKey: "aiClearFeedbackDesc",
+        control: "danger",
+        dangerous: true,
+        keywords: ["feedback", "rating", "反馈", "评价", "清除", "删除"],
+      },
+      {
+        id: "ai-clear-corrections",
+        titleKey: "aiClearCorrections",
+        descKey: "aiClearCorrectionsDesc",
+        control: "danger",
+        dangerous: true,
+        keywords: ["correction", "rule", "纠正", "规则", "清除", "删除"],
+      },
     ],
   },
 ];
@@ -445,7 +439,7 @@ export const sectionElementId = (groupId: string) =>
 
 export const rowElementId = (rowId: string) => `settings-row-${rowId}`;
 
-/** Group ids in render order - what the scroll spy watches. */
+/** Group ids in render order. */
 export const SETTINGS_GROUP_IDS = SETTINGS_GROUPS.map((group) => group.id);
 
 export interface SettingsRowModel extends SettingsRowDef {
@@ -456,12 +450,6 @@ export interface SettingsRowModel extends SettingsRowDef {
 export interface SettingsGroupModel {
   id: string;
   name: string;
-  /**
-   * 1-based position in `SETTINGS_GROUPS`, rendered as the `01`…`09` beside the
-   * group name. Kept on the model rather than derived from the rendered list so
-   * a filtered list still shows the original number (design 040 §3).
-   */
-  index: number;
   groupKeywords?: string[];
   rows: SettingsRowModel[];
   summary?: "plugins" | "shortcuts";
@@ -469,10 +457,9 @@ export interface SettingsGroupModel {
 
 /** Resolve i18n keys once, so search / render work on plain strings. */
 export function buildSettingsModel(t: Translations): SettingsGroupModel[] {
-  return SETTINGS_GROUPS.map((group, position) => ({
+  return SETTINGS_GROUPS.map((group) => ({
     id: group.id,
     name: t[group.nameKey],
-    index: position + 1,
     groupKeywords: group.groupKeywords,
     summary: group.summary,
     rows: group.rows.map((row) => ({

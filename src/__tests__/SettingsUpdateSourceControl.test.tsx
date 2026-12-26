@@ -13,7 +13,6 @@ const stubT = new Proxy({}, {
   get: (_target, key) => String(key),
 }) as unknown as Translations;
 const groups = filterSettings(buildSettingsModel(stubT), "");
-const scrollRootRef = { current: null } as React.RefObject<HTMLDivElement | null>;
 
 const aiConfig = {
   provider: "deepseek",
@@ -38,7 +37,6 @@ function renderSettings(options: {
       <SettingsTabContent
         groups={groups}
         query=""
-        scrollRootRef={scrollRootRef}
         theme="light"
         onThemeChange={vi.fn()}
         accent="ink"

@@ -46,12 +46,10 @@ import {
  * `settingsSections.ts`; this file only knows how to render each control.
  */
 interface SettingsTabContentProps {
-  /** Search-filtered groups, in definition order. */
+  /** Groups to render: the active category, or search-matched categories. */
   groups: SettingsGroupModel[];
   /** Current query, used for `<mark>` highlighting only. */
   query: string;
-  /** Scroll container handle - the dialog's scroll spy watches it. */
-  scrollRootRef: React.RefObject<HTMLDivElement | null>;
   theme: "dark" | "light" | "system";
   onThemeChange: (theme: "dark" | "light" | "system") => void;
   accent: Accent;
@@ -238,7 +236,6 @@ const DIALOG_LIST_CLASS = "z-[110]";
 export function SettingsTabContent({
   groups,
   query,
-  scrollRootRef,
   theme,
   onThemeChange,
   accent,
@@ -774,7 +771,7 @@ export function SettingsTabContent({
     // height and push the bottom ~53px of the list outside the dialog's clip.
     <div className="flex min-h-0 flex-1 flex-col">
       <ScrollArea
-        ref={scrollRootRef}
+        type="auto"
         className="min-h-0 flex-1"
         hideHorizontalScrollbar
         blockContent
@@ -801,7 +798,6 @@ export function SettingsTabContent({
                   <ShortcutsSection
                     sectionId={sectionElementId(group.id)}
                     name={group.name}
-                    index={group.index}
                     shortcuts={shortcuts}
                     onChange={onShortcutChange}
                     onReset={onResetShortcuts}
@@ -812,7 +808,6 @@ export function SettingsTabContent({
                   <PluginSection
                     sectionId={sectionElementId(group.id)}
                     name={group.name}
-                    index={group.index}
                     catalogRevision={catalogRevision}
                     showToast={showToast}
                   />
@@ -822,7 +817,6 @@ export function SettingsTabContent({
                   <SettingsSectionHeading
                     id={sectionElementId(group.id)}
                     name={group.name}
-                    index={group.index}
                   />
                   <SettingsGroupCard>
                     {group.rows.map((row) => (

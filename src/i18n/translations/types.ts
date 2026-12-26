@@ -200,7 +200,9 @@ export interface Translations {
   settingsNavHintClear: string;
   settingsGroupAppearance: string;
   settingsGroupData: string;
+  settingsGroupDataCanvas: string;
   settingsGroupWindow: string;
+  settingsGroupRunLogs: string;
   settingsGroupShortcuts: string;
   shortcutRecording: string;
   shortcutNeedsModifier: string;

@@ -852,26 +852,6 @@ input[type="radio"] {
 
 /* --- Settings --- */
 
-/* Group indexes: the "01"…"06" in the directory and above each group card.
-   Rendered from a data attribute on purpose — the number is decoration, so it
-   must never enter `textContent` (the directory's text is the group name, and
-   `SettingsNav.test.tsx` pins that). Filtering keeps the original number,
-   because the caller passes it from `SETTINGS_GROUPS` order, not from the
-   filtered list. */
-.settings-index::before {
-  content: attr(data-index);
-  flex: none;
-  width: 16px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted-foreground);
-}
-.settings-index[aria-current="true"]::before {
-  color: var(--brand);
-}
-
 /* Accent presets as real colour chips. Values mirror the `[data-accent]` blocks
    at the top of this file — a preset change is two edits, kept adjacent. */
 [data-swatch="ink"] {

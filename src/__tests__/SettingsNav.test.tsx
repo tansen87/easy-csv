@@ -93,4 +93,18 @@ describe("SettingsNav", () => {
     fireEvent.keyDown(navButtons()[2], { key: "Home" });
     expect(document.activeElement?.textContent).toBe("Data");
   });
+
+  it("switches to the adjacent category while navigating with the arrow keys", () => {
+    const { onNavigate } = renderNav();
+
+    navButtons()[0].focus();
+    fireEvent.keyDown(navButtons()[0], { key: "ArrowDown" });
+    expect(onNavigate).toHaveBeenLastCalledWith("window");
+
+    fireEvent.keyDown(navButtons()[1], { key: "ArrowUp" });
+    expect(onNavigate).toHaveBeenLastCalledWith("data");
+
+    fireEvent.keyDown(navButtons()[0], { key: "End" });
+    expect(onNavigate).toHaveBeenLastCalledWith("plugins");
+  });
 });

@@ -13,8 +13,6 @@ const stubT = new Proxy({}, {
   get: (_target, key) => String(key),
 }) as unknown as Translations;
 const groups = filterSettings(buildSettingsModel(stubT), "");
-// The scroll container handle the dialog normally supplies.
-const scrollRootRef = { current: null } as React.RefObject<HTMLDivElement | null>;
 import type { DelimiterMode } from "@/types/xan";
 
 // Design 018 §3.9: the settings page and the workflow's input node badge are
@@ -37,7 +35,6 @@ function renderSettings(
       <SettingsTabContent
         groups={groups}
         query=""
-        scrollRootRef={scrollRootRef}
         theme="light"
         onThemeChange={vi.fn()}
         accent="ink"

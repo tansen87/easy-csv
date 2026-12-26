@@ -20,8 +20,6 @@ interface PluginSectionProps {
   sectionId: string;
   /** The group's display name. */
   name: string;
-  /** Position in `SETTINGS_GROUPS`; the heading's `01`…`09`. */
-  index: number;
   /** Bumped when the update source changes so the catalog reloads. */
   catalogRevision?: number;
   showToast: (
@@ -47,7 +45,6 @@ interface PluginSectionProps {
 export function PluginSection({
   sectionId,
   name,
-  index,
   catalogRevision,
   showToast,
 }: PluginSectionProps) {
@@ -117,7 +114,7 @@ export function PluginSection({
 
   return (
     <>
-      <SettingsSectionHeading id={sectionId} name={name} index={index}>
+      <SettingsSectionHeading id={sectionId} name={name}>
         {/* Sits at the end of the heading line, after the hairline: the count as
             plain mono digits, then two icon actions. The refresh button used to
             carry its full label ("Fetch the latest version"), which made a

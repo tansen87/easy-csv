@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/setting/ThemeProvider";
 import { SettingsDialog } from "@/components/setting/SettingsDialog";
 import {
   SETTINGS_GROUPS,
+  SETTINGS_GROUP_IDS,
   sectionElementId,
 } from "@/components/setting/settingsSections";
 import { DEFAULT_SHORTCUTS } from "@/lib/shortcuts";
@@ -92,6 +93,15 @@ const rowIds = (container: HTMLElement) =>
 
 const searchbox = () => screen.getByRole("searchbox");
 
+const navButtons = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll("nav button")) as HTMLElement[];
+
+const selectGroup = (container: HTMLElement, id: string) => {
+  const index = SETTINGS_GROUP_IDS.indexOf(id);
+  expect(index).toBeGreaterThanOrEqual(0);
+  fireEvent.click(navButtons(container)[index]);
+};
+
 const type = (value: string) =>
   fireEvent.change(searchbox(), { target: { value } });
 
@@ -107,38 +117,65 @@ beforeEach(() => {
 });
 
 describe("settings dialog — structure contracts (design 030 §0.4)", () => {
-  it("renders a row for every row defined in settingsSections", () => {
+  it("renders only one category at a time, with every defined row reachable", () => {
     const { container } = renderDialog();
 
-    const expected = SETTINGS_GROUPS.flatMap((group) =>
-      group.rows.map((row) => row.id),
-    );
-    const rendered = rowIds(container);
-
-    // No static row may be missing…
-    for (const id of expected) expect(rendered).toContain(id);
-    // …and the only rows that do not come from `settingsSections` are built at
-    // runtime: the plugin catalogue's, and the shortcut panel's keycaps.
-    const extra = rendered.filter((id) => !expected.includes(id));
-    expect(
-      extra.every(
-        (id) => id?.startsWith("plugin-") || id?.startsWith("shortcut-"),
-      ),
-    ).toBe(true);
-  });
-
-  it("renders a heading for every group, with the anchor the nav targets", () => {
-    const { container } = renderDialog();
+    // Default: the first category only.
+    expect(rowIds(container)).toEqual([
+      "language",
+      "theme",
+      "accent",
+    ]);
 
     for (const group of SETTINGS_GROUPS) {
+      selectGroup(container, group.id);
+
+      // The active group's heading is present and anchored.
       expect(
         container.querySelector(`#${sectionElementId(group.id)}`),
       ).toBeTruthy();
+
+      if (group.summary) {
+        // Runtime-built panels: plugin rows come from the catalogue, shortcut
+        // rows from the action registry.
+        const rendered = rowIds(container);
+        const extra = rendered.filter(
+          (id) => !group.rows.some((row) => row.id === id),
+        );
+        expect(
+          extra.every(
+            (id) => id.startsWith("plugin-") || id.startsWith("shortcut-"),
+          ),
+        ).toBe(true);
+        continue;
+      }
+
+      expect(rowIds(container)).toEqual(group.rows.map((row) => row.id));
     }
+  });
+
+  it("renders a heading only for the currently selected category", () => {
+    const { container } = renderDialog();
+
+    expect(
+      container.querySelector(`#${sectionElementId("general")}`),
+    ).toBeTruthy();
+    expect(
+      container.querySelector(`#${sectionElementId("data-canvas")}`),
+    ).toBeNull();
+
+    selectGroup(container, "window");
+    expect(
+      container.querySelector(`#${sectionElementId("window")}`),
+    ).toBeTruthy();
+    expect(
+      container.querySelector(`#${sectionElementId("general")}`),
+    ).toBeNull();
   });
 
   it("renders the plugin group's heading, and no row for the group itself", () => {
     const { container } = renderDialog();
+    selectGroup(container, "plugins");
 
     const heading = container.querySelector(
       `#${sectionElementId("plugins")}`,
@@ -153,36 +190,30 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
     expect(rowIds(container)).not.toContain("plugins");
   });
 
-  // The `01`…`10` beside each group name is decoration rendered from
-  // `data-index` (see `.settings-index` in `index.css`), but the *order* it
-  // encodes is a product decision: shortcuts sit after window (083), run and
-  // logs before plugins (071), plugins before AI, update before maintenance.
-  it("numbers the groups in definition order — plugins before AI", () => {
+  // Group order is a product decision: General, Data & canvas, Window &
+  // notifications, Runs & logs, Shortcuts, Plugins, AI, Updates, Maintenance.
+  // Plugins precede AI because xan must be installed before anything runs.
+  it("orders the directory as defined — plugins before AI", () => {
     const { container } = renderDialog();
 
-    const indexOf = (id: string) =>
-      container
-        .querySelector(`#${sectionElementId(id)}`)
-        ?.getAttribute("data-index");
-
-    expect(indexOf("appearance")).toBe("01");
-    expect(indexOf("data")).toBe("02");
-    expect(indexOf("window")).toBe("03");
-    expect(indexOf("shortcuts")).toBe("04");
-    expect(indexOf("run")).toBe("05");
-    expect(indexOf("logs")).toBe("06");
-    expect(indexOf("plugins")).toBe("07");
-    expect(indexOf("ai")).toBe("08");
-    expect(indexOf("update")).toBe("09");
-    expect(indexOf("maintenance")).toBe("10");
+    expect(navButtons(container).map((button) => button.textContent)).toEqual([
+      "General",
+      "Data & canvas",
+      "Window & notifications",
+      "Runs & logs",
+      "Shortcuts",
+      "Plugins",
+      "AI",
+      "Updates",
+      "Maintenance",
+    ]);
   });
 
   it("lists exactly the same groups in the directory as in the content", () => {
     const { container } = renderDialog();
 
     const nav = container.querySelector("nav[aria-label]")!;
-    const navCount = nav.querySelectorAll("button").length;
-    expect(navCount).toBe(SETTINGS_GROUPS.length);
+    expect(nav.querySelectorAll("button").length).toBe(SETTINGS_GROUPS.length);
   });
 });
 
@@ -194,7 +225,7 @@ describe("settings dialog — search (design 030 §4.3)", () => {
 
     expect(rowIds(container)).toEqual(["tray"]);
     // The matching group's heading survives as context.
-    expect(container.textContent).toContain("Window");
+    expect(container.textContent).toContain("Window & notifications");
   });
 
   it("filters by a `keywords` alias, which is invisible in the UI", () => {
@@ -250,6 +281,7 @@ describe("settings dialog — whole-row activation (design 030 §4.2)", () => {
   // the AI dropdowns next to it worked.
   it("opens the delimiter dropdown when its row is clicked", () => {
     const { container } = renderDialog();
+    selectGroup(container, "data-canvas");
     const row = container.querySelector(
       '[data-settings-row="delimiter"]',
     ) as HTMLElement;
@@ -268,6 +300,7 @@ describe("settings dialog — whole-row activation (design 030 §4.2)", () => {
 
   it("toggles the switch when its row is clicked", () => {
     const { container, props } = renderDialog({ noHeaders: false });
+    selectGroup(container, "data-canvas");
     const row = container.querySelector(
       '[data-settings-row="no-headers"]',
     ) as HTMLElement;
@@ -282,6 +315,7 @@ describe("settings dialog — whole-row activation (design 030 §4.2)", () => {
 
   it("paints the switch with the accent when it is on", () => {
     const { container } = renderDialog({ noHeaders: true });
+    selectGroup(container, "data-canvas");
     const control = container.querySelector(
       '[data-settings-row="no-headers"] [role="switch"]',
     ) as HTMLElement;
@@ -369,6 +403,7 @@ describe("settings dialog — shortcuts (design 083)", () => {
 
   it("renders one keycap per action, showing the current binding", () => {
     const { container } = renderDialog();
+    selectGroup(container, "shortcuts");
 
     // 13 actions: 12 from design 083 plus 结果抽屉 (`Alt+R`, design 084).
     expect(
@@ -382,6 +417,7 @@ describe("settings dialog — shortcuts (design 083)", () => {
 
   it("records a new combo when a keycap is clicked and keys are pressed", () => {
     const { container, props } = renderDialog();
+    selectGroup(container, "shortcuts");
 
     fireEvent.click(keycap(container, "openFile"));
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
@@ -391,6 +427,7 @@ describe("settings dialog — shortcuts (design 083)", () => {
 
   it("rejects a combo another action already uses", () => {
     const { container, props } = renderDialog();
+    selectGroup(container, "shortcuts");
 
     fireEvent.click(keycap(container, "openFile"));
     fireEvent.keyDown(window, { key: "s", ctrlKey: true });
@@ -401,6 +438,7 @@ describe("settings dialog — shortcuts (design 083)", () => {
 
   it("rejects a bare letter, and Esc cancels recording", () => {
     const { container, props } = renderDialog();
+    selectGroup(container, "shortcuts");
 
     fireEvent.click(keycap(container, "openFile"));
     fireEvent.keyDown(window, { key: "k" });
@@ -414,9 +452,10 @@ describe("settings dialog — shortcuts (design 083)", () => {
   });
 
   it("offers a reset only once a binding differs from the default", () => {
-    const { props } = renderDialog({
+    const { container, props } = renderDialog({
       shortcuts: { ...DEFAULT_SHORTCUTS, openFile: "Mod+K" },
     });
+    selectGroup(container, "shortcuts");
 
     fireEvent.click(screen.getByRole("button", { name: /Reset all/i }));
 
@@ -425,20 +464,45 @@ describe("settings dialog — shortcuts (design 083)", () => {
 });
 
 describe("settings dialog — directory and footer", () => {
-  it("scrolls to and focuses the group heading when a directory entry is used", () => {
+  it("shows only the clicked category's settings and marks it active", () => {
     const { container } = renderDialog();
-    const scrollIntoView = vi.fn();
-    const heading = container.querySelector(
-      `#${sectionElementId("window")}`,
-    ) as HTMLElement;
-    heading.scrollIntoView = scrollIntoView;
 
-    // "Window" appears twice — as the directory entry and as the heading
-    // itself; the directory entry is the button.
-    fireEvent.click(screen.getByRole("button", { name: "Window" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Window & notifications" }),
+    );
 
-    expect(scrollIntoView).toHaveBeenCalled();
-    expect(document.activeElement).toBe(heading);
+    expect(rowIds(container)).toEqual(["notification", "tray"]);
+    expect(
+      container.querySelector(`#${sectionElementId("window")}`),
+    ).toBeTruthy();
+    expect(
+      container.querySelector(`#${sectionElementId("general")}`),
+    ).toBeNull();
+    expect(screen.queryByText("Language")).toBeNull();
+    const active = navButtons(container).filter(
+      (button) => button.getAttribute("aria-current") === "true",
+    );
+    expect(active.map((button) => button.textContent)).toEqual([
+      "Window & notifications",
+    ]);
+  });
+
+  it("clears the search and switches category when a directory entry is clicked", () => {
+    const { container } = renderDialog();
+    type("tray");
+    expect(rowIds(container)).toEqual(["tray"]);
+
+    selectGroup(container, "data-canvas");
+
+    expect((searchbox() as HTMLInputElement).value).toBe("");
+    expect(rowIds(container)).toEqual([
+      "delimiter",
+      "no-headers",
+      "fit-view",
+    ]);
+    expect(
+      container.querySelector(`#${sectionElementId("data-canvas")}`),
+    ).toBeTruthy();
   });
 
   it("resets the six values the old footer reset", () => {
@@ -455,6 +519,7 @@ describe("settings dialog — directory and footer", () => {
 
   it("has no manual save button — changes save themselves", () => {
     const { container, props } = renderDialog();
+    selectGroup(container, "data-canvas");
 
     // Every control receives its change callback directly and the data layer
     // persists it; there is no footer action to wait for.

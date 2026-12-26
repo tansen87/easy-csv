@@ -12,14 +12,10 @@ import { useLanguage } from "@/i18n";
  * While searching, groups with no match are **dimmed rather than removed** so
  * the user keeps their bearings; clicking one clears the search and jumps there.
  *
- * 040 (design 040 §3): the entry carries the group's ordinal - as a
- * `data-index` attribute, not as text, so the directory's `textContent` is still
- * just the group name. The current entry is a raised surface (a card on the
- * muted canvas) instead of an accent-coloured row plus a 2px stripe: on a grey
- * window, "you are here" reads better as a step than as a bar.
+ * The current entry is a quiet raised surface on the muted canvas.
  */
 interface SettingsNavProps {
-  groups: { id: string; name: string; index?: number }[];
+  groups: { id: string; name: string }[];
   activeId: string | null;
   /** Groups the current query left empty. */
   dimmedIds: Set<string>;
@@ -40,6 +36,7 @@ export function SettingsNav({
     if (count === 0) return;
     const next = ((to % count) + count) % count;
     buttonsRef.current[next]?.focus();
+    onNavigate(groups[next].id);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent, index: number) => {
@@ -79,11 +76,10 @@ export function SettingsNav({
               }}
               type="button"
               aria-current={active ? "true" : undefined}
-              data-index={String(group.index ?? position + 1).padStart(2, "0")}
               onClick={() => onNavigate(group.id)}
               onKeyDown={(event) => handleKeyDown(event, position)}
               className={cn(
-                "settings-index flex h-8 items-center gap-2 rounded-lg border border-transparent px-2 text-left text-[12.5px]",
+                "flex h-8 items-center gap-2 rounded-lg border border-transparent px-2 text-left text-[12.5px]",
                 "transition-colors",
                 active
                   ? "border-border bg-card font-medium text-foreground"
