@@ -4,8 +4,6 @@ import type { CommandFormProps } from "@/types/dialog";
 
 import { AggForm } from "./forms/agg";
 import { BatchFilterForm } from "./forms/batch-filter";
-import { BatchFromForm } from "./forms/batch-from";
-import { BatchToForm } from "./forms/batch-to";
 import { BeheadForm } from "./forms/behead";
 import { BinsForm } from "./forms/bins";
 import { BisectForm } from "./forms/bisect";
@@ -148,8 +146,6 @@ export const COMMAND_FORMS: Record<
   // Custom method
   output: OutputForm,
   "batch-search": BatchFilterForm,
-  "batch-from": BatchFromForm,
-  "batch-to": BatchToForm,
 
   // Plugins
   pinyin: PinyinForm,

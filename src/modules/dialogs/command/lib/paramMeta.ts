@@ -101,11 +101,11 @@ export interface ParamField {
   kind: ParamFieldKind;
   /**
    * How a list is written back. Omitted means an array (what `cat --inputs`
-   * already stores); a string means join with it — `batch-from` keeps its
-   * sources in one `;`-separated string and the batch runner splits on that.
+   * already stores); a string means join with it (batch-search keeps its
+   * sources in one `;`-separated string).
    */
   join?: string;
-  /** Offer a folder picker next to the file picker (batch-from). */
+  /** Offer a folder picker next to the file picker. */
   folders?: boolean;
 }
 
@@ -113,8 +113,6 @@ const FIELD_KINDS: Record<string, ParamField> = {
   "map.expression": { kind: "code" },
   "duckdb.sql": { kind: "sql" },
   "cat.inputs": { kind: "path-list" },
-  "batch-from.source-path": { kind: "path-list", join: ";", folders: true },
-  "batch-to.output-dir": { kind: "path" },
   "scrape.evaluate-file": { kind: "path" },
   "batch-search.manual-values": { kind: "lines" },
   "batch-search.output-dir": { kind: "path" },

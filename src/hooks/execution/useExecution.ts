@@ -20,7 +20,6 @@ import type {
   VariablePrompt,
 } from "@/types/execution";
 import { useBatchFilter } from "@/hooks/useBatchFilter";
-import { useBatchConvert } from "@/hooks/useBatchConvert";
 import {
   collectVariablesFromPipeline,
   inferVariableType,
@@ -270,7 +269,6 @@ export function useExecution({
   // Batch engines (context is passed per call, never captured)
   const { executeBatchFilterDirect, executeBatchFilterWithData } =
     useBatchFilter();
-  const { executeBatchConvert } = useBatchConvert();
 
   const makeCtx = useCallback(
     (session: RunSession): RunContext => ({
@@ -349,7 +347,6 @@ export function useExecution({
         enqueuePrompt({ kind: "overwrite", runId, data }),
       stashPendingRunValues: (runId, values) =>
         pendingValuesRef.current.set(runId, values),
-      executeBatchConvert,
       executeBatchFilterDirect,
       executeBatchFilterWithData,
       setTabChart,
@@ -361,7 +358,6 @@ export function useExecution({
     }),
     [
       enqueuePrompt,
-      executeBatchConvert,
       executeBatchFilterDirect,
       executeBatchFilterWithData,
       finishRun,

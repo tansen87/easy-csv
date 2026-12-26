@@ -34,9 +34,9 @@ interface ExecuteBranchArgs {
 }
 
 /**
- * Run one branch of the execution graph: batch-from/batch-to pairing,
- * batch-search (with optional pre-batch pipeline), frontend chart rendering,
- * or a plain xan pipeline with the output param appended.
+ * Run one branch of the execution graph: batch-search (with optional
+ * pre-batch pipeline), frontend chart rendering, or a plain xan pipeline with
+ * the output param appended.
  */
 export async function executeSingleBranch({
   ctx,
@@ -73,69 +73,9 @@ export async function executeSingleBranch({
   });
   ctx.onStepState(index, branchSteps[0].id, "running");
 
-  const failBranch = (
-    error: string,
-    failedStepId?: string,
-  ): BranchOutcome => {
-    const durationMs = Date.now() - startedAt;
-    const failedIndex = failedStepId
-      ? branchSteps.findIndex((step) => step.id === failedStepId)
-      : -1;
-    ctx.onProgress({
-      current: order + 1,
-      total,
-      name: branchName,
-      status: "error",
-    });
-    ctx.onBranchState(index, {
-      status: "error",
-      error,
-      durationMs,
-      currentStepId: undefined,
-    });
-    branchSteps.forEach((step, stepIndex) => {
-      if (failedIndex < 0) {
-        ctx.onStepState(index, step.id, "error");
-      } else if (stepIndex < failedIndex) {
-        ctx.onStepState(index, step.id, "done");
-      } else if (stepIndex === failedIndex) {
-        ctx.onStepState(index, step.id, "error");
-      } else {
-        ctx.onStepState(index, step.id, "skipped");
-      }
-    });
-    markFailed();
-    return { success: false, error, branchStepNames, durationMs };
-  };
-
-  // Check if branch contains batch-from and batch-to steps
-  const batchFromIndex = branchSteps.findIndex(
-    (s) => s.command.id === "batch-from",
-  );
-  const batchToIndex = branchSteps.findIndex(
-    (s) => s.command.id === "batch-to",
-  );
-
   let result: any;
 
-  // Validate batch-from and batch-to pairing
-  if (batchFromIndex >= 0 || batchToIndex >= 0) {
-    if (batchFromIndex < 0) {
-      return failBranch("batch-to requires batch-from");
-    }
-    if (batchToIndex < 0) {
-      return failBranch("batch-from requires batch-to");
-    }
-    // Execute batch conversion
-    const batchFromStep = branchSteps[batchFromIndex];
-    const batchToStep = branchSteps[batchToIndex];
-    await deps.executeBatchConvert(
-      ctx,
-      batchFromStep.parameters,
-      batchToStep.parameters,
-    );
-    result = { success: true, output: "" };
-  } else if (
+  if (
     branchSteps.findIndex((s) => s.command.id === "batch-search") >= 0
   ) {
     // Check if branch contains batch-search step

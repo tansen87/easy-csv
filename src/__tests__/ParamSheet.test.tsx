@@ -168,10 +168,8 @@ describe("usesParamSheet", () => {
     // Second batch: data gained real options, so these three fit the sheet.
     expect(usesParamSheet("chart")).toBe(true);
     expect(usesParamSheet("plot")).toBe(true);
-    expect(usesParamSheet("batch-to")).toBe(true);
     // Third batch: the path fields unlocked these three.
     expect(usesParamSheet("cat")).toBe(true);
-    expect(usesParamSheet("batch-from")).toBe(true);
     expect(usesParamSheet("scrape")).toBe(true);
     // Fourth batch: the SQL editor.
     expect(usesParamSheet("duckdb")).toBe(true);
@@ -218,23 +216,6 @@ describe("ParamSheet · path fields", () => {
     fireEvent.click(token);
 
     expect(screen.getByRole("button", { name: "添加文件" })).toBeInTheDocument();
-    expect(screen.getByText("2 个文件")).toBeInTheDocument();
-  });
-
-  it("gives batch-from's sources a multi-file list plus a folder button", () => {
-    renderSheet({
-      type: "batch-from",
-      params: { "source-path": "/data/a.csv;/data/b.csv" },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /^--source-path/ }),
-    );
-
-    expect(screen.getByRole("button", { name: "添加文件" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "添加文件夹" }),
-    ).toBeInTheDocument();
     expect(screen.getByText("2 个文件")).toBeInTheDocument();
   });
 });

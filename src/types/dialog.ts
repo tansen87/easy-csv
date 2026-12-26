@@ -74,8 +74,6 @@ export type CommandDialogType =
   | "eval"
   | "output"
   | "batch-search"
-  | "batch-from"
-  | "batch-to"
   | "pinyin"
   | "duckdb";
 
@@ -164,8 +162,6 @@ export const COMMAND_LABELS: Record<CommandDialogType, string> = {
   eval: "Eval",
   output: "Output",
   "batch-search": "Batch Search",
-  "batch-from": "Batch From",
-  "batch-to": "Batch To",
   pinyin: "Pinyin",
   duckdb: "DuckDB SQL",
 };

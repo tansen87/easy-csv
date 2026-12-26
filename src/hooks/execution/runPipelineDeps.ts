@@ -71,11 +71,6 @@ export interface RunPipelineDeps {
   requestOverwritePrompt: (runId: RunId, data: OverwriteConfirm) => void;
   /** Persist values at the S6 overwrite gate for the confirmed re-run. */
   stashPendingRunValues: (runId: RunId, values: Record<string, string>) => void;
-  executeBatchConvert: (
-    ctx: RunContext,
-    fromParams: Record<string, any>,
-    toParams: Record<string, any>,
-  ) => Promise<void>;
   executeBatchFilterDirect: (
     ctx: RunContext,
     config: BatchFilterConfig,

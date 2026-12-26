@@ -287,7 +287,7 @@ const INTENT_ROUTES: IntentRoute[] = [
     intent: "批量处理",
     keywords: ["批量", "多文件", "批次"],
     synonyms: ["batch", "multi", "批量处理", "批处理", "多个文件"],
-    commands: ["batch-search", "batch-from", "batch-to"],
+    commands: ["batch-search"],
   },
   {
     intent: "抽取/爬取",

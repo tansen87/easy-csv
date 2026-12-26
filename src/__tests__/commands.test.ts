@@ -986,8 +986,6 @@ describe("All command IDs are defined", () => {
     "run",
     "eval",
     "batch-search",
-    "batch-from",
-    "batch-to",
   ];
 
   it("should have all expected commands", () => {

@@ -8,7 +8,7 @@ interface PathListFieldProps {
   addLabel: string;
   /** Template with `{n}`, e.g. "{n} 个文件". */
   countLabel: string;
-  /** Write back one joined string instead of an array (batch-from: ";"). */
+  /** Write back one joined string instead of an array. */
   join?: string;
   /** Show a folder picker too; the picked folder is one entry. */
   folderLabel?: string;
