@@ -1005,19 +1005,13 @@ body[data-window-active="false"] .app-titlebar {
    corners are painted here instead of by DWM. `.app-window` carries the
    background the body used to paint; every other platform leaves the
    attribute off and keeps the opaque native frame. */
-html[data-custom-chrome="true"],
-html[data-custom-chrome="true"] body {
+html,
+body,
+#root {
   background-color: transparent;
 }
 .app-window {
   background-color: var(--background);
-  /* Contain `position: fixed` dialogs (overlay + panel) so the rounded
-     corners keep clipping them; without a containing block they escape
-     `overflow: hidden` and paint the corners square again. */
-  transform: translateZ(0);
-}
-html[data-custom-chrome="true"][data-window-maximized="false"] .app-window {
-  border-radius: 8px;
 }
 
 /* Resize grips (WindowResizeHandles) do nothing on a zoomed window, and the

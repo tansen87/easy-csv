@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo, useLayoutEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
 import {
   open as openDialog,
@@ -141,6 +142,14 @@ function App() {
 
 function AppContent() {
   const { effectiveLanguage, t } = useLanguage();
+
+  // Match DocCraft: frameless, shadowless transparent window; the rounded
+  // shape is clipped purely in CSS on `.app-window`.
+  useEffect(() => {
+    const win = getCurrentWindow();
+    void win.setDecorations(false).catch(() => {});
+    void win.setShadow(false).catch(() => {});
+  }, []);
 
   // Toast
   const { toasts, showToast, showToastRef, removeToastRef } = useToast();
@@ -1914,7 +1923,10 @@ function AppContent() {
     <ToolRunProvider runs={toolRuns.runs} actions={toolRuns.actions}>
       <>
         {
-          <div className="app-window h-screen relative overflow-hidden">
+          <div
+            className="app-window h-screen relative overflow-hidden"
+            style={{ clipPath: "inset(0 round 8px)" }}
+          >
             <WindowResizeHandles />
             <header
               ref={headerRef}

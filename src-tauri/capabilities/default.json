@@ -19,6 +19,7 @@
       ]
     },
     "core:window:allow-set-decorations",
+    "core:window:allow-set-shadow",
     "core:window:allow-is-maximized",
     "core:window:allow-maximize",
     "core:window:allow-unmaximize",
