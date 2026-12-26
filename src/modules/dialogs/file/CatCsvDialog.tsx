@@ -511,7 +511,7 @@ export function CatCsvDialog({
         </div>
 
         <ScrollArea
-          type="always"
+          type="auto"
           hideHorizontalScrollbar
           blockContent
           className="flex-1 min-h-0"
@@ -520,7 +520,7 @@ export function CatCsvDialog({
             <StepSection index={1} title={t.catStepSources}>
               {scanResult ? (
                 <ScrollArea
-                  type="always"
+                  type="auto"
                   hideHorizontalScrollbar
                   className="h-44 rounded-md border border-border/60"
                 >

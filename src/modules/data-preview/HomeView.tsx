@@ -122,6 +122,8 @@ interface HomeViewProps {
   /** Chosen table when the input is a `.duckdb` file. */
   sourceTable?: string;
   onDelimiterChange?: (mode: DelimiterMode) => void;
+  /** Hide canvas chrome while a workspace view (e.g. CSV diff) covers it. */
+  hideCanvasStatus?: boolean;
   /** First-run guide card over the canvas. */
   showOnboardingGuide?: boolean;
   /** xan command count, shown in the guide card's add-step line. */
@@ -188,6 +190,7 @@ export const HomeView = React.memo(function HomeView({
   inputFormat,
   sourceTable,
   onDelimiterChange,
+  hideCanvasStatus = false,
   showOnboardingGuide = false,
   commandCount = 0,
   onOpenCommandSearch,
@@ -513,6 +516,7 @@ export const HomeView = React.memo(function HomeView({
           inputFormat={inputFormat}
           sourceTable={sourceTable}
           onDelimiterChange={onDelimiterChange}
+          hideStatusIndicator={hideCanvasStatus}
         />
         )}
       </div>

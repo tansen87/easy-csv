@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
 
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Select";
 import { RunTimer } from "@/components/ui/RunTimer";
 import { useLanguage } from "@/i18n";
 import { useToolRun } from "@/hooks/useToolRuns";
@@ -96,7 +95,6 @@ function RowGutter({ entry }: { entry: CsvDiffEntry }) {
 interface CsvDiffDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  defaultDelimiter: string;
   initialFileA?: string;
   /** Report a finished run when the dialog was closed while it ran. */
   onShowToast?: (message: string, type?: "info" | "success" | "warning" | "error") => void;
@@ -105,14 +103,12 @@ interface CsvDiffDialogProps {
 export function CsvDiffDialog({
   isOpen,
   onClose,
-  defaultDelimiter,
   initialFileA,
   onShowToast,
 }: CsvDiffDialogProps) {
   const { t } = useLanguage();
   const [fileA, setFileA] = useState("");
   const [fileB, setFileB] = useState("");
-  const [delimiter, setDelimiter] = useState(defaultDelimiter || ",");
   const [headersA, setHeadersA] = useState<string[] | null>(null);
   const [keyColumns, setKeyColumns] = useState<number[]>([]);
   const [result, setResult] = useState<CsvDiffResult | null>(null);
@@ -138,12 +134,11 @@ export function CsvDiffDialog({
       setResult(null);
       setElapsedMs(null);
       setError(null);
-      setDelimiter(defaultDelimiter || ",");
       setKeyColumns([]);
       setPage(0);
       setEditing(false);
     }
-  }, [isOpen, initialFileA, defaultDelimiter]);
+  }, [isOpen, initialFileA]);
 
   useEffect(() => {
     if (!fileA) {
@@ -153,7 +148,7 @@ export function CsvDiffDialog({
     let cancelled = false;
     invoke<{ headers: string[]; rows: string[][] }>("read_csv_file", {
       filePath: fileA,
-      delimiter,
+      delimiter: null,
       limit: 0,
     })
       .then((d) => {
@@ -165,7 +160,7 @@ export function CsvDiffDialog({
     return () => {
       cancelled = true;
     };
-  }, [fileA, delimiter]);
+  }, [fileA]);
 
   const toggleKeyColumn = useCallback((col: number) => {
     setKeyColumns((prev) =>
@@ -243,8 +238,8 @@ export function CsvDiffDialog({
       const data = await invoke<CsvDiffResult>("diff_csv_files", {
         fileA,
         fileB,
-        delimiterA: delimiter,
-        delimiterB: delimiter,
+        delimiterA: null,
+        delimiterB: null,
         keyColumns: keyColumns.length ? keyColumns : null,
       });
       setResult(data);
@@ -260,7 +255,7 @@ export function CsvDiffDialog({
       end();
       setIsComparing(false);
     }
-  }, [fileA, fileB, delimiter, keyColumns, t, begin, end, busy, onShowToast]);
+  }, [fileA, fileB, keyColumns, t, begin, end, busy, onShowToast]);
 
   if (!isOpen) return null;
 
@@ -477,21 +472,7 @@ export function CsvDiffDialog({
       </span>
     );
 
-  const renderDelimiter = () => (
-    <Select
-      value={delimiter}
-      onChange={setDelimiter}
-      options={[
-        { value: ",", label: t.splitComma },
-        { value: "\t", label: t.splitTab },
-        { value: ";", label: t.splitSemicolon },
-        { value: "|", label: t.splitPipe },
-      ]}
-      size="sm"
-      ariaLabel={t.delimiter}
-    />
-  );
-
+  
   const renderFileRow = (
     side: "a" | "b",
     file: string,
@@ -679,7 +660,7 @@ export function CsvDiffDialog({
           {headers.length > 0 ? (
             <ScrollArea
               className="min-h-0 flex-1"
-              type="always"
+              type="auto"
               hideHorizontalScrollbar={!dense}
             >
               <table
@@ -792,11 +773,6 @@ export function CsvDiffDialog({
 
               <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2.5">
                 <span className="shrink-0 text-[11px] text-muted-foreground">
-                  {t.delimiter}
-                </span>
-                <div className="w-[104px] shrink-0">{renderDelimiter()}</div>
-                <div className="mx-1 h-[18px] w-px shrink-0 bg-border" />
-                <span className="shrink-0 text-[11px] text-muted-foreground">
                   {t.keyColumns}
                 </span>
                 {renderKeyColumnChips("flex-wrap")}
@@ -856,11 +832,6 @@ export function CsvDiffDialog({
             {renderFileRow("b", fileB, t.csvDiffFileBPlaceholder)}
           </div>
           <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-2">
-            <span className="shrink-0 text-[11px] text-muted-foreground">
-              {t.delimiter}
-            </span>
-            <div className="w-[104px] shrink-0">{renderDelimiter()}</div>
-            <div className="mx-1 h-[18px] w-px shrink-0 bg-border" />
             <span className="shrink-0 text-[11px] text-muted-foreground">
               {t.keyColumns}
             </span>

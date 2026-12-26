@@ -24,7 +24,7 @@
 >   `VersionControlPanel` 742 行同类,未做拆分);
 > - **对话框主体整体可滚动**(2026-09-29 用户反馈,三轮迭代后的最终实现):对话框高度**固定**
 >   `h-[85vh]`(内容驱动的 max-h 让 ScrollArea 拿不到确定高度、不产生滚动——这是「没有滚动条」的根因),
->   主体放进 radix `ScrollArea type="always"`(滚动条常显);预览文件列表另有内层 `ScrollArea`
+>   主体放进 radix `ScrollArea type="auto"`(滚动条常显);预览文件列表另有内层 `ScrollArea`
 >   (`max-h-48`,全量文件可滚,不再截断前 5 个);中间过渡用的原生 `overflow-y-auto` 已回退。
 
 ---
@@ -562,7 +562,7 @@ pub struct UnionSummary {
 | 输出文件 | 空 | 文本输入 + 「选择」按钮;空 = 与第一个输入同目录的 `{stem}_merged.{ext}` |
 | 输出格式 | xlsx | `Select`(csv / xlsx;§8 P2 计划扩到 `to` 支持的完整清单) |
 
-**对话框主体整体可滚动**(2026-09-29 用户反馈,最终实现):**对话框高度固定为 `h-[85vh]`**(替换 `max-h-[85vh] min-h-[420px]` —— 内容驱动的 max-h 高度让 `ScrollArea` 拿不到确定高度,实测不产生滚动),整个主体(选项 + 错误条 + 预览 + 结果卡)放进一个 radix **`ScrollArea type="always"`**(`flex-1 min-h-0`,滚动条**常显**)。**工作簿列表为内层 `ScrollArea type="always" className="h-44"`** —— 全部文件可滚动查看、不再截断前 5 个,滚动条常显。⚠️ 两条 radix 经验:**ScrollArea 的 Root 必须有确定高度**(对话框 `h-[85vh]`、列表 `h-44`),`max-h-*` 配内容驱动高度实测不产生滚动;`type="always"` 解决「滚动条看不见」的观感问题(项目内既有先例:`DataLineagePanel` 的 `h-[120px]`、`VersionControlPanel` 的 `h-60`)。
+**对话框主体整体可滚动**(2026-09-29 用户反馈,最终实现):**对话框高度固定为 `h-[85vh]`**(替换 `max-h-[85vh] min-h-[420px]` —— 内容驱动的 max-h 高度让 `ScrollArea` 拿不到确定高度,实测不产生滚动),整个主体(选项 + 错误条 + 预览 + 结果卡)放进一个 radix **`ScrollArea type="auto"`**(`flex-1 min-h-0`,滚动条**常显**)。**工作簿列表为内层 `ScrollArea type="auto" className="h-44"`** —— 全部文件可滚动查看、不再截断前 5 个,滚动条常显。⚠️ 两条 radix 经验:**ScrollArea 的 Root 必须有确定高度**(对话框 `h-[85vh]`、列表 `h-44`),`max-h-*` 配内容驱动高度实测不产生滚动;`type="auto"` 解决「滚动条看不见」的观感问题(项目内既有先例:`DataLineagePanel` 的 `h-[120px]`、`VersionControlPanel` 的 `h-60`)。
 
 **统一用 `Select` 的理由**:项目既有的同族对话框(`CsvEncodingDialog` / `SeparateCSVDialog` / `CsvDiffDialog`)的枚举选项**都用 `Select`**,这里跟着走既省纵向空间、也不再自造一套单选样式。`Select` 的实际能力(读源码确认):`options: {label, value}[]`、单选、**内置搜索过滤**、渲染为 `input[role=combobox]` + 列表 `role=listbox`/`role=option`(测试可据此定位)。
 

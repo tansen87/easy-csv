@@ -16,7 +16,7 @@ import { CsvDiffDialog } from "@/modules/dialogs/file/CsvDiffDialog";
 function renderDiff(onClose = vi.fn()) {
   const utils = render(
     <LanguageProvider>
-      <CsvDiffDialog isOpen onClose={onClose} defaultDelimiter="," />
+      <CsvDiffDialog isOpen onClose={onClose} />
     </LanguageProvider>,
   );
   return { ...utils, onClose };
@@ -138,6 +138,22 @@ describe("CsvDiffDialog — workspace view (design 085)", () => {
     await waitFor(() =>
       expect(screen.queryAllByRole("button", { name: "Open" })).toHaveLength(0),
     );
+  });
+
+  it("auto-detects each file's delimiter independently", async () => {
+    renderDiff();
+    await compare();
+
+    const invokeMock = vi.mocked(invoke);
+    expect(invokeMock).toHaveBeenCalledWith(
+      "read_csv_file",
+      expect.objectContaining({ filePath: "D:/a.csv", delimiter: null }),
+    );
+    const diffCall = invokeMock.mock.calls.find(([cmd]) => cmd === "diff_csv_files");
+    expect(diffCall?.[1]).toMatchObject({
+      delimiterA: null,
+      delimiterB: null,
+    });
   });
 
   it("closes on Escape", () => {

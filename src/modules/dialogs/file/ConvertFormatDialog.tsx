@@ -636,7 +636,7 @@ export function ConvertFormatDialog({
         </div>
 
         <ScrollArea
-          type="always"
+          type="auto"
           hideHorizontalScrollbar
           blockContent
           className="flex-1 min-h-0"

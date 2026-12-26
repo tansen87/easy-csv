@@ -410,7 +410,7 @@ export function CsvToExcelDialog({
         </div>
 
         <ScrollArea
-          type="always"
+          type="auto"
           hideHorizontalScrollbar
           blockContent
           className="flex-1 min-h-0"
@@ -671,7 +671,7 @@ export function CsvToExcelDialog({
                     />
                   </div>
                   <ScrollArea
-                    type="always"
+                    type="auto"
                     hideHorizontalScrollbar
                     blockContent
                     className="h-20 rounded-md border border-border/50"

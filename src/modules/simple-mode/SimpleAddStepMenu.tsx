@@ -187,7 +187,7 @@ export function SimpleAddStepMenu({
         </button>
       </div>
       <ScrollArea
-        type="always"
+        type="auto"
         className="min-h-0 flex-1"
         hideHorizontalScrollbar
         blockContent

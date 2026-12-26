@@ -352,7 +352,7 @@ export function SplitLinesDialog({
         </div>
 
         <ScrollArea
-          type="always"
+          type="auto"
           hideHorizontalScrollbar
           blockContent
           className="flex-1 min-h-0"
@@ -537,7 +537,7 @@ export function SplitLinesDialog({
                   {/* Bounded scroll box: a long output directory or long part
                       names wrap, and the card must not stretch the dialog. */}
                   <ScrollArea
-                    type="always"
+                    type="auto"
                     hideHorizontalScrollbar
                     blockContent
                     className="h-24 rounded-md border border-border/50"

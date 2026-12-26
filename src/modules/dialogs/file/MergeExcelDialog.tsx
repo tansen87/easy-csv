@@ -623,7 +623,7 @@ export function MergeExcelDialog({
           </button>
         </div>
 
-        <ScrollArea type="always" className="flex-1 min-h-0">
+        <ScrollArea type="auto" className="flex-1 min-h-0">
           <div className="p-4 space-y-3">
             {/* Merge method */}
             <div className="px-3 space-y-2">
@@ -686,7 +686,7 @@ export function MergeExcelDialog({
 
               {scanResult ? (
                 <ScrollArea
-                  type="always"
+                  type="auto"
                   className="h-44 rounded-md border border-border/60"
                 >
                   {scanResult.files

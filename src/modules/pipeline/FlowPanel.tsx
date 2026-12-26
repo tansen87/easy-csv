@@ -174,6 +174,8 @@ interface FlowPanelProps {
   sourceTable?: string;
   /** `"auto"` re-detects the delimiter, any other value locks it. */
   onDelimiterChange?: (mode: DelimiterMode) => void;
+  /** Hide the bottom-left canvas status while a workspace view covers it. */
+  hideStatusIndicator?: boolean;
 }
 
 /**
@@ -227,6 +229,7 @@ export function FlowPanel({
   reactFlowInstanceRef,
   stepMoveApiRef,
   pipelineSavedAt,
+  hideStatusIndicator = false,
   doubleClickFitView = true,
   onSaveIntermediate,
   onRunFromStep,
@@ -1605,6 +1608,7 @@ export function FlowPanel({
 
       {/* Canvas status indicator - bottom-left; rides above the log drawer
           through the height the drawer publishes on `:root`. */}
+      {!hideStatusIndicator && (
       <div
         className="absolute left-3 z-50 flex items-center gap-3 text-[11px] text-muted-foreground select-none pointer-events-none"
         style={{ bottom: "calc(var(--bottom-dock-height, 0px) + 8px)" }}
@@ -1636,6 +1640,7 @@ export function FlowPanel({
           })}
         </span>
       </div>
+      )}
     </div>
   );
 }

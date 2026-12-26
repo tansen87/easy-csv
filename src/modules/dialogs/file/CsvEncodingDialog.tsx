@@ -303,7 +303,11 @@ export function CsvEncodingDialog({
           </button>
         </div>
 
-        <ScrollArea type="always" className="flex-1 min-h-0">
+        <ScrollArea
+          type="auto"
+          hideHorizontalScrollbar
+          className="flex-1 min-h-0"
+        >
           <div className="p-4 space-y-3">
             {/* Select file */}
             <section className="rounded-lg border border-border/50 p-3">

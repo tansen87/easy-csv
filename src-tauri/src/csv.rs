@@ -231,12 +231,12 @@ impl<'a> Table<'a> {
 fn read_table_parts(
   pool: &mut Interner,
   file_path: &str,
-  delimiter: &str,
+  delimiter: u8,
 ) -> Result<(Vec<String>, Vec<u32>, Vec<usize>), String> {
   let file = File::open(file_path).map_err(|e| format!("Failed to open file: {}", e))?;
 
   let mut rdr = csv::ReaderBuilder::new()
-    .delimiter(delimiter.as_bytes()[0])
+    .delimiter(delimiter)
     .from_reader(BufReader::new(file));
 
   let headers = rdr
@@ -289,17 +289,21 @@ fn shown_columns(key_cols: &[usize], changed_cols: &[usize]) -> Vec<usize> {
 pub async fn diff_csv_files(
   file_a: String,
   file_b: String,
-  delimiter_a: String,
-  delimiter_b: String,
+  delimiter_a: Option<String>,
+  delimiter_b: Option<String>,
   key_columns: Option<Vec<usize>>,
 ) -> Result<CsvDiffResult, String> {
   // The diff is CPU-bound (parsing + matching); run it on the blocking pool so
   // the async runtime / other IPC commands stay responsive.
   tokio::task::spawn_blocking(move || -> Result<CsvDiffResult, String> {
+    // Each file resolves its own delimiter so A/B can use different separators.
+    let (delimiter_a, _, _) = resolve_read_delimiter(&file_a, delimiter_a.as_deref(), None)?;
+    let (delimiter_b, _, _) = resolve_read_delimiter(&file_b, delimiter_b.as_deref(), None)?;
+
     // One shared interner so equal strings map to equal ids in both tables.
     let mut pool = Interner::new();
-    let (headers_a, cells_a, row_off_a) = read_table_parts(&mut pool, &file_a, &delimiter_a)?;
-    let (headers_b, cells_b, row_off_b) = read_table_parts(&mut pool, &file_b, &delimiter_b)?;
+    let (headers_a, cells_a, row_off_a) = read_table_parts(&mut pool, &file_a, delimiter_a)?;
+    let (headers_b, cells_b, row_off_b) = read_table_parts(&mut pool, &file_b, delimiter_b)?;
 
     let table_a = Table {
       headers: headers_a,
@@ -2906,6 +2910,31 @@ mod tests {
     assert_eq!(removed_count2, 1);
     assert_eq!(added_count2, 2);
     assert_eq!(modified_count2, 0);
+  }
+
+  #[test]
+  fn diff_resolves_each_file_delimiter_independently() {
+    let dir = std::env::temp_dir();
+    let a_path = dir.join(format!("easy_csv_diff_a_{}.csv", std::process::id()));
+    let b_path = dir.join(format!("easy_csv_diff_b_{}.csv", std::process::id()));
+    std::fs::write(&a_path, "id;name\n1;Alice\n").unwrap();
+    std::fs::write(&b_path, "id\tname\n1\tAlice\n").unwrap();
+
+    let a_str = a_path.to_str().unwrap();
+    let b_str = b_path.to_str().unwrap();
+    let (delim_a, _, _) = resolve_read_delimiter(a_str, None, None).unwrap();
+    let (delim_b, _, _) = resolve_read_delimiter(b_str, None, None).unwrap();
+    assert_eq!(delim_a, b';');
+    assert_eq!(delim_b, b'\t');
+
+    let mut pool = Interner::new();
+    let (headers_a, _, _) = read_table_parts(&mut pool, a_str, delim_a).unwrap();
+    let (headers_b, _, _) = read_table_parts(&mut pool, b_str, delim_b).unwrap();
+    assert_eq!(headers_a, vec!["id".to_string(), "name".to_string()]);
+    assert_eq!(headers_b, vec!["id".to_string(), "name".to_string()]);
+
+    let _ = std::fs::remove_file(a_path);
+    let _ = std::fs::remove_file(b_path);
   }
 
   #[test]

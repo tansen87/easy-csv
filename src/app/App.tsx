@@ -2144,6 +2144,7 @@ function AppContent() {
                     inputFormat={tabsHook.getCurrentTab()?.inputFormat}
                     sourceTable={tabsHook.getCurrentTab()?.sourceTable}
                     onDelimiterChange={onDelimiterModeChange}
+                    hideCanvasStatus={ui.showCsvDiff}
                     showOnboardingGuide={showOnboardingGuide}
                     commandCount={xanCommands.length}
                     onOpenCommandSearch={() => ui.setShowCommandPalette(true)}
@@ -2505,7 +2506,6 @@ function AppContent() {
             <CsvDiffDialog
               isOpen={ui.showCsvDiff}
               onClose={() => ui.setShowCsvDiff(false)}
-              defaultDelimiter={settings.defaultDelimiter}
               initialFileA={ui.csvDiffInitialFileA}
               onShowToast={showToast}
             />
