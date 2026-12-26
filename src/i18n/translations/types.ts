@@ -1183,7 +1183,6 @@ export interface Translations {
   // ContextMenu
   quickActions: string;
   filterAction: string;
-  batchFilterAction: string;
   replaceAction: string;
   emptyValuesAction: string;
   onlyEmptyAction: string;

@@ -541,12 +541,6 @@ function buildQuickCommandResult(
       );
     case "drop-columns":
       return buildColumnSelection(draft.columns, "drop", labels.dropColumns);
-    case "batch-search":
-      return {
-        type: "batch-search",
-        params: draft.params,
-        alias: labels.batchFilter,
-      };
     default:
       return null;
   }

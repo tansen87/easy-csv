@@ -284,12 +284,6 @@ const INTENT_ROUTES: IntentRoute[] = [
     commands: ["window"],
   },
   {
-    intent: "批量处理",
-    keywords: ["批量", "多文件", "批次"],
-    synonyms: ["batch", "multi", "批量处理", "批处理", "多个文件"],
-    commands: ["batch-search"],
-  },
-  {
     intent: "抽取/爬取",
     keywords: ["爬取", "抓取", "网页", "网络"],
     synonyms: ["scrape", "crawl", "fetch", "网页抓取", "数据抓取"],
@@ -602,10 +596,7 @@ const CLARIFICATION_PATTERNS: ClarificationPattern[] = [
   {
     pattern: /拆分.+/i,
     question: "您是想按行拆分,还是按条件拆分为多个文件?",
-    options: [
-      "按行拆分为多个文件(split)",
-      "按条件拆分为多个文件(batch-search)",
-    ],
+    options: ["按行拆分为多个文件(split)"],
   },
   {
     pattern: /转换.+(?:格式|excel|json|html)/i,

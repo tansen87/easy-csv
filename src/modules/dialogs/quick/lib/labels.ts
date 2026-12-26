@@ -42,7 +42,6 @@ export function useQuickAliasLabels(): QuickAliasLabels {
       rpad: t.padTypeRpad,
     },
     window: t.windowAliasName,
-    batchFilter: t.batchFilter,
     pivotAgg: t.pivotAliasAgg,
     pivotGroupby: t.pivotAliasGroupby,
     pivot: t.pivotAliasPivot,

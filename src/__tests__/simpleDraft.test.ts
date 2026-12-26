@@ -25,7 +25,6 @@ const labels = {
   slice: { left: "Left" },
   pad: { pad: "Pad" },
   window: "Window",
-  batchFilter: "Batch",
   pivotAgg: "Agg",
   pivotGroupby: "Group",
   pivot: "Pivot",

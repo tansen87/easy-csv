@@ -73,7 +73,6 @@ export type CommandDialogType =
   | "run"
   | "eval"
   | "output"
-  | "batch-search"
   | "pinyin"
   | "duckdb";
 
@@ -161,7 +160,6 @@ export const COMMAND_LABELS: Record<CommandDialogType, string> = {
   run: "Run",
   eval: "Eval",
   output: "Output",
-  "batch-search": "Batch Search",
   pinyin: "Pinyin",
   duckdb: "DuckDB SQL",
 };
@@ -206,7 +204,6 @@ export type QuickActionKind =
   | "slice"
   | "pad"
   | "window"
-  | "batch-search"
   | "fill"
   | "groupby"
   | "top"

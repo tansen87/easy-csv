@@ -8,7 +8,6 @@ import { NumberTransformQuickForm } from "@/modules/dialogs/quick/forms/NumberTr
 import { SliceQuickForm } from "@/modules/dialogs/quick/forms/SliceQuickForm";
 import { PadQuickForm } from "@/modules/dialogs/quick/forms/PadQuickForm";
 import { WindowQuickForm } from "@/modules/dialogs/quick/forms/WindowQuickForm";
-import { BatchFilterQuickForm } from "@/modules/dialogs/quick/forms/BatchFilterQuickForm";
 import { FillQuickForm } from "@/modules/dialogs/quick/forms/FillQuickForm";
 import { GroupAggregateQuickForm } from "@/modules/dialogs/quick/forms/GroupAggregateQuickForm";
 import { TopRowsQuickForm } from "@/modules/dialogs/quick/forms/TopRowsQuickForm";
@@ -41,8 +40,6 @@ export function QuickActionDialog(props: QuickFormProps) {
       return <PadQuickForm {...props} />;
     case "window":
       return <WindowQuickForm {...props} />;
-    case "batch-search":
-      return <BatchFilterQuickForm {...props} />;
     case "fill":
       return <FillQuickForm {...props} />;
     case "groupby":

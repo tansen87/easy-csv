@@ -1,12 +1,7 @@
-import type {
-  ExecutionHistoryInput,
-  PipelineTab,
-} from "@/types/xan";
-import type { BatchFilterConfig } from "@/types/xan";
+import type { ExecutionHistoryInput, PipelineTab } from "@/types/xan";
 import type {
   OverwriteConfirm,
   ResultPreview,
-  RunContext,
   RunId,
   RunSession,
   RunState,
@@ -41,7 +36,10 @@ export interface RunPipelineDeps {
    */
   releaseRun: (runId: RunId) => void;
   /** Functional update of a single tab (step errors, variables, timestamps). */
-  updateTab: (tabId: string, updater: (tab: PipelineTab) => PipelineTab) => void;
+  updateTab: (
+    tabId: string,
+    updater: (tab: PipelineTab) => PipelineTab,
+  ) => void;
   showToast: (
     message: string,
     type?: "info" | "success" | "warning" | "error",
@@ -71,16 +69,6 @@ export interface RunPipelineDeps {
   requestOverwritePrompt: (runId: RunId, data: OverwriteConfirm) => void;
   /** Persist values at the S6 overwrite gate for the confirmed re-run. */
   stashPendingRunValues: (runId: RunId, values: Record<string, string>) => void;
-  executeBatchFilterDirect: (
-    ctx: RunContext,
-    config: BatchFilterConfig,
-    inputFile: string,
-  ) => Promise<unknown>;
-  executeBatchFilterWithData: (
-    ctx: RunContext,
-    config: BatchFilterConfig,
-    data: string,
-  ) => Promise<void>;
   /** Chart of one tab; `null` clears it. */
   setTabChart: (tabId: string, chart: TabChartState | null) => void;
   setShowChartPanel: (value: boolean) => void;

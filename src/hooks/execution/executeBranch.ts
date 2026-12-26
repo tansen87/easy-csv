@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { readFile } from "@tauri-apps/plugin-fs";
 import type { ChartConfig, PipelineStep, PipelineTab } from "@/types/xan";
-import type { BatchFilterConfig } from "@/types/xan";
 import type { RunContext } from "@/types/execution";
 import type { RunPipelineDeps } from "@/hooks/execution/runPipelineDeps";
 import { MAX_OUTPUT_BYTES } from "@/hooks/execution/runPipelineDeps";
@@ -34,9 +33,8 @@ interface ExecuteBranchArgs {
 }
 
 /**
- * Run one branch of the execution graph: batch-search (with optional
- * pre-batch pipeline), frontend chart rendering, or a plain xan pipeline with
- * the output param appended.
+ * Run one branch of the execution graph: frontend chart rendering, or a plain
+ * xan pipeline with the output param appended.
  */
 export async function executeSingleBranch({
   ctx,
@@ -75,75 +73,7 @@ export async function executeSingleBranch({
 
   let result: any;
 
-  if (
-    branchSteps.findIndex((s) => s.command.id === "batch-search") >= 0
-  ) {
-    // Check if branch contains batch-search step
-    const batchFilterIndex = branchSteps.findIndex(
-      (s) => s.command.id === "batch-search",
-    );
-
-    // Split branch: steps before batch-search + batch-search step
-    const preBatchSteps = branchSteps.slice(0, batchFilterIndex);
-    const batchFilterStep = branchSteps[batchFilterIndex];
-
-    // Execute pre-batch steps as pipeline to get intermediate input
-    let preBatchOutput: string | null = null;
-    if (preBatchSteps.length > 0) {
-      ctx.log(
-        "info",
-        `Executing ${preBatchSteps.length} step(s) before batch filter...`,
-      );
-      const preCommands = preBatchSteps.map((step) => ({
-        name: step.command.name,
-        id: step.id,
-        parameters: serializeStepParams(step),
-      }));
-
-      const preResult = await invoke<any>("execute_xan_pipeline", {
-        commands: preCommands,
-        inputFile: ctx.inputFile,
-        runId: ctx.runId,
-        defaultDelimiter: ctx.delimiter,
-        maxOutputBytes: MAX_OUTPUT_BYTES,
-      });
-
-      if (!preResult.success) {
-        ctx.log("error", `Pre-batch steps failed: ${preResult.error}`);
-        result = preResult;
-      } else {
-        preBatchOutput = preResult.output || "";
-        ctx.log(
-          "info",
-          `Pre-batch steps completed, using result as input for batch filter`,
-        );
-      }
-    }
-
-    // Execute batch-search if pre-batch steps succeeded (or no pre-batch steps)
-    if (!result || result.success) {
-      const bfParams = batchFilterStep.parameters;
-      const bfConfig: BatchFilterConfig = {
-        column: bfParams.column,
-        filterType: bfParams["filter-type"] || "text",
-        textOperator: bfParams["text-operator"],
-        numberOperator: bfParams["number-operator"],
-        valueMode: bfParams["value-mode"] || "manual",
-        manualValues: bfParams["manual-values"],
-        extractColumn: bfParams["extract-column"],
-        caseInsensitive: bfParams["case-insensitive"],
-        outputDir: bfParams["output-dir"],
-      };
-
-      // Execute batch filter: use pre-batch output data directly if available
-      if (preBatchOutput !== null) {
-        await deps.executeBatchFilterWithData(ctx, bfConfig, preBatchOutput);
-      } else {
-        await deps.executeBatchFilterDirect(ctx, bfConfig, ctx.inputFile);
-      }
-      result = { success: true, output: "" };
-    }
-  } else if (branchSteps.findIndex((s) => s.command.id === "chart") >= 0) {
+  if (branchSteps.findIndex((s) => s.command.id === "chart") >= 0) {
     result = await runChartBranch({
       ctx,
       branchSteps,
@@ -151,7 +81,7 @@ export async function executeSingleBranch({
       deps,
     });
   } else {
-    // Normal pipeline execution (no batch-search)
+    // Normal pipeline execution
     const commands = branchSteps.map((step, i) => {
       let params = serializeStepParams(step);
 

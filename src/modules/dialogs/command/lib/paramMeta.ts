@@ -101,7 +101,6 @@ export interface ParamField {
   kind: ParamFieldKind;
   /**
    * How a list is written back. Omitted means an array (what `cat --inputs`
-   * already stores); a string means join with it (batch-search keeps its
    * sources in one `;`-separated string).
    */
   join?: string;
@@ -114,8 +113,6 @@ const FIELD_KINDS: Record<string, ParamField> = {
   "duckdb.sql": { kind: "sql" },
   "cat.inputs": { kind: "path-list" },
   "scrape.evaluate-file": { kind: "path" },
-  "batch-search.manual-values": { kind: "lines" },
-  "batch-search.output-dir": { kind: "path" },
 };
 
 /**
@@ -204,15 +201,6 @@ const COMMAND_LABELS: Record<string, Label> = {
   "dedup.external": { zh: "外部排序", en: "Index on disk" },
   "dedup.choose": { zh: "用表达式决定留哪行", en: "Choose by expression" },
   "dedup.boolean": { zh: "加一列标记", en: "Add a flag column" },
-  "batch-search.column": { zh: "过滤列", en: "Filter column" },
-  "batch-search.filter-type": { zh: "值类型", en: "Filter type" },
-  "batch-search.text-operator": { zh: "文本条件", en: "Text operator" },
-  "batch-search.number-operator": { zh: "数字条件", en: "Number operator" },
-  "batch-search.value-mode": { zh: "值来源", en: "Value source" },
-  "batch-search.manual-values": { zh: "值（一行一个）", en: "Values, one per line" },
-  "batch-search.extract-column": { zh: "取值列", en: "Extract column" },
-  "batch-search.output-dir": { zh: "输出目录", en: "Output folder" },
-  "batch-search.case-insensitive": { zh: "忽略大小写", en: "Ignore case" },
   "chart.chart-type": { zh: "图表类型", en: "Chart type" },
   "plot.aggregate": { zh: "聚合方式", en: "Aggregate" },
   "plot.marker": { zh: "点样式", en: "Marker" },
@@ -277,27 +265,6 @@ const OPTION_LABELS: Record<string, Label> = {
   "plot.granularity.hours": { zh: "按小时", en: "Hours" },
   "plot.granularity.minutes": { zh: "按分钟", en: "Minutes" },
   "plot.granularity.seconds": { zh: "按秒", en: "Seconds" },
-  "batch-search.filter-type.text": { zh: "文本", en: "Text" },
-  "batch-search.filter-type.number": { zh: "数字", en: "Number" },
-  "batch-search.value-mode.manual": { zh: "手动输入", en: "Manual" },
-  "batch-search.value-mode.column": { zh: "从列读取", en: "From a column" },
-  "batch-search.text-operator.equals": { zh: "等于", en: "Equals" },
-  "batch-search.text-operator.not_equals": { zh: "不等于", en: "Not equals" },
-  "batch-search.text-operator.starts_with": { zh: "开头是", en: "Starts with" },
-  "batch-search.text-operator.not_starts_with": { zh: "开头不是", en: "Not starts with" },
-  "batch-search.text-operator.ends_with": { zh: "结尾是", en: "Ends with" },
-  "batch-search.text-operator.not_ends_with": { zh: "结尾不是", en: "Not ends with" },
-  "batch-search.text-operator.contains": { zh: "包含", en: "Contains" },
-  "batch-search.text-operator.not_contains": { zh: "不包含", en: "Not contains" },
-  "batch-search.text-operator.regex": { zh: "正则匹配", en: "Regex" },
-  "batch-search.text-operator.is_null": { zh: "为空", en: "Is empty" },
-  "batch-search.text-operator.is_not_null": { zh: "不为空", en: "Is not empty" },
-  "batch-search.number-operator.equals": { zh: "==", en: "==" },
-  "batch-search.number-operator.not_equals": { zh: "!=", en: "!=" },
-  "batch-search.number-operator.greater_than": { zh: ">", en: ">" },
-  "batch-search.number-operator.greater_or_equal": { zh: ">=", en: ">=" },
-  "batch-search.number-operator.less_than": { zh: "<", en: "<" },
-  "batch-search.number-operator.less_or_equal": { zh: "<=", en: "<=" },
 };
 
 /** Display label for one enum value; falls back to the value itself. */

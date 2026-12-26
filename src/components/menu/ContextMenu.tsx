@@ -26,7 +26,6 @@ import {
   Replace,
   LayoutGrid,
   Eraser,
-  FunnelPlus,
   Plus,
   Minus,
   ListX,
@@ -325,11 +324,6 @@ export function ContextMenu({
       </div>
 
       <MenuItem icon={Filter} label={t.filterAction} onClick={() => emit("filter")} />
-      <MenuItem
-        icon={FunnelPlus}
-        label={t.batchFilterAction}
-        onClick={() => emit("batch-search")}
-      />
       <MenuItem
         icon={ArrowUpDown}
         label={t.sortAction}

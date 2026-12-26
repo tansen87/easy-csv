@@ -271,7 +271,6 @@ export const zhPipeline = {
   clearExecutionHistory: "清除执行历史",
   quickActions: "快捷操作",
   filterAction: "搜索",
-  batchFilterAction: "批量搜索",
   replaceAction: "替换",
   emptyValuesAction: "空值",
   onlyEmptyAction: "只看空值",

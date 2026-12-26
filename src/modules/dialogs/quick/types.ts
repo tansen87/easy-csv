@@ -144,11 +144,6 @@ export interface WindowDraft {
   entries: WindowEntryDraft[];
 }
 
-export interface BatchFilterDraft {
-  kind: "batch-search";
-  params: Record<string, any>;
-}
-
 export interface FillDraft {
   kind: "fill";
   column: string;
@@ -213,7 +208,6 @@ export type QuickDraft =
   | SliceDraft
   | PadDraft
   | WindowDraft
-  | BatchFilterDraft
   | FillDraft
   | GroupAggregateDraft
   | TopRowsDraft
@@ -239,7 +233,6 @@ export interface QuickAliasLabels {
   slice: Record<SliceKind, string>;
   pad: Record<PadDraftKind, string>;
   window: string;
-  batchFilter: string;
   pivotAgg: string;
   pivotGroupby: string;
   pivot: string;

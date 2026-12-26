@@ -173,8 +173,6 @@ describe("usesParamSheet", () => {
     expect(usesParamSheet("scrape")).toBe(true);
     // Fourth batch: the SQL editor.
     expect(usesParamSheet("duckdb")).toBe(true);
-    // Fifth batch: conditional fields + the lines editor.
-    expect(usesParamSheet("batch-search")).toBe(true);
   });
 
   it("leaves the pickers and panel editors on their own forms", () => {
@@ -229,35 +227,6 @@ describe("ParamSheet · duckdb", () => {
     const editor = screen.getByRole("textbox");
     expect(editor.tagName).toBe("TEXTAREA");
     expect(screen.getByText("必填 0 / 1")).toBeInTheDocument();
-  });
-});
-
-describe("ParamSheet · batch-search", () => {
-  it("hides the operator set that does not match the filter type", () => {
-    renderSheet({
-      type: "batch-search",
-      params: { column: "地区", "filter-type": "number" },
-    });
-
-    // Both operators carry a default, so the visible one is already a token.
-    expect(screen.getByText("--number-operator")).toBeInTheDocument();
-    expect(screen.queryByText("--text-operator")).not.toBeInTheDocument();
-  });
-
-  it("counts the values typed one per line", () => {
-    renderSheet({
-      type: "batch-search",
-      params: {
-        column: "地区",
-        "manual-values": "华东\n华南\n\n华北",
-      },
-    });
-
-    // The token collapses the newlines so the command line stays one row.
-    fireEvent.click(screen.getByRole("button", { name: /华东 华南/ }));
-
-    expect(screen.getByText("3 行")).toBeInTheDocument();
-    expect(screen.getByRole("textbox")).toHaveValue("华东\n华南\n\n华北");
   });
 });
 

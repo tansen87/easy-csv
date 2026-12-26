@@ -19,7 +19,6 @@ import type {
   TabChartState,
   VariablePrompt,
 } from "@/types/execution";
-import { useBatchFilter } from "@/hooks/useBatchFilter";
 import {
   collectVariablesFromPipeline,
   inferVariableType,
@@ -266,10 +265,6 @@ export function useExecution({
     [],
   );
 
-  // Batch engines (context is passed per call, never captured)
-  const { executeBatchFilterDirect, executeBatchFilterWithData } =
-    useBatchFilter();
-
   const makeCtx = useCallback(
     (session: RunSession): RunContext => ({
       runId: session.runId,
@@ -347,8 +342,6 @@ export function useExecution({
         enqueuePrompt({ kind: "overwrite", runId, data }),
       stashPendingRunValues: (runId, values) =>
         pendingValuesRef.current.set(runId, values),
-      executeBatchFilterDirect,
-      executeBatchFilterWithData,
       setTabChart,
       setShowChartPanel,
       setTabResultPreview,
@@ -358,8 +351,6 @@ export function useExecution({
     }),
     [
       enqueuePrompt,
-      executeBatchFilterDirect,
-      executeBatchFilterWithData,
       finishRun,
       formatDateTime,
       releaseRunSlot,

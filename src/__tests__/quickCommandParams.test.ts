@@ -33,7 +33,6 @@ const LABELS: QuickAliasLabels = {
   slice: { left: "Left", right: "Right", slice: "Slice", split: "Split" },
   pad: { pad: "Pad", lpad: "Left Pad", rpad: "Right Pad" },
   window: "Window",
-  batchFilter: "Batch Filter",
   pivotAgg: "Agg",
   pivotGroupby: "Groupby",
   pivot: "Pivot",
@@ -306,7 +305,7 @@ describe("buildQuickCommand · slice / pad", () => {
   });
 });
 
-describe("buildQuickCommand · pivot / window / batch-search", () => {
+describe("buildQuickCommand · pivot / window", () => {
   it("picks agg/groupby/pivot from the selections", () => {
     const values = [{ column: "amount", aggregation: "sum" }];
 
@@ -370,19 +369,6 @@ describe("buildQuickCommand · pivot / window / batch-search", () => {
         expression: 'rolling_sum(5, col("x")) as "rs", row_number()',
         groupby: "region",
       },
-    });
-  });
-
-  it("passes batch-search params through", () => {
-    expect(
-      buildQuickCommand(
-        { kind: "batch-search", params: { column: "name" } },
-        LABELS,
-      ),
-    ).toEqual({
-      type: "batch-search",
-      params: { column: "name" },
-      alias: "Batch Filter",
     });
   });
 });

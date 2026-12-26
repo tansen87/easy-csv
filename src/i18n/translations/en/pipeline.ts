@@ -280,7 +280,6 @@ export const enPipeline = {
   clearExecutionHistory: "Clear Execution History",
   quickActions: "Quick Actions",
   filterAction: "Search",
-  batchFilterAction: "Batch Search",
   replaceAction: "Replace",
   emptyValuesAction: "Empty values",
   onlyEmptyAction: "Only empty",
