@@ -79,6 +79,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     onOpenSeparateCsv: vi.fn(),
     onOpenCleanChars: vi.fn(),
     onOpenSplitLines: vi.fn(),
+    onOpenBatchSearch: vi.fn(),
     onOpenEnumerateByGroup: vi.fn(),
     onOpenCatCsv: vi.fn(),
     onOpenConvertFormat: vi.fn(),

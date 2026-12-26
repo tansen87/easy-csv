@@ -22,6 +22,7 @@ export type ToolId =
   | "separateGoodBad"
   | "cleanChars"
   | "splitLines"
+  | "batchSearch"
   | "enumerateByGroup"
   | "catCsv"
   | "convertFormat"

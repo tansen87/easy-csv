@@ -69,6 +69,10 @@ export function useUIState() {
   const [splitLinesInitialInput, setSplitLinesInitialInput] = useState<
     string | undefined
   >(undefined);
+  const [showBatchSearch, setShowBatchSearch] = useState(false);
+  const [batchSearchInitialInput, setBatchSearchInitialInput] = useState<
+    string | undefined
+  >(undefined);
   const [showCatCsv, setShowCatCsv] = useState(false);
   const [catCsvInitialInput, setCatCsvInitialInput] = useState<
     string | undefined
@@ -138,6 +142,10 @@ export function useUIState() {
     setShowSplitLines,
     splitLinesInitialInput,
     setSplitLinesInitialInput,
+    showBatchSearch,
+    setShowBatchSearch,
+    batchSearchInitialInput,
+    setBatchSearchInitialInput,
     showCatCsv,
     setShowCatCsv,
     catCsvInitialInput,

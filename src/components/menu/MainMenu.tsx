@@ -112,6 +112,7 @@ interface MainMenuProps {
   onOpenSeparateCsv: () => void;
   onOpenCleanChars: () => void;
   onOpenSplitLines: () => void;
+  onOpenBatchSearch: () => void;
   onOpenEnumerateByGroup: () => void;
   onOpenCatCsv: () => void;
   onOpenConvertFormat: () => void;
@@ -192,6 +193,7 @@ export const MainMenu = React.memo(function MainMenu({
   onOpenSeparateCsv,
   onOpenCleanChars,
   onOpenSplitLines,
+  onOpenBatchSearch,
   onOpenEnumerateByGroup,
   onOpenCatCsv,
   onOpenConvertFormat,
@@ -847,6 +849,21 @@ export const MainMenu = React.memo(function MainMenu({
                 </span>
                 {toolRuns?.splitLines !== undefined && (
                   <ToolElapsed startedAt={toolRuns.splitLines} />
+                )}
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onOpenBatchSearch();
+                  setActiveMenu(null);
+                }}
+                className="group flex items-center gap-2 w-full h-8 px-2.5 rounded-lg text-xs font-medium text-foreground transition-colors hover:bg-foreground/8"
+              >
+                <span className="flex-1 text-left whitespace-nowrap">
+                  {t.batchFilter}
+                </span>
+                {toolRuns?.batchSearch !== undefined && (
+                  <ToolElapsed startedAt={toolRuns.batchSearch} />
                 )}
               </button>
               <button

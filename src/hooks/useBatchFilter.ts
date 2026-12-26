@@ -5,6 +5,16 @@ import { BatchFilterConfig } from "@/types/xan";
 import type { RunContext } from "@/types/execution";
 import { parseFrequencyValues } from "@/utils/batchFilterValues";
 
+/** Outcome of one batch-search run (used by the standalone tool dialog). */
+export interface BatchFilterSummary {
+  outputDir: string;
+  baseName: string;
+  valueCount: number;
+  outputPaths: string[];
+  failed: number;
+  cancelled: boolean;
+}
+
 /**
  * Batch filter execution. Every entry point takes a `RunContext`, so the loop
  * reads the run's own tab / delimiter / cancel flag instead of "the current
@@ -110,7 +120,7 @@ export function useBatchFilter() {
     ctx: RunContext,
     config: BatchFilterConfig,
     inputFilePath: string,
-  ) => {
+  ): Promise<BatchFilterSummary> => {
     const baseName =
       inputFilePath
         .replace(/\.[^.]+$/, "")
@@ -145,8 +155,19 @@ export function useBatchFilter() {
 
     if (values.length === 0) {
       ctx.log("warning", "No values to process");
-      return;
+      return {
+        outputDir,
+        baseName,
+        valueCount: 0,
+        outputPaths: [],
+        failed: 0,
+        cancelled: false,
+      };
     }
+
+    const outputPaths: string[] = [];
+    let failed = 0;
+    let cancelled = false;
 
     // Special case: is_null / is_not_null
     if (
@@ -155,6 +176,7 @@ export function useBatchFilter() {
     ) {
       const searchCmd = xanCommands.find((cmd) => cmd.id === "search");
       if (searchCmd) {
+        const outputPath = `${outputDir}/${baseName}_${config.textOperator}.csv`;
         const params: any[] = [
           { name: "select", value: config.column, isPositional: false },
           {
@@ -162,6 +184,7 @@ export function useBatchFilter() {
             value: "true",
             isPositional: false,
           },
+          { name: "output", value: outputPath, isPositional: false },
         ];
         const commands = [{ name: searchCmd.name, parameters: params }];
 
@@ -178,8 +201,10 @@ export function useBatchFilter() {
           defaultDelimiter: ctx.delimiter,
         });
         if (result.success) {
+          outputPaths.push(outputPath);
           ctx.log("success", `Completed: ${config.textOperator}`);
         } else {
+          failed += 1;
           ctx.log("error", `Failed: ${result.error}`);
         }
         ctx.onProgress({
@@ -189,13 +214,21 @@ export function useBatchFilter() {
           status: result.success ? "completed" : "error",
         });
       }
-      return;
+      return {
+        outputDir,
+        baseName,
+        valueCount: 1,
+        outputPaths,
+        failed,
+        cancelled: false,
+      };
     }
 
     // Execute for each value
     for (let i = 0; i < values.length; i++) {
       // Honor a pending cancel request between iterations
       if (ctx.isCancelled()) {
+        cancelled = true;
         ctx.log("warning", `Batch filter cancelled after ${i} value(s)`);
         break;
       }
@@ -337,14 +370,17 @@ export function useBatchFilter() {
         });
 
         if (result.success) {
+          outputPaths.push(outputPath);
           ctx.log(
             "success",
             `Value "${displayName}" completed -> ${outputPath}`,
           );
         } else {
+          failed += 1;
           ctx.log("error", `Value "${displayName}" failed: ${result.error}`);
         }
       } catch (error) {
+        failed += 1;
         ctx.log("error", `Value "${displayName}" error: ${error}`);
         ctx.onProgress({
           current: i + 1,
@@ -355,11 +391,19 @@ export function useBatchFilter() {
       }
     }
 
-    const successCount = values.length;
+    const successCount = outputPaths.length;
     ctx.log(
       "success",
       `Batch filter completed: ${successCount} files generated`,
     );
+    return {
+      outputDir,
+      baseName,
+      valueCount: values.length,
+      outputPaths,
+      failed,
+      cancelled,
+    };
   };
 
   const executeBatchFilterWithData = async (

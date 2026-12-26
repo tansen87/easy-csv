@@ -39,6 +39,7 @@ import { SeparateCSVDialog } from "@/modules/dialogs/file/SeparateCSVDialog";
 import { CleanCharsDialog } from "@/modules/dialogs/file/CleanCharsDialog";
 import { DuckdbTableDialog } from "@/modules/dialogs/file/DuckdbTableDialog";
 import { SplitLinesDialog } from "@/modules/dialogs/file/SplitLinesDialog";
+import { BatchSearchDialog } from "@/modules/dialogs/file/BatchSearchDialog";
 import { EnumerateByGroupDialog } from "@/modules/dialogs/file/EnumerateByGroupDialog";
 import { CsvToExcelDialog } from "@/modules/dialogs/file/CsvToExcelDialog";
 import { ConvertFormatDialog } from "@/modules/dialogs/file/ConvertFormatDialog";
@@ -2019,6 +2020,12 @@ function AppContent() {
                     );
                     ui.setShowSplitLines(true);
                   }}
+                  onOpenBatchSearch={() => {
+                    ui.setBatchSearchInitialInput(
+                      tabsHook.getCurrentTab()?.inputFile || undefined,
+                    );
+                    ui.setShowBatchSearch(true);
+                  }}
                   onOpenEnumerateByGroup={() => {
                     ui.setEnumerateByGroupInitialInput(
                       tabsHook.getCurrentTab()?.inputFile || undefined,
@@ -2518,6 +2525,14 @@ function AppContent() {
               isOpen={ui.showSplitLines}
               onClose={() => ui.setShowSplitLines(false)}
               initialInputFile={ui.splitLinesInitialInput}
+              onShowToast={showToast}
+            />
+
+            <BatchSearchDialog
+              isOpen={ui.showBatchSearch}
+              onClose={() => ui.setShowBatchSearch(false)}
+              initialInputFile={ui.batchSearchInitialInput}
+              defaultDelimiter={settings.defaultDelimiter}
               onShowToast={showToast}
             />
 

@@ -400,6 +400,27 @@ export const enDialog = {
   catFileCount: "Source files",
   catStatAlign: "Alignment",
   catNoResult: "Pick sources and start concatenating; the result will show here",
+  batchSearchHint:
+    "Filter a CSV by the values of a column and write one file per value",
+  batchSearchStepFile: "Choose the CSV file to search",
+  batchSearchStepFilter: "Search criteria",
+  batchSearchStepOutput: "Output folder",
+  batchSearchStart: "Start search",
+  batchSearchRunning: "Searching...",
+  batchSearchLastResult: "Last batch search",
+  batchSearchComplete: "Batch search complete",
+  batchSearchNoResult:
+    "Choose a CSV file and set the criteria; the result will show here",
+  batchSearchSelectFile: "Choose a CSV file",
+  batchSearchNoColumn: "Enter the column to search",
+  batchSearchNoValues: "Enter at least one search value",
+  batchSearchAllFailed: "No files were generated",
+  batchSearchResultFileCount: "Files generated",
+  batchSearchResultValueCount: "Search values",
+  batchSearchResultFailed: "Failed",
+  batchSearchExampleTitle: "Output example",
+  batchSearchExampleNote:
+    "Each value becomes a CSV next to the source file, or in a chosen output folder",
   catElapsed: "Elapsed",
   catRemoveSource: "Remove",
   // DuckDB table picker

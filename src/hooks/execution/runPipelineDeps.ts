@@ -75,7 +75,7 @@ export interface RunPipelineDeps {
     ctx: RunContext,
     config: BatchFilterConfig,
     inputFile: string,
-  ) => Promise<void>;
+  ) => Promise<unknown>;
   executeBatchFilterWithData: (
     ctx: RunContext,
     config: BatchFilterConfig,

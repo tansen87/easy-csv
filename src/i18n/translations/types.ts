@@ -1099,6 +1099,24 @@ export interface Translations {
   catFileCount: string;
   catStatAlign: string;
   catNoResult: string;
+  batchSearchHint: string;
+  batchSearchStepFile: string;
+  batchSearchStepFilter: string;
+  batchSearchStepOutput: string;
+  batchSearchStart: string;
+  batchSearchRunning: string;
+  batchSearchLastResult: string;
+  batchSearchComplete: string;
+  batchSearchNoResult: string;
+  batchSearchSelectFile: string;
+  batchSearchNoColumn: string;
+  batchSearchNoValues: string;
+  batchSearchAllFailed: string;
+  batchSearchResultFileCount: string;
+  batchSearchResultValueCount: string;
+  batchSearchResultFailed: string;
+  batchSearchExampleTitle: string;
+  batchSearchExampleNote: string;
   catElapsed: string;
   catRemoveSource: string;
 
