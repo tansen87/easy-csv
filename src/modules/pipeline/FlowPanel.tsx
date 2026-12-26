@@ -1283,9 +1283,10 @@ export function FlowPanel({
         onSelectionChange={handleSelectionChange}
         deleteKeyCode={null}
         // Left drag follows the left tool: box select, or pan the view.
-        // Swapped: the right button drives the left tool.
+        // Swapped: the right button drives the left tool. Middle-button
+        // panning (button 1) is intentionally disabled.
         panOnDrag={
-          leftTool === "pan" ? (swapMouseButtons ? [1, 2] : [0, 1]) : [1]
+          leftTool === "pan" ? (swapMouseButtons ? [2] : [0]) : false
         }
         panActivationKeyCode="Space"
         selectionOnDrag={!swapMouseButtons && leftTool === "select"}
