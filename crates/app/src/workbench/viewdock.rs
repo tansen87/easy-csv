@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use cpui::{CursorIcon, Style, Ui};
+use cpui::{CursorIcon, IconName, Style, Ui};
 
 use crate::flow::FlowState;
 use crate::i18n::{Locale, t};
@@ -270,13 +270,33 @@ pub fn render_view_dock(
         .gap(8)
         .bg(theme.surface)
         .children(|ui| {
-          ui.row().w_fill().items_center().gap(6.0).children(|ui| {
-            ui.heading(t(locale, panel.title_key()));
+          ui.container(
+            Style::row()
+              .w_fill()
+              .h(34.0)
+              .gap(6.0)
+              .items_center(),
+          )
+          .children(|ui| {
+            ui.text(t(locale, panel.title_key()))
+              .text_size(12.5)
+              .font_medium()
+              .text_color(theme.foreground);
             ui.spacer();
-            if ui.button("×").small().outline().clicked() {
+            if ui
+              .button(t(locale, "header_close"))
+              .icon(IconName::Close)
+              .small()
+              .ghost()
+              .icon_only()
+              .tooltip(t(locale, "header_close"))
+              .clicked()
+            {
               close_panel = true;
             }
           });
+          ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.65)))
+            .children(|_| {});
 
           let tab = &mut wb.tabs[active_idx];
 

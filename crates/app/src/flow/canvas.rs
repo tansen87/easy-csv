@@ -32,6 +32,16 @@ use super::model::{
 };
 use super::snapshot::{render_falling_half, snapshot_step_card};
 
+/// Runtime status painted onto step node borders (set by the app each frame).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum RunVisualState {
+  #[default]
+  Idle,
+  Running,
+  Success,
+  Error,
+}
+
 #[derive(Clone, Debug)]
 pub struct FlowFileInfo {
   pub name: String,
@@ -157,6 +167,71 @@ pub fn serialize_command_params(
     .collect()
 }
 
+/// Right-click context menu anchored in canvas-local coordinates.
+#[derive(Clone, Debug)]
+struct ContextMenu {
+  x: f32,
+  y: f32,
+  node: Option<NodeId>,
+}
+
+#[derive(Clone, Debug)]
+enum ContextAction {
+  Tidy,
+  Fit,
+  ResetZoom,
+  ToggleDots,
+  ToggleLegend,
+  ToggleLock,
+  ToggleSwap,
+  Rename(NodeId),
+  Duplicate(NodeId),
+  Delete(NodeId),
+}
+
+const CONTEXT_MENU_W: f32 = 190.0;
+
+fn context_menu_geometry(menu: &ContextMenu, size: (f32, f32)) -> (f32, f32, f32) {
+  let h = if menu.node.is_some() { 94.0 } else { 216.0 };
+  let x = menu.x.clamp(4.0, (size.0 - CONTEXT_MENU_W - 4.0).max(4.0));
+  let y = menu.y.clamp(4.0, (size.1 - h - 4.0).max(4.0));
+  (x, y, h)
+}
+
+fn context_menu_item(
+  ui: &mut Ui<'_>,
+  theme: &Theme,
+  label: &str,
+  checked: Option<bool>,
+) -> bool {
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .w_fill()
+        .h(27.0)
+        .px(8.0)
+        .gap(6.0)
+        .items_center()
+        .rounded(5.0),
+    )
+    .hover(|s| s.bg(theme.accent.alpha(0.10)))
+    .children_with_response(|ui| {
+      if let Some(on) = checked {
+        ui.container(Style::row().w(14.0)).children(|ui| {
+          if on {
+            ui.text("✓")
+              .text_size(12.0)
+              .text_color(theme.accent);
+          }
+        });
+      }
+      ui.text(label)
+        .text_size(12.0)
+        .text_color(theme.foreground);
+    });
+  resp.clicked()
+}
+
 pub struct FlowState {
   pub nodes: Vec<FlowNode>,
   pub edges: Vec<FlowEdge>,
@@ -202,6 +277,15 @@ pub struct FlowState {
   pub hide_first_guide: bool,
   /// User-locked canvas (rail lock toggle): blocks editing gestures/shortcuts.
   pub canvas_locked: bool,
+  /// Swap left/right mouse buttons: left performs connect/cut, right selects/pans.
+  pub swap_mouse_buttons: bool,
+  /// Runtime status painted onto step node borders (set by the app each frame).
+  pub run_state: RunVisualState,
+  /// Request from the parameter popover's help button (command id).
+  pub help_request: Option<String>,
+  context_menu: Option<ContextMenu>,
+  /// Flow-space pointer position where the right-button gesture started.
+  secondary_press_flow: Option<(f32, f32)>,
   pub bottom_inset: f32,
   run_requested: bool,
   graph_changed: bool,
@@ -261,6 +345,11 @@ impl FlowState {
       show_legend: true,
       hide_first_guide: false,
       canvas_locked: false,
+      swap_mouse_buttons: false,
+      run_state: RunVisualState::Idle,
+      help_request: None,
+      context_menu: None,
+      secondary_press_flow: None,
       bottom_inset: 0.0,
       run_requested: false,
       graph_changed: false,
@@ -295,6 +384,8 @@ impl FlowState {
     self.panel_offset = (0.0, 0.0);
     self.panel_drag = None;
     self.node_rename = None;
+    self.context_menu = None;
+    self.secondary_press_flow = None;
     self.notice = None;
     self.edit_group = None;
     self.control_rects.clear();
@@ -568,6 +659,40 @@ impl FlowState {
     self.open_panel(id);
     self.graph_changed = true;
     Some(id)
+  }
+
+  /// Arrange the input node and every step in pipeline order on a single row.
+  pub fn tidy(&mut self) -> bool {
+    let order = self.step_order();
+    let mut positions: Vec<(NodeId, (f32, f32))> = Vec::new();
+    let mut x = 60.0 + INPUT_NODE_W + 80.0;
+    let y = 120.0;
+    for id in &order {
+      if let Some(node) = self.node_by_id(*id) {
+        let (w, _) = node.size();
+        positions.push((*id, (x, y)));
+        x += w + 70.0;
+      }
+    }
+    if let Some(input) = self.nodes.iter().find(|node| node.kind == NodeKind::Input) {
+      positions.push((input.id, (60.0, y)));
+    }
+    let any_moved = positions.iter().any(|(id, pos)| {
+      self
+        .node_by_id(*id)
+        .is_some_and(|node| (node.pos.0 - pos.0).abs() > 0.5 || (node.pos.1 - pos.1).abs() > 0.5)
+    });
+    if !any_moved {
+      return false;
+    }
+    self.record_undo();
+    for (id, pos) in positions {
+      if let Some(node) = self.nodes.iter_mut().find(|node| node.id == id) {
+        node.pos = pos;
+      }
+    }
+    self.graph_changed = true;
+    true
   }
 
   pub fn open_panel(&mut self, id: NodeId) {
@@ -1374,6 +1499,7 @@ impl FlowState {
     self.gesture = Gesture::Idle;
     self.clear_cut_pending();
     self.cut_started = None;
+    self.secondary_press_flow = None;
   }
 
   fn set_notice(&mut self, text: impl Into<String>, now: Instant) {
@@ -1397,11 +1523,24 @@ impl FlowState {
     let falling = self.compute_falling(now);
 
     let pointer = ui.input().pointer;
-    let pressed = ui.input().pressed;
-    let down = ui.input().down;
-    let secondary = ui.input().secondary;
-    let secondary_down = ui.input().secondary_down;
-    let secondary_released = ui.input().secondary_released;
+    let (primary_pressed, primary_down) = (ui.input().pressed, ui.input().down);
+    let (right_pressed, right_down, right_released) = (
+      ui.input().secondary,
+      ui.input().secondary_down,
+      ui.input().secondary_released,
+    );
+    let (pressed, down, secondary, secondary_down, secondary_released) =
+      if self.swap_mouse_buttons {
+        (right_pressed, right_down, primary_pressed, primary_down, false)
+      } else {
+        (
+          primary_pressed,
+          primary_down,
+          right_pressed,
+          right_down,
+          right_released,
+        )
+      };
     let scroll = ui.input().scroll;
     let scroll_notches = ui.input().scroll_notches;
     let shift = ui.input().shift;
@@ -1423,6 +1562,7 @@ impl FlowState {
     let mut param_edits: Vec<(NodeId, String, String)> = Vec::new();
     let mut panel_edit_request: Option<String> = None;
     let mut duckdb_edit_req: Option<(NodeId, String)> = None;
+    let mut context_action: Option<ContextAction> = None;
 
     ui.stack().fill().children(|ui| {
       let back = ui
@@ -1720,6 +1860,12 @@ impl FlowState {
                   let chips = spec
                     .map(|spec| command_chips(&self.nodes[i], spec))
                     .unwrap_or_default();
+                  let card_border = match self.run_state {
+                    RunVisualState::Running => theme.accent,
+                    RunVisualState::Success => theme.success,
+                    RunVisualState::Error => theme.danger,
+                    RunVisualState::Idle => border,
+                  };
                   ui.column()
                     .w_fill()
                     .h_fill()
@@ -1727,7 +1873,7 @@ impl FlowState {
                     .gap(4)
                     .rounded(NODE_R)
                     .bg(paper_bg)
-                    .border(1.0, border)
+                    .border(1.0, card_border)
                     .ring(ring, ring_color)
                     .shadow(6.0, 1.0, card_shadow)
                     .children(|ui| {
@@ -2071,6 +2217,18 @@ impl FlowState {
                             .text_color(theme.muted_foreground);
                         }
                         ui.spacer();
+                        if ui
+                          .button(t(locale, "command_help"))
+                          .icon(IconName::Help)
+                          .ghost()
+                          .small()
+                          .icon_only()
+                          .tooltip(t(locale, "command_help"))
+                          .disabled(locked)
+                          .clicked()
+                        {
+                          self.help_request = Some(command_id.clone());
+                        }
                         let close_resp = ui
                           .button(t(locale, "header_close"))
                           .icon(IconName::Close)
@@ -2461,7 +2619,135 @@ impl FlowState {
           }
         }
       }
+
+      // Right-click context menu (canvas or step node), drawn above all
+      // overlays. Clicks inside its rect are excluded from canvas gestures.
+      if let Some(menu) = self.context_menu.clone() {
+        let (mx, my, mh) = context_menu_geometry(&menu, (canvas_rect.w, canvas_rect.h));
+        ui.container(
+          Style::column()
+            .absolute()
+            .left(mx)
+            .top(my)
+            .w(CONTEXT_MENU_W)
+            .h(mh)
+            .p(4.0)
+            .gap(1.0)
+            .rounded(8.0)
+            .bg(theme.surface)
+            .border(1.0, theme.border)
+            .shadow(18.0, 8.0, theme.foreground.alpha(0.18)),
+        )
+        .children(|ui| {
+          if let Some(node_id) = menu.node {
+            if context_menu_item(ui, &theme, t(locale, "node_rename"), None) {
+              context_action = Some(ContextAction::Rename(node_id));
+            }
+            if context_menu_item(ui, &theme, t(locale, "node_duplicate"), None) {
+              context_action = Some(ContextAction::Duplicate(node_id));
+            }
+            if context_menu_item(ui, &theme, t(locale, "node_delete"), None) {
+              context_action = Some(ContextAction::Delete(node_id));
+            }
+          } else {
+            if context_menu_item(ui, &theme, t(locale, "canvas_tidy"), None) {
+              context_action = Some(ContextAction::Tidy);
+            }
+            if context_menu_item(ui, &theme, t(locale, "canvas_fit"), None) {
+              context_action = Some(ContextAction::Fit);
+            }
+            if context_menu_item(ui, &theme, t(locale, "canvas_zoom_reset"), None) {
+              context_action = Some(ContextAction::ResetZoom);
+            }
+            ui.container(
+              Style::row()
+                .w_fill()
+                .h(1.0)
+                .my(3.0)
+                .bg(theme.border.alpha(0.6)),
+            )
+            .children(|_| {});
+            if context_menu_item(ui, &theme, t(locale, "canvas_dots"), Some(self.show_dots)) {
+              context_action = Some(ContextAction::ToggleDots);
+            }
+            if context_menu_item(ui, &theme, t(locale, "canvas_legend"), Some(self.show_legend)) {
+              context_action = Some(ContextAction::ToggleLegend);
+            }
+            if context_menu_item(
+              ui,
+              &theme,
+              t(locale, "canvas_lock"),
+              Some(self.canvas_locked),
+            ) {
+              context_action = Some(ContextAction::ToggleLock);
+            }
+            if context_menu_item(
+              ui,
+              &theme,
+              t(locale, "canvas_swap_buttons"),
+              Some(self.swap_mouse_buttons),
+            ) {
+              context_action = Some(ContextAction::ToggleSwap);
+            }
+          }
+        });
+      }
     });
+
+    if let Some(menu) = self.context_menu.clone() {
+      let (mx, my, mh) = context_menu_geometry(&menu, (canvas_rect.w, canvas_rect.h));
+      control_rects.push(Rect::new(canvas_rect.x + mx, canvas_rect.y + my, CONTEXT_MENU_W, mh));
+    }
+    if let Some(action) = context_action {
+      self.context_menu = None;
+      match action {
+        ContextAction::Tidy => {
+          if self.tidy() {
+            changed = true;
+          }
+        }
+        ContextAction::Fit => {
+          self.fit_view();
+          changed = true;
+        }
+        ContextAction::ResetZoom => {
+          self.reset_zoom();
+          changed = true;
+        }
+        ContextAction::ToggleDots => {
+          self.show_dots = !self.show_dots;
+          changed = true;
+        }
+        ContextAction::ToggleLegend => {
+          self.show_legend = !self.show_legend;
+          changed = true;
+        }
+        ContextAction::ToggleLock => {
+          self.canvas_locked = !self.canvas_locked;
+          changed = true;
+        }
+        ContextAction::ToggleSwap => {
+          self.swap_mouse_buttons = !self.swap_mouse_buttons;
+          changed = true;
+        }
+        ContextAction::Rename(id) => {
+          let current = self
+            .node_by_id(id)
+            .map(|node| node.display_title())
+            .unwrap_or_default();
+          self.node_rename = Some((id, current));
+          changed = true;
+        }
+        ContextAction::Duplicate(id) => {
+          self.duplicate_node(id);
+          changed = true;
+        }
+        ContextAction::Delete(id) => {
+          self.delete_node(id);
+          changed = true;
+        }
+      }
+    }
 
     if let Some(name) = panel_edit_request {
       self.panel_editing = Some(name);
@@ -2526,6 +2812,16 @@ impl FlowState {
           .any(|r| point_in_rect(p, (r.x, r.y, r.w, r.h)))
       })
       .unwrap_or(false);
+    let pointer_in_context_menu = self.context_menu.as_ref().is_some_and(|menu| {
+      let (mx, my, mh) = context_menu_geometry(menu, (canvas_rect.w, canvas_rect.h));
+      pointer_local.is_some_and(|p| {
+        p.0 >= mx && p.0 <= mx + CONTEXT_MENU_W && p.1 >= my && p.1 <= my + mh
+      })
+    });
+    if self.context_menu.is_some() && primary_pressed && !pointer_in_context_menu {
+      self.context_menu = None;
+      changed = true;
+    }
 
     // Keyboard shortcuts (global-ish, suppressed while node editing unless Escape/Ctrl+F).
     let has_shortcut = |shortcut: Shortcut| shortcuts.contains(&shortcut);
@@ -2545,7 +2841,10 @@ impl FlowState {
       changed = true;
     }
     if esc {
-      if self.node_rename.is_some() {
+      if self.context_menu.is_some() {
+        self.context_menu = None;
+        changed = true;
+      } else if self.node_rename.is_some() {
         self.node_rename = None;
         changed = true;
       } else if self.palette_open {
@@ -2728,7 +3027,20 @@ impl FlowState {
         if secondary_down || secondary {
           self.gesture = Gesture::Connect { from };
         } else if secondary_released || !secondary_down {
-          if let (Some(local), false) = (pointer_local, locked) {
+          let moved = self.secondary_press_flow.take().is_some_and(|start| {
+            let end = pointer_local.map(|p| self.to_flow(p)).unwrap_or(start);
+            (end.0 - start.0).abs() > 4.0 || (end.1 - start.1).abs() > 4.0
+          });
+          if !moved {
+            if let Some(local) = pointer_local {
+              self.context_menu = Some(ContextMenu {
+                x: local.0,
+                y: local.1,
+                node: Some(from),
+              });
+              changed = true;
+            }
+          } else if let (Some(local), false) = (pointer_local, locked) {
             let flow = self.to_flow(local);
             if let Some(target) = self.node_at(flow).map(|n| n.id) {
               if target != from {
@@ -2752,9 +3064,24 @@ impl FlowState {
         if secondary_down || secondary {
           self.gesture = Gesture::Cut { start };
         } else if secondary_released || !secondary_down {
-          let end = pointer_local.map(|p| self.to_flow(p)).unwrap_or(start);
-          self.finish_cut(start, end, &theme, now);
-          changed = true;
+          let moved = self.secondary_press_flow.take().is_some_and(|start_point| {
+            let end = pointer_local.map(|p| self.to_flow(p)).unwrap_or(start);
+            (end.0 - start_point.0).abs() > 4.0 || (end.1 - start_point.1).abs() > 4.0
+          });
+          if !moved {
+            if let Some(local) = pointer_local {
+              self.context_menu = Some(ContextMenu {
+                x: local.0,
+                y: local.1,
+                node: None,
+              });
+              changed = true;
+            }
+          } else {
+            let end = pointer_local.map(|p| self.to_flow(p)).unwrap_or(start);
+            self.finish_cut(start, end, &theme, now);
+            changed = true;
+          }
         }
       }
     }
@@ -2769,6 +3096,8 @@ impl FlowState {
       let flow = self.to_flow(local);
       let over_control = pointer_on_control;
       if secondary && !over_control && !locked {
+        self.context_menu = None;
+        self.secondary_press_flow = Some(flow);
         if let Some(node) = self.node_at(flow) {
           let from = node.id;
           self.gesture = Gesture::Connect { from };

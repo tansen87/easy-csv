@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use cpui::{Key, KeyCode, Style, Ui};
+use cpui::{IconName, Key, KeyCode, Style, Ui};
 use easycsv_core::config::AppConfig;
 use easycsv_core::update::UpdateInfo;
 
@@ -19,7 +19,7 @@ use crate::shortcuts::{
 pub const SETTINGS_DIALOG_KEY: &str = "settings";
 pub const SETTINGS_WRITE_DEBOUNCE: Duration = Duration::from_millis(300);
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum SettingsGroup {
   General,
   Data,
@@ -28,10 +28,11 @@ pub enum SettingsGroup {
   Run,
   Logs,
   Update,
+  Maintenance,
 }
 
 impl SettingsGroup {
-  pub const ALL: [SettingsGroup; 7] = [
+  pub const ALL: [SettingsGroup; 8] = [
     SettingsGroup::General,
     SettingsGroup::Data,
     SettingsGroup::Window,
@@ -39,6 +40,7 @@ impl SettingsGroup {
     SettingsGroup::Run,
     SettingsGroup::Logs,
     SettingsGroup::Update,
+    SettingsGroup::Maintenance,
   ];
 
   pub fn title_key(self) -> &'static str {
@@ -50,6 +52,7 @@ impl SettingsGroup {
       SettingsGroup::Run => "settings_group_run",
       SettingsGroup::Logs => "settings_group_logs",
       SettingsGroup::Update => "settings_group_update",
+      SettingsGroup::Maintenance => "settings_group_maintenance",
     }
   }
 }
@@ -201,6 +204,9 @@ pub enum SettingsAction {
   Save(AppConfig),
   CheckUpdate(String),
   OpenUrl(String),
+  ClearHistory,
+  OpenLogsDir,
+  ClearRecentFiles,
 }
 
 pub struct SettingsState {
@@ -219,6 +225,9 @@ pub struct SettingsState {
   pub update_error: Option<String>,
   pub recording: Option<ShortcutAction>,
   pub shortcut_error: Option<String>,
+  /// Groups that produced at least one search hit in the last rendered frame
+  /// (used to dim unmatched entries in the directory while searching).
+  matched_groups: std::collections::BTreeSet<SettingsGroup>,
 }
 
 impl Default for SettingsState {
@@ -239,6 +248,7 @@ impl Default for SettingsState {
       update_error: None,
       recording: None,
       shortcut_error: None,
+      matched_groups: std::collections::BTreeSet::new(),
     }
   }
 }
@@ -321,19 +331,23 @@ impl SettingsState {
     }
   }
 
-  fn matches(&self, group: SettingsGroup, title: &str, desc: &str, keywords: &str) -> bool {
+  fn matches(&mut self, group: SettingsGroup, title: &str, desc: &str, keywords: &str) -> bool {
     let query = self.search.trim().to_lowercase();
     if query.is_empty() {
       return true;
     }
     let group_name = t(Locale::En, group.title_key()).to_lowercase();
     let group_zh = t(Locale::Zh, group.title_key()).to_lowercase();
-    format!(
+    let hit = format!(
       "{} {} {} {} {}",
       group_name, group_zh, title, desc, keywords
     )
     .to_lowercase()
-    .contains(&query)
+    .contains(&query);
+    if hit {
+      self.matched_groups.insert(group);
+    }
+    hit
   }
 }
 
@@ -406,6 +420,9 @@ pub fn render_settings_dialog(
   let mut check_update_clicked = false;
   let mut open_url: Option<String> = None;
   let mut reset_shortcuts_clicked = false;
+  let mut clear_history_clicked = false;
+  let mut open_logs_dir_clicked = false;
+  let mut clear_recent_clicked = false;
 
   // React SettingsDialog: a wide centred modal over a dim scrim (960×620,
   // 56% of the window size), group directory on the left, scrolling content
@@ -464,16 +481,54 @@ pub fn render_settings_dialog(
         .response();
       let query_empty = state.search.trim().is_empty();
       ui.row().w_fill().fill().gap(14).children(|ui| {
-        ui.column().w(148.0).fill().gap(4).children(|ui| {
+        ui.column().w(176.0).fill().gap(2.0).children(|ui| {
           for group in SettingsGroup::ALL {
             let label = t(locale, group.title_key());
             let selected = query_empty && state.group == group;
-            let clicked = if selected {
-              ui.button(label).small().primary().w_fill().clicked()
-            } else {
-              ui.button(label).small().outline().w_fill().clicked()
-            };
-            if clicked {
+            let dimmed = !query_empty && !state.matched_groups.contains(&group);
+            let ((), resp) = ui
+              .container(
+                Style::row()
+                  .w_fill()
+                  .h(30.0)
+                  .px(8.0)
+                  .items_center()
+                  .rounded(8.0)
+                  .border(
+                    1.0,
+                    if selected {
+                      theme.border
+                    } else {
+                      theme.surface.alpha(0.0)
+                    },
+                  )
+                  .bg(if selected {
+                    theme.surface
+                  } else {
+                    theme.surface.alpha(0.0)
+                  }),
+              )
+              .hover(|s| {
+                if selected {
+                  s
+                } else {
+                  s.bg(theme.muted.alpha(0.45))
+                }
+              })
+              .children_with_response(|ui| {
+                let mut text = ui.text(label).text_size(12.5).text_color(if selected {
+                  theme.foreground
+                } else if dimmed {
+                  theme.muted_foreground.alpha(0.40)
+                } else {
+                  theme.muted_foreground
+                });
+                if selected {
+                  text = text.font_medium();
+                }
+                drop(text);
+              });
+            if resp.clicked() {
               state.group = group;
               state.search.clear();
             }
@@ -489,6 +544,9 @@ pub fn render_settings_dialog(
               &mut check_update_clicked,
               &mut open_url,
               &mut reset_shortcuts_clicked,
+              &mut clear_history_clicked,
+              &mut open_logs_dir_clicked,
+              &mut clear_recent_clicked,
             );
           });
         });
@@ -502,6 +560,14 @@ pub fn render_settings_dialog(
         .text_sm()
         .text_color(theme.danger);
       }
+      // Footer separator (React settings dialog action bar border-top).
+      ui.container(
+        Style::row()
+          .w_fill()
+          .h(1.0)
+          .bg(theme.border.alpha(0.65)),
+      )
+      .children(|_| {});
       ui.row().w_fill().gap(8).items_center().children(|ui| {
         let note = if state.saving {
           t(locale, "settings_auto_save_saving").to_string()
@@ -570,10 +636,26 @@ pub fn render_settings_dialog(
     state.mark("shortcuts");
     ui.request_repaint_after(SETTINGS_WRITE_DEBOUNCE);
   }
+  if clear_history_clicked {
+    actions.push(SettingsAction::ClearHistory);
+  }
+  if open_logs_dir_clicked {
+    actions.push(SettingsAction::OpenLogsDir);
+  }
+  if clear_recent_clicked {
+    actions.push(SettingsAction::ClearRecentFiles);
+  }
 
-  let dismissed = ui.input().keys.contains(&Key::Escape) && !escape_cancelled_recording;
-  if escape_cancelled_recording {
-    // Escape only cancelled recording; keep the settings modal open.
+  let esc_pressed = ui.input().keys.contains(&Key::Escape) && !escape_cancelled_recording;
+  // React SettingsDialog: the first Escape clears an active search query;
+  // a second Escape (with the search empty) closes the dialog.
+  let mut dismissed = false;
+  if esc_pressed {
+    if !state.search.trim().is_empty() && !escape_cancelled_recording {
+      state.search.clear();
+    } else {
+      dismissed = true;
+    }
   }
   if (close_clicked || dismissed) && state.loaded {
     if state.queue.flush() {
@@ -613,7 +695,11 @@ fn render_groups(
   check_update_clicked: &mut bool,
   open_url: &mut Option<String>,
   reset_shortcuts_clicked: &mut bool,
+  clear_history_clicked: &mut bool,
+  open_logs_dir_clicked: &mut bool,
+  clear_recent_clicked: &mut bool,
 ) {
+  state.matched_groups.clear();
   for group in SettingsGroup::ALL {
     if query_empty && state.group != group {
       continue;
@@ -623,6 +709,17 @@ fn render_groups(
     if shown {
       state_marker(ui, locale, group_title);
     }
+    let theme = ui.theme();
+    ui.container(
+      Style::column()
+        .w_fill()
+        .p(8.0)
+        .gap(4.0)
+        .rounded(10.0)
+        .bg(theme.surface)
+        .border(1.0, theme.border),
+    )
+    .children(|ui| {
     match group {
       SettingsGroup::General => {
         // Language + appearance + accent preset (React General page; persisted
@@ -635,24 +732,18 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            ui.row().gap(4.0).items_center().children(|ui| {
-              for (id, label_key) in [
-                ("system", "language_system"),
-                ("zh", "language_zh"),
-                ("en", "language_en"),
-              ] {
-                let active = state.values.language == id;
-                let clicked = if active {
-                  ui.button(t(locale, label_key)).small().primary().clicked()
-                } else {
-                  ui.button(t(locale, label_key)).small().outline().clicked()
-                };
-                if clicked && state.values.language != id {
-                  state.values.language = id.to_string();
-                  state.mark("language");
-                }
-              }
-            });
+            let changed = setting_segmented(
+              ui,
+              &[
+                ("system", t(locale, "language_system")),
+                ("zh", t(locale, "language_zh")),
+                ("en", t(locale, "language_en")),
+              ],
+              &mut state.values.language,
+            );
+            if changed {
+              state.mark("language");
+            }
           });
         }
         let title = t(locale, "appearance");
@@ -668,24 +759,18 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            ui.row().gap(4.0).items_center().children(|ui| {
-              for (id, label_key) in [
-                ("system", "appearance_system"),
-                ("light", "appearance_light"),
-                ("dark", "appearance_dark"),
-              ] {
-                let active = state.values.appearance == id;
-                let clicked = if active {
-                  ui.button(t(locale, label_key)).small().primary().clicked()
-                } else {
-                  ui.button(t(locale, label_key)).small().outline().clicked()
-                };
-                if clicked && state.values.appearance != id {
-                  state.values.appearance = id.to_string();
-                  state.mark("appearance");
-                }
-              }
-            });
+            let changed = setting_segmented(
+              ui,
+              &[
+                ("system", t(locale, "appearance_system")),
+                ("light", t(locale, "appearance_light")),
+                ("dark", t(locale, "appearance_dark")),
+              ],
+              &mut state.values.appearance,
+            );
+            if changed {
+              state.mark("appearance");
+            }
           });
         }
         let title = t(locale, "settings_accent");
@@ -775,7 +860,7 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui.checkbox(&mut state.values.no_headers, "").changed() {
+            if setting_switch(ui, &mut state.values.no_headers) {
               state.mark("no_headers");
             }
           });
@@ -788,10 +873,7 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui
-              .checkbox(&mut state.values.auto_detect_delimiter, "")
-              .changed()
-            {
+            if setting_switch(ui, &mut state.values.auto_detect_delimiter) {
               state.mark("auto_detect_delimiter");
             }
           });
@@ -869,11 +951,12 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui
-              .number_input(&mut state.values.max_concurrent_runs, 1..=16)
-              .w(96.0)
-              .changed()
-            {
+            if setting_stepper(
+              ui,
+              &mut state.values.max_concurrent_runs,
+              1,
+              16,
+            ) {
               state.mark("max_concurrent_runs");
             }
           });
@@ -886,10 +969,7 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui
-              .checkbox(&mut state.values.double_click_fit_view, "")
-              .changed()
-            {
+            if setting_switch(ui, &mut state.values.double_click_fit_view) {
               state.mark("double_click_fit_view");
             }
           });
@@ -904,10 +984,7 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui
-              .checkbox(&mut state.values.minimize_to_tray, "")
-              .changed()
-            {
+            if setting_switch(ui, &mut state.values.minimize_to_tray) {
               state.mark("minimize_to_tray");
             }
           });
@@ -920,10 +997,7 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui
-              .checkbox(&mut state.values.show_execution_notification, "")
-              .changed()
-            {
+            if setting_switch(ui, &mut state.values.show_execution_notification) {
               state.mark("show_execution_notification");
             }
           });
@@ -938,11 +1012,12 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui
-              .number_input(&mut state.values.log_retention_days, 0..=365)
-              .w(96.0)
-              .changed()
-            {
+            if setting_stepper(
+              ui,
+              &mut state.values.log_retention_days,
+              0,
+              365,
+            ) {
               state.mark("log_retention_days");
             }
           });
@@ -955,10 +1030,7 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui
-              .checkbox(&mut state.values.auto_show_log_panel, "")
-              .changed()
-            {
+            if setting_switch(ui, &mut state.values.auto_show_log_panel) {
               state.mark("auto_show_log_panel");
             }
           });
@@ -994,10 +1066,7 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
-            if ui
-              .checkbox(&mut state.values.auto_check_update, "")
-              .changed()
-            {
+            if setting_switch(ui, &mut state.values.auto_check_update) {
               state.mark("auto_check_update");
             }
           });
@@ -1024,7 +1093,64 @@ fn render_groups(
           render_update_status(ui, state, locale, open_url);
         }
       }
+      SettingsGroup::Maintenance => {
+        let title = t(locale, "settings_clear_history");
+        let desc = t(locale, "settings_clear_history_desc");
+        if state.matches(group, title, desc, "history clear runs 历史 清空 执行") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .button(t(locale, "maintenance_clear"))
+              .small()
+              .danger()
+              .clicked()
+            {
+              *clear_history_clicked = true;
+            }
+          });
+        }
+        let title = t(locale, "settings_open_logs_dir");
+        let desc = t(locale, "settings_open_logs_dir_desc");
+        if state.matches(group, title, desc, "logs folder open 日志 目录 打开") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .button(t(locale, "maintenance_open"))
+              .small()
+              .outline()
+              .clicked()
+            {
+              *open_logs_dir_clicked = true;
+            }
+          });
+        }
+        let title = t(locale, "settings_clear_recent");
+        let desc = t(locale, "settings_clear_recent_desc");
+        if state.matches(group, title, desc, "recent files clear 最近 文件 清除") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .button(t(locale, "maintenance_clear"))
+              .small()
+              .danger()
+              .clicked()
+            {
+              *clear_recent_clicked = true;
+            }
+          });
+        }
+      }
     }
+    });
   }
 }
 
@@ -1085,22 +1211,171 @@ fn state_marker(ui: &mut Ui<'_>, locale: Locale, group_title: &str) {
   let _ = locale;
 }
 
+/// Number stepper: minus icon button · number input · plus icon button.
+fn setting_stepper(ui: &mut Ui<'_>, value: &mut u32, min: u32, max: u32) -> bool {
+  let mut changed = false;
+  ui.row().gap(4.0).items_center().children(|ui| {
+    if ui
+      .button("")
+      .icon(IconName::Minus)
+      .small()
+      .outline()
+      .icon_only()
+      .disabled(*value <= min)
+      .clicked()
+    {
+      *value = (*value).saturating_sub(1).max(min);
+      changed = true;
+    }
+    if ui.number_input(value, min..=max).w(72.0).changed() {
+      changed = true;
+    }
+    if ui
+      .button("")
+      .icon(IconName::Plus)
+      .small()
+      .outline()
+      .icon_only()
+      .disabled(*value >= max)
+      .clicked()
+    {
+      *value = (*value + 1).min(max);
+      changed = true;
+    }
+  });
+  changed
+}
+
+/// React-style segmented control (one active pill inside a subtle track).
+fn setting_segmented(
+  ui: &mut Ui<'_>,
+  options: &[(&str, &str)],
+  value: &mut String,
+) -> bool {
+  let theme = ui.theme().clone();
+  let mut changed = false;
+  ui.container(
+    Style::row()
+      .p(2.0)
+      .gap(2.0)
+      .rounded(8.0)
+      .bg(theme.foreground.alpha(0.04)),
+  )
+  .children(|ui| {
+    for (id, label) in options {
+      let active = value == id;
+      let ((), resp) = ui
+        .container(
+          Style::row()
+            .h(28.0)
+            .px(10.0)
+            .items_center()
+            .justify_center()
+            .rounded(6.0)
+            .bg(if active {
+              theme.surface
+            } else {
+              theme.surface.alpha(0.0)
+            })
+            .shadow(
+              if active { 1.0 } else { 0.0 },
+              1.0,
+              theme.foreground.alpha(0.08),
+            ),
+        )
+        .hover(|s| {
+          if active {
+            s
+          } else {
+            s.bg(theme.muted.alpha(0.45))
+          }
+        })
+        .children_with_response(|ui| {
+          let mut text = ui.text(*label).text_size(11.5).text_color(if active {
+            theme.foreground
+          } else {
+            theme.muted_foreground
+          });
+          if active {
+            text = text.font_medium();
+          }
+          drop(text);
+        });
+      if resp.clicked() && *value != *id {
+        *value = (*id).to_string();
+        changed = true;
+      }
+    }
+  });
+  changed
+}
+
+/// React-style switch used for boolean settings rows.
+fn setting_switch(ui: &mut Ui<'_>, value: &mut bool) -> bool {
+  let theme = ui.theme().clone();
+  let on = *value;
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .w(34.0)
+        .h(18.0)
+        .rounded(9.0)
+        .bg(if on { theme.accent } else { theme.muted })
+        .border(
+          1.0,
+          if on {
+            theme.accent
+          } else {
+            theme.border.alpha(0.9)
+          },
+        ),
+    )
+    .hover(|s| s.border(1.0, theme.accent.alpha(0.45)))
+    .children_with_response(|ui| {
+      ui.container(
+        Style::row()
+          .absolute()
+          .left(if on { 17.0 } else { 1.5 })
+          .top(1.5)
+          .w(13.0)
+          .h(13.0)
+          .rounded(6.5)
+          .bg(theme.background)
+          .shadow(1.0, 1.0, theme.foreground.alpha(0.18)),
+      )
+      .children(|_| {});
+    });
+  if resp.clicked() {
+    *value = !*value;
+    true
+  } else {
+    false
+  }
+}
+
 fn setting_row(ui: &mut Ui<'_>, title: &str, desc: &str, control: impl FnOnce(&mut Ui<'_>)) {
   let theme = ui.theme();
-  ui.column()
-    .w_fill()
-    .p(10)
-    .rounded(8)
-    .border(1.0, theme.border)
-    .children(|ui| {
-      ui.row().w_fill().gap(12).items_center().children(|ui| {
-        ui.column().fill().gap(2).children(|ui| {
-          ui.text(title).font_medium().text_color(theme.foreground);
-          ui.text(desc).text_sm().text_color(theme.muted_foreground);
-        });
-        control(ui);
+  // React settings row: 150px title column · flexible description · right control,
+  // with a hairline divider below each row inside the outer group card.
+  ui.column().w_fill().children(|ui| {
+    ui.row().w_fill().gap(12.0).items_center().children(|ui| {
+      ui.container(Style::row().w(150.0)).children(|ui| {
+        ui.text(title).font_medium().text_color(theme.foreground);
       });
+      ui.text(desc)
+        .w_fill()
+        .text_sm()
+        .text_color(theme.muted_foreground);
+      control(ui);
     });
+    ui.container(
+      Style::row()
+        .w_fill()
+        .h(1.0)
+        .bg(theme.border.alpha(0.45)),
+    )
+    .children(|_| {});
+  });
 }
 
 #[cfg(test)]

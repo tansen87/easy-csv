@@ -1,18 +1,44 @@
 //! M3 workbench UI: result/log/run bottom dock and simple-mode work surface.
 
-use cpui::{CursorIcon, IconName, Style, TableColumn, Ui};
+use cpui::{Align, CursorIcon, IconName, Style, TableColumn, Ui};
 
 use crate::flow::NodeId;
 use crate::i18n::{Locale, t};
 use crate::workbench::{DockTab, HistoryRecord, LogFilter, LogLevel, Workbench, one_line};
 
 pub fn render_table(ui: &mut Ui<'_>, headers: &[String], rows: &[Vec<String>], locale: Locale) {
+  let numeric: Vec<bool> = headers
+    .iter()
+    .enumerate()
+    .map(|(column, _)| {
+      let mut any = false;
+      for row in rows.iter().take(200) {
+        let value = row.get(column).map(|cell| cell.trim()).unwrap_or("");
+        if value.is_empty() {
+          continue;
+        }
+        if value.parse::<f64>().is_err() {
+          return false;
+        }
+        any = true;
+      }
+      any
+    })
+    .collect();
   let columns: Vec<TableColumn<'_>> = if headers.is_empty() {
     vec![TableColumn::new(t(locale, "no_headers")).w_fill()]
   } else {
     headers
       .iter()
-      .map(|header| TableColumn::new(header.as_str()).w(180.0).resizable())
+      .enumerate()
+      .map(|(index, header)| {
+        let column = TableColumn::new(header.as_str()).w(180.0).resizable();
+        if numeric.get(index).copied().unwrap_or(false) {
+          column.align(Align::End)
+        } else {
+          column
+        }
+      })
       .collect()
   };
   ui.table(&columns, rows.len())

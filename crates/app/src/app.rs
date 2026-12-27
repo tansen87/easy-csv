@@ -287,7 +287,17 @@ fn render_canvas_rail(ui: &mut Ui<'_>, flow: &mut FlowState, theme: &Theme, loca
         if ui.menu_item(t(locale, "canvas_zoom_reset")).clicked() {
           flow.reset_zoom();
         }
+        if ui.menu_item(t(locale, "canvas_tidy")).clicked() {
+          let _ = flow.tidy();
+        }
         ui.menu_separator();
+        if ui
+          .menu_item(t(locale, "canvas_swap_buttons"))
+          .checked(flow.swap_mouse_buttons)
+          .clicked()
+        {
+          flow.swap_mouse_buttons = !flow.swap_mouse_buttons;
+        }
         if ui
           .menu_item(t(locale, "canvas_dots"))
           .checked(flow.show_dots)
@@ -509,37 +519,65 @@ fn palette_label(
     .chars()
     .map(|c| c.to_lowercase().next().unwrap_or(c))
     .collect();
-  let match_start = if needle.is_empty() || needle.len() > lower.len() {
-    None
-  } else {
-    (0..=lower.len() - needle.len())
-      .find(|&start| lower[start..start + needle.len()] == needle[..])
+  let mut hit = vec![false; chars.len()];
+  let mut found_any = false;
+  let mark_occurrences = |token: &[char], hit: &mut Vec<bool>, found: &mut bool| {
+    if token.is_empty() || token.len() > lower.len() {
+      return;
+    }
+    for start in 0..=lower.len() - token.len() {
+      if lower[start..start + token.len()] == *token {
+        for flag in &mut hit[start..start + token.len()] {
+          *flag = true;
+        }
+        *found = true;
+      }
+    }
   };
-  let Some(start) = match_start else {
+  if !needle.is_empty() {
+    // Prefer one contiguous match for the whole query, otherwise highlight
+    // every whitespace-separated token that appears in the label.
+    let before = found_any;
+    mark_occurrences(&needle, &mut hit, &mut found_any);
+    if !found_any && !before {
+      for token in query.trim().split_whitespace() {
+        let token: Vec<char> = token
+          .chars()
+          .map(|c| c.to_lowercase().next().unwrap_or(c))
+          .collect();
+        mark_occurrences(&token, &mut hit, &mut found_any);
+      }
+    }
+  }
+  if !found_any {
     ui.text(label)
       .mono()
       .text_size(12.5)
       .text_color(base_color);
     return;
-  };
-  let end = start + needle.len();
+  }
   ui.row().gap(0.0).items_center().children(|ui| {
-    if start > 0 {
-      let prefix: String = chars[..start].iter().collect();
-      ui.text(prefix).mono().text_size(12.5).text_color(base_color);
-    }
-    let hit: String = chars[start..end].iter().collect();
-    ui.text(hit)
-      .mono()
-      .text_size(12.5)
-      .font_medium()
-      .text_color(theme.accent);
-    if end < chars.len() {
-      let suffix: String = chars[end..].iter().collect();
-      ui.text(suffix)
-        .mono()
-        .text_size(12.5)
-        .text_color(base_color);
+    let mut index = 0;
+    while index < chars.len() {
+      let matched = hit[index];
+      let mut end = index + 1;
+      while end < chars.len() && hit[end] == matched {
+        end += 1;
+      }
+      let segment: String = chars[index..end].iter().collect();
+      if matched {
+        ui.text(segment)
+          .mono()
+          .text_size(12.5)
+          .font_medium()
+          .text_color(theme.accent);
+      } else {
+        ui.text(segment)
+          .mono()
+          .text_size(12.5)
+          .text_color(base_color);
+      }
+      index = end;
     }
   });
 }
@@ -2773,9 +2811,11 @@ impl App for NativeApp {
                 }
                 if !renaming_this && self.wb.tabs.len() > 1 {
                   if ui
-                    .button("×")
+                    .button("")
+                    .icon(IconName::Close)
                     .small()
                     .ghost()
+                    .icon_only()
                     .tooltip(t(locale, "header_close"))
                     .clicked()
                   {
@@ -2926,6 +2966,24 @@ impl App for NativeApp {
                   // canvas: full-bleed warm desk (--canvas-bg), no rounded card border.
                   ui.stack().w_fill().fill().children(|ui| {
                     let canvas_locked = active_running || self.wb.tabs[active_idx].flow.canvas_locked;
+                    let run_state = {
+                      let tab = &self.wb.tabs[active_idx];
+                      if active_running || tab.run.is_some() {
+                        crate::flow::RunVisualState::Running
+                      } else if tab.run_error.is_some()
+                        || tab
+                          .result
+                          .as_ref()
+                          .is_some_and(|result| !result.execution.success)
+                      {
+                        crate::flow::RunVisualState::Error
+                      } else if tab.result.is_some() {
+                        crate::flow::RunVisualState::Success
+                      } else {
+                        crate::flow::RunVisualState::Idle
+                      }
+                    };
+                    self.wb.tabs[active_idx].flow.run_state = run_state;
                     flow_changed = self.wb.tabs[active_idx].flow.ui(
                       ui,
                       locale,
@@ -2934,6 +2992,11 @@ impl App for NativeApp {
                       self.wb.view_text_focused,
                       dock_inset,
                     );
+                    if let Some(command) = self.wb.tabs[active_idx].flow.help_request.take() {
+                      let _ = command;
+                      self.help_open = true;
+                      ui.open_dialog(HELP_DIALOG_KEY);
+                    }
                     if self.wb.tabs[active_idx].flow.take_run_request() {
                       run_requested = true;
                     }
@@ -3403,6 +3466,34 @@ impl App for NativeApp {
               one_line(&error)
             ));
           }
+        }
+        SettingsAction::ClearHistory => {
+          self.tasks.clear_history();
+          self.wb.history.clear();
+          self.notice = Some(t(locale, "maintenance_history_cleared").to_string());
+        }
+        SettingsAction::OpenLogsDir => {
+          let dir = easycsv_core::config::get_resources_dir()
+            .join("data")
+            .join("logs");
+          let _ = std::fs::create_dir_all(&dir);
+          #[cfg(target_os = "windows")]
+          {
+            let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+          }
+          #[cfg(target_os = "macos")]
+          {
+            let _ = std::process::Command::new("open").arg(&dir).spawn();
+          }
+          #[cfg(all(unix, not(target_os = "macos")))]
+          {
+            let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+          }
+        }
+        SettingsAction::ClearRecentFiles => {
+          self.recent_files.clear();
+          crate::recent::save(&self.recent_files);
+          self.notice = Some(t(locale, "maintenance_recent_cleared").to_string());
         }
       }
     }
