@@ -26,7 +26,8 @@ use super::geometry::{
 };
 use super::model::{
   CLOSE_MS, CUT_EDGE_PROXIMITY, ClosingCut, CutAnim, CutPart, EDGE_FADE_MS, FallingHalf, FlowEdge,
-  FlowNode, Gesture, GraphSnapshot, MAX_ZOOM, MIN_ZOOM, NODE_FALL_MS, NODE_R, NodeId, NodeKind,
+  FlowNode, Gesture, GraphSnapshot, INPUT_NODE_W, MAX_ZOOM, MIN_ZOOM, NODE_FALL_MS, NODE_R, NodeId,
+  NodeKind,
   SWEEP_MS, StepCommand, Tool, extract_placeholders, resolve_placeholders,
 };
 use super::snapshot::{render_falling_half, snapshot_step_card};
@@ -37,6 +38,9 @@ pub struct FlowFileInfo {
   pub rows: usize,
   pub cols: usize,
   pub delimiter: String,
+  /// TableNode preview: original headers and the first five data rows.
+  pub headers: Vec<String>,
+  pub preview_rows: Vec<Vec<String>>,
 }
 
 impl FlowFileInfo {
@@ -186,6 +190,10 @@ pub struct FlowState {
   // Canvas-specific view toggles (design 033): dot grid can be hidden from the
   // rail's canvas menu; bottom_inset keeps the status row above the dock drawer.
   pub show_dots: bool,
+  /// Show the bottom-left gesture hint (More menu → gesture legend).
+  pub show_legend: bool,
+  /// Dismissed the empty-canvas first-step guide card.
+  pub hide_first_guide: bool,
   pub bottom_inset: f32,
   run_requested: bool,
   graph_changed: bool,
@@ -239,6 +247,8 @@ impl FlowState {
       canvas_rect: Rect::new(0.0, 0.0, 1.0, 1.0),
       canvas_size: (800.0, 340.0),
       show_dots: true,
+      show_legend: true,
+      hide_first_guide: false,
       bottom_inset: 0.0,
       run_requested: false,
       graph_changed: false,
@@ -646,7 +656,7 @@ impl FlowState {
   }
 
   /// All step nodes in execution order (Kahn over step↔step edges, ties by x).
-  fn step_order(&self) -> Vec<NodeId> {
+  pub fn step_order(&self) -> Vec<NodeId> {
     let steps: Vec<&FlowNode> = self.nodes.iter().filter(|n| n.is_step()).collect();
     if steps.is_empty() {
       return Vec::new();
@@ -960,6 +970,23 @@ impl FlowState {
     self.selected.clear();
     if self.is_step(id) {
       self.selected.insert(id);
+    }
+  }
+
+  /// Number of selected step nodes (marquee / shift-click selections).
+  pub fn selected_count(&self) -> usize {
+    self.selected.len()
+  }
+
+  /// Select a node and bring it near the top-left of the viewport (command
+  /// palette "current pipeline" entries focus their step).
+  pub fn focus_node(&mut self, id: NodeId) {
+    self.select_only(id);
+    if let Some(index) = self.node_index(id) {
+      let pos = self.nodes[index].pos;
+      let zoom = self.view_zoom.max(0.01);
+      self.view_pan = (240.0 - pos.0 * zoom, 170.0 - pos.1 * zoom);
+      self.graph_changed = true;
     }
   }
 
@@ -1396,42 +1423,185 @@ impl FlowState {
               .h(h)
               .children(|ui| match kind {
                 NodeKind::Input => {
-                  let rows_cols = match file {
-                    Some(info) if locale == Locale::Zh => format!(
-                      "{} 行 × {} 列 · 分隔符 {}",
-                      info.rows, info.cols, info.delimiter
-                    ),
-                    Some(info) => format!(
-                      "{} rows × {} cols · delim {}",
-                      info.rows, info.cols, info.delimiter
-                    ),
-                    None => t(locale, "no_file").to_string(),
-                  };
+                  // React `TableNode` (design 096): 500px card with the file
+                  // name header, a numbered table preview (5 rows) and a
+                  // filename / rows × cols footer.
                   let name = file
                     .map(|info| info.short_name())
                     .unwrap_or_else(|| t(locale, "no_file").to_string());
                   ui.column()
                     .w_fill()
                     .h_fill()
-                    .p(12)
-                    .gap(5)
                     .rounded(NODE_R)
                     .bg(paper_bg)
-                    .border(if selected { 1.0 } else { 1.0 }, border)
+                    .border(1.0, border)
                     .ring(ring, ring_color)
                     .shadow(6.0, 1.0, card_shadow)
+                    .overflow_hidden()
                     .children(|ui| {
-                      ui.row().gap(8).items_center().children(|ui| {
-                        ui.text(name)
-                          .font_medium()
-                          .text_size(12.5)
-                          .text_color(theme.foreground);
-                        ui.spacer();
-                        ui.badge("CSV");
-                      });
-                      ui.text(rows_cols)
-                        .text_size(11.5)
-                        .text_color(theme.muted_foreground);
+                      ui.row()
+                        .w_fill()
+                        .h(38.0)
+                        .px(12.0)
+                        .gap(8.0)
+                        .items_center()
+                        .children(|ui| {
+                          ui.text(name.clone())
+                            .w_fill()
+                            .truncate()
+                            .font_medium()
+                            .text_size(12.5)
+                            .text_color(theme.foreground);
+                          ui.badge("CSV");
+                        });
+                      ui.container(Style::row().w_fill().h(1.0).bg(theme.border))
+                        .children(|_| {});
+                      if let Some(info) = file {
+                        let shown_cols = info.headers.len().min(5);
+                        let total_cols = info.headers.len().max(1);
+                        let cell_w = if shown_cols > 0 {
+                          (INPUT_NODE_W - 24.0 - 30.0 - 12.0) / shown_cols as f32
+                        } else {
+                          0.0
+                        };
+                        ui.row()
+                          .w_fill()
+                          .h(28.0)
+                          .px(12.0)
+                          .items_center()
+                          .bg(theme.muted.alpha(0.55))
+                          .children(|ui| {
+                            ui.container(Style::row().w(30.0)).children(|ui| {
+                              ui.text("#")
+                                .mono()
+                                .text_size(10.5)
+                                .text_color(theme.muted_foreground);
+                            });
+                            for c in 0..shown_cols {
+                              let label = info
+                                .headers
+                                .get(c)
+                                .cloned()
+                                .unwrap_or_default();
+                              ui.container(Style::row().w(cell_w)).children(|ui| {
+                                ui.text(label)
+                                  .w_fill()
+                                  .truncate()
+                                  .font_medium()
+                                  .text_size(11.5)
+                                  .text_color(theme.muted_foreground);
+                              });
+                            }
+                            if total_cols > shown_cols {
+                              ui.spacer();
+                              ui.text(format!("+{}", total_cols - shown_cols))
+                                .mono()
+                                .text_size(10.0)
+                                .text_color(theme.muted_foreground);
+                            }
+                          });
+                        ui.container(
+                          Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.6)),
+                        )
+                        .children(|_| {});
+                        if info.preview_rows.is_empty() {
+                          ui.row()
+                            .w_fill()
+                            .h(116.0)
+                            .justify_center()
+                            .items_center()
+                            .children(|ui| {
+                              ui.text(t(locale, "no_rows_preview"))
+                                .text_size(11.5)
+                                .text_color(theme.muted_foreground);
+                            });
+                        } else {
+                          for (row_index, row) in info.preview_rows.iter().take(5).enumerate() {
+                            if row_index > 0 {
+                              ui.container(
+                                Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.45)),
+                              )
+                              .children(|_| {});
+                            }
+                            let row_h = if info.preview_rows.len() >= 5 {
+                              26.0
+                            } else {
+                              (130.0 - (info.preview_rows.len().saturating_sub(1)) as f32) / info.preview_rows.len().max(1) as f32
+                            };
+                            ui.row()
+                              .w_fill()
+                              .h(row_h)
+                              .px(12.0)
+                              .items_center()
+                              .children(|ui| {
+                                ui.container(Style::row().w(30.0)).children(|ui| {
+                                  ui.text(format!("{}", row_index + 1))
+                                    .mono()
+                                    .text_size(10.5)
+                                    .text_color(theme.muted_foreground.alpha(0.8));
+                                });
+                                for c in 0..shown_cols {
+                                  let cell = row.get(c).cloned().unwrap_or_default();
+                                  ui.container(Style::row().w(cell_w)).children(|ui| {
+                                    ui.text(cell)
+                                      .w_fill()
+                                      .truncate()
+                                      .text_size(11.5)
+                                      .text_color(theme.foreground);
+                                  });
+                                }
+                              });
+                          }
+                        }
+                      } else {
+                        ui.row()
+                          .w_fill()
+                          .h(145.0)
+                          .justify_center()
+                          .items_center()
+                          .children(|ui| {
+                            ui.text(t(locale, "no_file"))
+                              .text_size(12.0)
+                              .text_color(theme.muted_foreground);
+                          });
+                      }
+                      ui.container(Style::row().w_fill().h(1.0).bg(theme.border))
+                        .children(|_| {});
+                      ui.row()
+                        .w_fill()
+                        .h(30.0)
+                        .px(12.0)
+                        .gap(8.0)
+                        .items_center()
+                        .children(|ui| {
+                          let footer = match file {
+                            Some(info) if locale == Locale::Zh => format!(
+                              "{} / {} 行 × {} 列",
+                              info.short_name(),
+                              info.rows,
+                              info.cols
+                            ),
+                            Some(info) => format!(
+                              "{} / {} rows × {} cols",
+                              info.short_name(),
+                              info.rows,
+                              info.cols
+                            ),
+                            None => t(locale, "no_file").to_string(),
+                          };
+                          ui.text(footer)
+                            .w_fill()
+                            .truncate()
+                            .mono()
+                            .text_size(10.0)
+                            .text_color(theme.muted_foreground);
+                          if let Some(info) = file {
+                            ui.text(format!("· {}", info.delimiter))
+                              .mono()
+                              .text_size(10.0)
+                              .text_color(theme.muted_foreground);
+                          }
+                        });
                     });
                 }
                 NodeKind::Filter => {
@@ -2782,17 +2952,19 @@ impl FlowState {
     };
     let steps_w = p.measure(hint_font, &steps_label);
     p.text(hint_font, (12.0, status_y), &steps_label, theme.muted_foreground);
-    p.rect(
-      Rect::new(12.0 + steps_w + 8.0, status_y, 1.0, 12.0),
-      theme.muted_foreground.alpha(0.35),
-    );
-    let hint = t(locale, "flow_hint");
-    p.text(
-      hint_font,
-      (12.0 + steps_w + 17.0, status_y),
-      hint,
-      theme.muted_foreground,
-    );
+    if self.show_legend {
+      p.rect(
+        Rect::new(12.0 + steps_w + 8.0, status_y, 1.0, 12.0),
+        theme.muted_foreground.alpha(0.35),
+      );
+      let hint = t(locale, "flow_hint");
+      p.text(
+        hint_font,
+        (12.0 + steps_w + 17.0, status_y),
+        hint,
+        theme.muted_foreground,
+      );
+    }
     let zoom_label = format!("{:.0}%", self.view_zoom * 100.0);
     let zw = p.measure(hint_font, &zoom_label);
     p.text(

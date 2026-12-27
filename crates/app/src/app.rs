@@ -248,6 +248,13 @@ fn render_canvas_rail(ui: &mut Ui<'_>, flow: &mut FlowState, theme: &Theme, loca
         {
           flow.show_dots = !flow.show_dots;
         }
+        if ui
+          .menu_item(t(locale, "canvas_legend"))
+          .checked(flow.show_legend)
+          .clicked()
+        {
+          flow.show_legend = !flow.show_legend;
+        }
       });
     });
   });
@@ -297,16 +304,106 @@ impl Widget for TitleCloseButton {
 enum PaletteResult {
   None,
   Close,
-  Pick(String),
+  PickCommand(String),
+  FocusNode(crate::flow::NodeId),
+  OpenRecent(String),
+  SwitchTab(usize),
+}
+
+enum PaletteEntry {
+  Command(&'static CommandSpec),
+  Step {
+    node_id: crate::flow::NodeId,
+    label: String,
+    description: String,
+  },
+  Recent {
+    path: String,
+    label: String,
+    description: String,
+  },
+  Tab {
+    index: usize,
+    label: String,
+    description: String,
+  },
+}
+
+impl PaletteEntry {
+  fn label(&self) -> String {
+    match self {
+      PaletteEntry::Command(spec) => spec.name.clone(),
+      PaletteEntry::Step { label, .. }
+      | PaletteEntry::Recent { label, .. }
+      | PaletteEntry::Tab { label, .. } => label.clone(),
+    }
+  }
+
+  fn description(&self) -> String {
+    match self {
+      PaletteEntry::Command(spec) => spec.description.clone(),
+      PaletteEntry::Step { description, .. }
+      | PaletteEntry::Recent { description, .. }
+      | PaletteEntry::Tab { description, .. } => description.clone(),
+    }
+  }
+
+  fn runnable(&self) -> bool {
+    match self {
+      PaletteEntry::Command(spec) => crate::flow::canvas::command_runnable(spec),
+      _ => true,
+    }
+  }
+
+  fn search_score(&self, query: &str) -> Option<u8> {
+    let label = self.label().to_lowercase();
+    let desc = self.description().to_lowercase();
+    match self {
+      PaletteEntry::Command(spec) => {
+        let id = spec.id.to_lowercase();
+        if label == query || id == query || label == query {
+          Some(0)
+        } else if label.starts_with(query) || id.starts_with(query) {
+          Some(1)
+        } else if label.contains(query) || id.contains(query) {
+          Some(2)
+        } else if desc.contains(query)
+          || spec
+            .description_cn
+            .as_deref()
+            .is_some_and(|cn| cn.to_lowercase().contains(query))
+        {
+          Some(3)
+        } else if spec.category.to_lowercase().contains(query) {
+          Some(4)
+        } else {
+          None
+        }
+      }
+      _ => {
+        if label == query {
+          Some(0)
+        } else if label.starts_with(query) {
+          Some(1)
+        } else if label.contains(query) {
+          Some(2)
+        } else if desc.contains(query) {
+          Some(3)
+        } else {
+          None
+        }
+      }
+    }
+  }
 }
 
 enum PaletteRow {
   Group {
     index: Option<&'static str>,
-    label: &'static str,
+    label: String,
     count: usize,
   },
-  Item(&'static CommandSpec),
+  Item(usize),
 }
 
 fn truncate_chars(text: &str, max: usize) -> String {
@@ -338,12 +435,15 @@ fn palette_keycap(ui: &mut Ui<'_>, label: &str, theme: &Theme) {
 
 /// React `CommandPalette` (design 073/074): a 620px panel centred under the
 /// menu-bar field, a directory grouped by the 14 command categories when the
-/// query is empty, a ranked command list while searching, and a keycap footer.
+/// query is empty, followed by 当前管道 / 最近文件 / 标签页, a ranked result list
+/// while searching, hover-follow selection and a keycap footer.
 fn render_command_palette(
   ui: &mut Ui<'_>,
   locale: Locale,
   theme: &Theme,
   flow: &mut FlowState,
+  recent_files: &[crate::recent::RecentFile],
+  tabs: &[(String, String)],
   with_input: bool,
 ) -> PaletteResult {
   const CATEGORIES: [(&str, &str, &str, &str); 14] = [
@@ -374,44 +474,146 @@ fn render_command_palette(
   ];
   let query = flow.palette_query.trim().to_lowercase();
   let searching = !query.is_empty();
+  let zh = locale == Locale::Zh;
   let all = easycsv_core::commands::all_commands();
+
+  let mut entries: Vec<PaletteEntry> = Vec::new();
   let mut rows: Vec<PaletteRow> = Vec::new();
-  let mut items: Vec<&'static CommandSpec> = Vec::new();
+
+  // Contextual entries: current pipeline steps, recent files, open tabs.
+  let mut step_entries: Vec<PaletteEntry> = Vec::new();
+  let step_ids = flow.step_order();
+  for node_id in step_ids {
+    let Some(node) = flow.nodes.iter().find(|node| node.id == node_id) else {
+      continue;
+    };
+    let spec = easycsv_core::commands::find_command(&node.command_id);
+    let command_name = spec.map(|spec| spec.name.clone()).unwrap_or_else(|| {
+      if node.command_id.is_empty() {
+        node.expression.clone()
+      } else {
+        node.command_id.clone()
+      }
+    });
+    if command_name.trim().is_empty() {
+      continue;
+    }
+    let mut params: Vec<String> = Vec::new();
+    if !node.expression.trim().is_empty() {
+      params.push(node.expression.trim().to_string());
+    }
+    for (key, value) in &node.params {
+      if !value.trim().is_empty() {
+        params.push(format!("{key} {}", truncate_chars(value, 18)));
+      }
+      if params.len() >= 3 {
+        break;
+      }
+    }
+    let description = if params.is_empty() {
+      command_name.clone()
+    } else {
+      format!("{command_name} · {}", params.join(" · "))
+    };
+    step_entries.push(PaletteEntry::Step {
+      node_id,
+      label: command_name,
+      description,
+    });
+  }
+  let tab_entries: Vec<PaletteEntry> = tabs
+    .iter()
+    .enumerate()
+    .map(|(index, (label, description))| PaletteEntry::Tab {
+      index,
+      label: label.clone(),
+      description: description.clone(),
+    })
+    .collect();
+  let recent_entries: Vec<PaletteEntry> = recent_files
+    .iter()
+    .map(|file| PaletteEntry::Recent {
+      path: file.path.clone(),
+      label: file.name.clone(),
+      description: file.path.clone(),
+    })
+    .collect();
+
   if searching {
+    for (label_key, source) in [
+      ("palette_steps", &step_entries),
+      ("palette_tabs", &tab_entries),
+      ("recent_files", &recent_entries),
+    ] {
+      let matched: Vec<PaletteEntry> = source
+        .iter()
+        .filter(|entry| entry.search_score(&query).is_some())
+        .map(|entry| match entry {
+          PaletteEntry::Step {
+            node_id,
+            label,
+            description,
+          } => PaletteEntry::Step {
+            node_id: *node_id,
+            label: label.clone(),
+            description: description.clone(),
+          },
+          PaletteEntry::Recent {
+            path,
+            label,
+            description,
+          } => PaletteEntry::Recent {
+            path: path.clone(),
+            label: label.clone(),
+            description: description.clone(),
+          },
+          PaletteEntry::Tab {
+            index,
+            label,
+            description,
+          } => PaletteEntry::Tab {
+            index: *index,
+            label: label.clone(),
+            description: description.clone(),
+          },
+          PaletteEntry::Command(spec) => PaletteEntry::Command(spec),
+        })
+        .collect();
+      if matched.is_empty() {
+        continue;
+      }
+      rows.push(PaletteRow::Group {
+        index: None,
+        label: t(locale, label_key).to_string(),
+        count: matched.len(),
+      });
+      for entry in matched {
+        rows.push(PaletteRow::Item(entries.len()));
+        entries.push(entry);
+      }
+    }
     let mut matched: Vec<(u8, usize, &'static CommandSpec)> = all
       .iter()
       .enumerate()
       .filter_map(|(index, spec)| {
-        let name = spec.name.to_lowercase();
-        let id = spec.id.to_lowercase();
-        let score = if name == query || id == query {
-          0
-        } else if name.starts_with(&query) || id.starts_with(&query) {
-          1
-        } else if name.contains(&query) || id.contains(&query) {
-          2
-        } else if spec.description.to_lowercase().contains(&query)
-          || spec
-            .description_cn
-            .as_deref()
-            .is_some_and(|cn| cn.to_lowercase().contains(&query))
-        {
-          3
-        } else if spec.category.to_lowercase().contains(&query) {
-          4
-        } else {
-          return None;
-        };
-        Some((score, index, spec))
+        PaletteEntry::Command(spec)
+          .search_score(&query)
+          .map(|score| (score, index, spec))
       })
       .collect();
     matched.sort_by_key(|(score, index, _)| (*score, *index));
-    for (_, _, spec) in matched {
-      rows.push(PaletteRow::Item(spec));
-      items.push(spec);
+    if !matched.is_empty() {
+      rows.push(PaletteRow::Group {
+        index: None,
+        label: t(locale, "palette_commands").to_string(),
+        count: matched.len(),
+      });
+      for (_, _, spec) in matched {
+        rows.push(PaletteRow::Item(entries.len()));
+        entries.push(PaletteEntry::Command(spec));
+      }
     }
   } else {
-    let zh = locale == Locale::Zh;
     let mut known: Vec<&str> = Vec::new();
     for (key, index, zh_label, en_label) in CATEGORIES {
       let group: Vec<&'static CommandSpec> =
@@ -422,12 +624,12 @@ fn render_command_palette(
       known.push(key);
       rows.push(PaletteRow::Group {
         index: Some(index),
-        label: if zh { zh_label } else { en_label },
+        label: if zh { zh_label } else { en_label }.to_string(),
         count: group.len(),
       });
       for spec in group {
-        rows.push(PaletteRow::Item(spec));
-        items.push(spec);
+        rows.push(PaletteRow::Item(entries.len()));
+        entries.push(PaletteEntry::Command(spec));
       }
     }
     let rest: Vec<&'static CommandSpec> = all
@@ -437,22 +639,40 @@ fn render_command_palette(
     if !rest.is_empty() {
       rows.push(PaletteRow::Group {
         index: None,
-        label: t(locale, "palette_commands"),
+        label: t(locale, "palette_commands").to_string(),
         count: rest.len(),
       });
       for spec in rest {
-        rows.push(PaletteRow::Item(spec));
-        items.push(spec);
+        rows.push(PaletteRow::Item(entries.len()));
+        entries.push(PaletteEntry::Command(spec));
+      }
+    }
+    for (label_key, source, icon_index) in [
+      ("palette_steps", step_entries, Some("15")),
+      ("recent_files", recent_entries, Some("16")),
+      ("palette_tabs", tab_entries, Some("17")),
+    ] {
+      if source.is_empty() {
+        continue;
+      }
+      rows.push(PaletteRow::Group {
+        index: icon_index,
+        label: t(locale, label_key).to_string(),
+        count: source.len(),
+      });
+      for entry in source {
+        rows.push(PaletteRow::Item(entries.len()));
+        entries.push(entry);
       }
     }
   }
 
   let keys = ui.input().keys.clone();
   let preedit = !ui.input().preedit.is_empty();
-  let mut selected = flow.palette_selected.min(items.len().saturating_sub(1));
-  if !items.is_empty() {
+  let mut selected = flow.palette_selected.min(entries.len().saturating_sub(1));
+  if !entries.is_empty() {
     if keys.contains(&Key::Down) {
-      selected = if selected + 1 >= items.len() {
+      selected = if selected + 1 >= entries.len() {
         0
       } else {
         selected + 1
@@ -460,22 +680,23 @@ fn render_command_palette(
     }
     if keys.contains(&Key::Up) {
       selected = if selected == 0 {
-        items.len() - 1
+        entries.len() - 1
       } else {
         selected - 1
       };
     }
   }
-  let mut picked: Option<String> = None;
+  let mut picked: Option<usize> = None;
   if keys.contains(&Key::Enter) && !preedit {
-    if let Some(spec) = items.get(selected) {
-      if crate::flow::canvas::command_runnable(spec) {
-        picked = Some(spec.id.clone());
+    if let Some(entry) = entries.get(selected) {
+      if entry.runnable() {
+        picked = Some(selected);
       }
     }
   }
 
-  let mut clicked_id: Option<String> = None;
+  let mut clicked_item: Option<usize> = None;
+  let mut hovered_item: Option<usize> = None;
   let mut closed = false;
   let mut query_changed = false;
   let list_height = if rows.is_empty() {
@@ -551,7 +772,7 @@ fn render_command_palette(
                       .text_size(10.5)
                       .text_color(theme.muted_foreground);
                     ui.spacer();
-                    ui.text(format!("{} / {}", items.len(), all.len()))
+                    ui.text(format!("{} / {}", entries.len(), all.len()))
                       .mono()
                       .text_size(10.0)
                       .text_color(theme.muted_foreground);
@@ -603,7 +824,7 @@ fn render_command_palette(
                                   .text_color(theme.muted_foreground.alpha(0.55));
                               });
                             }
-                            ui.text(*label)
+                            ui.text(label.clone())
                               .text_size(11.0)
                               .text_color(theme.muted_foreground);
                             ui.spacer();
@@ -613,17 +834,30 @@ fn render_command_palette(
                               .text_color(theme.muted_foreground);
                           });
                       }
-                      PaletteRow::Item(spec) => {
+                      PaletteRow::Item(entry_index) => {
+                        let Some(entry) = entries.get(*entry_index) else {
+                          continue;
+                        };
                         let is_active = item_idx == selected;
-                        let runnable = crate::flow::canvas::command_runnable(spec);
-                        let mut label = spec.name.clone();
-                        if spec.is_plugin() {
-                          label = format!("{} ({})", label, t(locale, "palette_plugin_tag"));
-                        } else if !runnable {
-                          label = format!("{} ({})", label, t(locale, "palette_native_tag"));
+                        let runnable = entry.runnable();
+                        let mut label = entry.label();
+                        match entry {
+                          PaletteEntry::Command(spec) => {
+                            if spec.is_plugin() {
+                              label = format!("{} ({})", label, t(locale, "palette_plugin_tag"));
+                            } else if !runnable {
+                              label = format!("{} ({})", label, t(locale, "palette_native_tag"));
+                            }
+                          }
+                          _ => {}
                         }
-                        let desc =
-                          truncate_chars(&one_line(spec.description_for(locale == Locale::Zh)), 52);
+                        let desc = match entry {
+                          PaletteEntry::Command(spec) => truncate_chars(
+                            &one_line(spec.description_for(zh)),
+                            52,
+                          ),
+                          _ => truncate_chars(&one_line(&entry.description()), 46),
+                        };
                         let ((), row_resp) = ui
                           .container(
                             Style::row()
@@ -661,8 +895,11 @@ fn render_command_palette(
                               .text_size(11.5)
                               .text_color(theme.muted_foreground);
                           });
+                        if row_resp.hovered() && hovered_item.is_none() {
+                          hovered_item = Some(item_idx);
+                        }
                         if row_resp.clicked() && runnable {
-                          clicked_id = Some(spec.id.clone());
+                          clicked_item = Some(item_idx);
                         }
                         item_idx += 1;
                       }
@@ -679,7 +916,7 @@ fn render_command_palette(
                 .gap(6.0)
                 .items_center()
                 .children(|ui| {
-                  if !items.is_empty() {
+                  if !entries.is_empty() {
                     palette_keycap(ui, "↑", theme);
                     palette_keycap(ui, "↓", theme);
                     ui.text(t(locale, "palette_navigate_hint"))
@@ -708,19 +945,30 @@ fn render_command_palette(
     flow.palette_selected = 0;
     return PaletteResult::None;
   }
-  if let Some(id) = clicked_id {
-    flow.palette_selected = selected;
-    return PaletteResult::Pick(id);
+  if let Some(hovered) = hovered_item {
+    if hovered != selected {
+      flow.palette_selected = hovered;
+      ui.request_repaint();
+    }
+  }
+  if let Some(index) = clicked_item.or(picked) {
+    flow.palette_selected = index;
+    let Some(entry) = entries.get(index) else {
+      return PaletteResult::None;
+    };
+    return match entry {
+      PaletteEntry::Command(spec) => PaletteResult::PickCommand(spec.id.clone()),
+      PaletteEntry::Step { node_id, .. } => PaletteResult::FocusNode(*node_id),
+      PaletteEntry::Recent { path, .. } => PaletteResult::OpenRecent(path.clone()),
+      PaletteEntry::Tab { index, .. } => PaletteResult::SwitchTab(*index),
+    };
   }
   if closed {
     flow.close_palette();
     return PaletteResult::Close;
   }
   flow.palette_selected = selected;
-  match picked {
-    Some(id) => PaletteResult::Pick(id),
-    None => PaletteResult::None,
-  }
+  PaletteResult::None
 }
 
 fn kbd_chip(ui: &mut Ui<'_>, theme: &Theme, label: &str) {
@@ -1117,6 +1365,8 @@ pub struct NativeApp {
   pending_update_toast: Option<(String, String, bool)>,
   notice: Option<String>,
   recent_files: Vec<crate::recent::RecentFile>,
+  /// Inline tab rename `(tab index, edit buffer)` (double-click a tab).
+  tab_rename: Option<(usize, String)>,
   about_open: bool,
   help_open: bool,
   export_dialog_tab: Option<String>,
@@ -1178,6 +1428,7 @@ impl NativeApp {
       pending_update_toast: None,
       notice: None,
       recent_files: crate::recent::load(),
+      tab_rename: None,
       about_open: false,
       help_open: false,
       export_dialog_tab: None,
@@ -2269,6 +2520,9 @@ impl App for NativeApp {
             .items_center(),
         )
         .children(|ui| {
+          let mut rename_state = self.tab_rename.take();
+          let mut rename_start: Option<(usize, String)> = None;
+          let mut rename_commit: Option<(usize, String)> = None;
           for idx in 0..self.wb.tabs.len() {
             let tab = &self.wb.tabs[idx];
             let label = tab.display_title(locale);
@@ -2294,6 +2548,9 @@ impl App for NativeApp {
                 tab_style = tab_style.shadow(2.0, 1.0, theme.foreground.alpha(0.08));
               }
             }
+            let renaming_this = rename_state
+              .as_ref()
+              .is_some_and(|(rename_idx, _)| *rename_idx == idx);
             let ((), tab_resp) = ui
               .container(tab_style)
               .hover(|s| {
@@ -2304,7 +2561,19 @@ impl App for NativeApp {
                 }
               })
               .children_with_response(|ui| {
-                let mut text = ui.text(label).text_size(12.0).text_color(if active {
+                if renaming_this {
+                  if let Some((_, buffer)) = rename_state.as_mut() {
+                    let input_resp = ui
+                      .text_input(buffer)
+                      .w(120.0)
+                      .h(22.0)
+                      .response();
+                    if input_resp.submitted() {
+                      rename_commit = Some((idx, buffer.trim().to_string()));
+                    }
+                  }
+                } else {
+                let mut text = ui.text(label.clone()).text_size(12.0).text_color(if active {
                   theme.accent
                 } else {
                   theme.muted_foreground
@@ -2341,7 +2610,8 @@ impl App for NativeApp {
                     });
                   });
                 }
-                if self.wb.tabs.len() > 1 {
+                }
+                if !renaming_this && self.wb.tabs.len() > 1 {
                   if ui
                     .button("×")
                     .small()
@@ -2353,10 +2623,26 @@ impl App for NativeApp {
                   }
                 }
               });
+            if tab_resp.double_clicked() && !renaming_this {
+              rename_start = Some((idx, label.clone()));
+            }
             if tab_resp.clicked() {
               switch_tab = Some(idx);
             }
           }
+          if rename_state.is_some() && ui.input().keys.contains(&Key::Escape) {
+            rename_state = None;
+          }
+          if let Some((idx, title)) = rename_commit {
+            if idx < self.wb.tabs.len() && !title.is_empty() {
+              self.wb.tabs[idx].title = title;
+            }
+            rename_state = None;
+          }
+          if let Some((idx, label)) = rename_start {
+            rename_state = Some((idx, label));
+          }
+          self.tab_rename = rename_state;
           // Run readout (design 086): branch elapsed time + cancel sit at the
           // right end of the tab strip instead of in a canvas toolbar.
           if active_running {
@@ -2459,6 +2745,8 @@ impl App for NativeApp {
                     rows: file.data.rows.len(),
                     cols: file.data.columns,
                     delimiter: display_delimiter(&file.data.delimiter),
+                    headers: file.data.headers.clone(),
+                    preview_rows: file.data.rows.iter().take(5).cloned().collect(),
                   })
                 };
                 let window_h = ui.window_size().1;
@@ -2495,6 +2783,114 @@ impl App for NativeApp {
                     let rail_theme = ui.theme();
                     let flow = &mut self.wb.tabs[active_idx].flow;
                     render_canvas_rail(ui, flow, &rail_theme, locale);
+                  }
+
+                  // multi-select floating bar (React FlowPanel multi-selection):
+                  // `N 项 │ Ctrl C 复制 · Del 删除` centred above the dock.
+                  let selected_count = self.wb.tabs[active_idx].flow.selected_count();
+                  if selected_count >= 2 {
+                    let bar_theme = ui.theme();
+                    ui.row()
+                      .absolute()
+                      .left(0.0)
+                      .right(0.0)
+                      .bottom(dock_inset + 14.0)
+                      .justify_center()
+                      .children(|ui| {
+                        ui.row()
+                          .h(30.0)
+                          .px(12.0)
+                          .gap(8.0)
+                          .items_center()
+                          .rounded(8.0)
+                          .bg(bar_theme.surface)
+                          .border(1.0, bar_theme.border)
+                          .shadow(16.0, 4.0, bar_theme.foreground.alpha(0.12))
+                          .children(|ui| {
+                            ui.text(
+                              t(locale, "multi_selected")
+                                .replace("{count}", &selected_count.to_string()),
+                            )
+                            .font_medium()
+                            .text_size(12.0)
+                            .text_color(bar_theme.foreground);
+                            ui.container(
+                              Style::row().w(1.0).h(12.0).bg(bar_theme.border),
+                            )
+                            .children(|_| {});
+                            ui.text(t(locale, "multi_actions"))
+                              .mono()
+                              .text_size(10.5)
+                              .text_color(bar_theme.muted_foreground);
+                          });
+                      });
+                  }
+
+                  // first-step guide (React FirstStepGuide): shown on an empty
+                  // pipeline canvas until a step is added or dismissed.
+                  let has_steps = self.wb.tabs[active_idx]
+                    .flow
+                    .nodes
+                    .iter()
+                    .any(|node| node.is_step());
+                  let guide_hidden = self.wb.tabs[active_idx].flow.hide_first_guide;
+                  if !has_steps && !guide_hidden {
+                    let guide_theme = ui.theme();
+                    ui.row()
+                      .absolute()
+                      .left(0.0)
+                      .right(0.0)
+                      .top(0.0)
+                      .bottom(dock_inset + 40.0)
+                      .justify_center()
+                      .items_center()
+                      .children(|ui| {
+                        ui.column()
+                          .w(380.0)
+                          .p(18.0)
+                          .gap(10.0)
+                          .rounded(12.0)
+                          .bg(guide_theme.surface)
+                          .border(1.0, guide_theme.border)
+                          .shadow(24.0, 8.0, guide_theme.foreground.alpha(0.12))
+                          .children(|ui| {
+                            ui.text(t(locale, "first_step_title"))
+                              .font_medium()
+                              .text_size(15.0)
+                              .text_color(guide_theme.foreground);
+                            ui.text(t(locale, "first_step_desc"))
+                              .text_size(12.5)
+                              .line_height(19.0)
+                              .text_color(guide_theme.muted_foreground);
+                            ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+                              if ui
+                                .button(t(locale, "first_step_add"))
+                                .small()
+                                .primary()
+                                .clicked()
+                              {
+                                add_step_palette = true;
+                              }
+                              if ui
+                                .button(t(locale, "open_sample"))
+                                .small()
+                                .outline()
+                                .clicked()
+                              {
+                                sample_clicked = true;
+                              }
+                              ui.spacer();
+                              if ui
+                                .button(t(locale, "first_step_dismiss"))
+                                .small()
+                                .ghost()
+                                .clicked()
+                              {
+                                self.wb.tabs[active_idx].flow.hide_first_guide = true;
+                              }
+                            });
+                          });
+                      });
                   }
 
                   // bottom dock: logs / result / runs, overlaid at the bottom edge.
@@ -2566,6 +2962,26 @@ impl App for NativeApp {
 
       // Command palette overlay (Ctrl+F / menu-bar field), anchored under the
       // title bar and centred like the React shell's CommandPalette.
+      let palette_tabs: Vec<(String, String)> = self
+        .wb
+        .tabs
+        .iter()
+        .enumerate()
+        .map(|(index, tab)| {
+          let detail = tab
+            .file
+            .as_ref()
+            .map(|file| file.path.clone())
+            .unwrap_or_else(|| {
+              if index == active_idx {
+                t(locale, "tab_current").to_string()
+              } else {
+                String::new()
+              }
+            });
+          (tab.display_title(locale), detail)
+        })
+        .collect();
       let palette_result =
         if self.wb.tabs[active_idx].flow.palette_open && !ui.is_dialog_open(SETTINGS_DIALOG_KEY) {
           let theme = ui.theme();
@@ -2574,16 +2990,35 @@ impl App for NativeApp {
             locale,
             &theme,
             &mut self.wb.tabs[active_idx].flow,
+            &self.recent_files,
+            &palette_tabs,
             self.wb.simple_mode || window_width < 960.0,
           )
         } else {
           PaletteResult::None
         };
       match palette_result {
-        PaletteResult::Pick(id) => {
+        PaletteResult::PickCommand(id) => {
           self.wb.tabs[active_idx].flow.pick_palette_command(&id);
           self.wb.tabs[active_idx].flow.take_changed();
           self.wb.invalidate_result(active_idx);
+          ui.request_repaint();
+        }
+        PaletteResult::FocusNode(node_id) => {
+          let flow = &mut self.wb.tabs[active_idx].flow;
+          flow.close_palette();
+          flow.focus_node(node_id);
+          flow.take_changed();
+          ui.request_repaint();
+        }
+        PaletteResult::OpenRecent(path) => {
+          self.wb.tabs[active_idx].flow.close_palette();
+          recent_open = Some(path);
+          ui.request_repaint();
+        }
+        PaletteResult::SwitchTab(index) => {
+          self.wb.tabs[active_idx].flow.close_palette();
+          switch_tab = Some(index);
           ui.request_repaint();
         }
         PaletteResult::Close => {

@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use cpui::{Key, KeyCode, Side, Style, Ui};
+use cpui::{Key, KeyCode, Style, Ui};
 use easycsv_core::config::AppConfig;
 use easycsv_core::update::UpdateInfo;
 
@@ -400,11 +400,51 @@ pub fn render_settings_dialog(
   let mut open_url: Option<String> = None;
   let mut reset_shortcuts_clicked = false;
 
-  ui.sheet(SETTINGS_DIALOG_KEY)
-    .title(t(locale, "settings_title"))
-    .side(Side::Right)
-    .size(760.0)
+  // React SettingsDialog: a wide centred modal over a dim scrim (960×620,
+  // 56% of the window size), group directory on the left, scrolling content
+  // column on the right. CPUI's `dialog` is capped at ~480px, so the panel is
+  // drawn as an absolute stack overlay while `is_dialog_open` keeps modal
+  // shortcut suppression/state in sync.
+  ui.stack().absolute().inset(0.0).children(|ui| {
+    ui.container(
+      Style::column()
+        .w_fill()
+        .h_fill()
+        .bg(theme.foreground.alpha(0.28)),
+    )
     .children(|ui| {
+      ui.row()
+        .w_fill()
+        .h_fill()
+        .justify_center()
+        .items_center()
+        .children(|ui| {
+          ui.column()
+            .w(960.0)
+            .h(620.0)
+            .p(16.0)
+            .gap(10.0)
+            .rounded(12.0)
+            .bg(theme.background)
+            .border(1.0, theme.border)
+            .shadow(40.0, 16.0, theme.foreground.alpha(0.22))
+            .children(|ui| {
+              ui.row().w_fill().items_center().children(|ui| {
+                ui.text(t(locale, "settings_title"))
+                  .font_medium()
+                  .text_size(15.0)
+                  .text_color(theme.foreground);
+                ui.spacer();
+                if ui
+                  .button("×")
+                  .small()
+                  .ghost()
+                  .tooltip(t(locale, "convert_close"))
+                  .clicked()
+                {
+                  close_clicked = true;
+                }
+              });
       if state.loading {
         ui.row().gap(8).items_center().children(|ui| {
           let _ = ui.spinner();
@@ -493,7 +533,10 @@ pub fn render_settings_dialog(
           close_clicked = true;
         }
       });
+            });
+        });
     });
+  });
 
   if reset_clicked && state.loaded {
     state.reset_defaults();
@@ -521,10 +564,9 @@ pub fn render_settings_dialog(
     ui.request_repaint_after(SETTINGS_WRITE_DEBOUNCE);
   }
 
-  let dismissed = ui.dialog_dismissed(SETTINGS_DIALOG_KEY) && !escape_cancelled_recording;
+  let dismissed = ui.input().keys.contains(&Key::Escape) && !escape_cancelled_recording;
   if escape_cancelled_recording {
-    // Escape only cancelled recording; keep the settings sheet open.
-    ui.open_dialog(SETTINGS_DIALOG_KEY);
+    // Escape only cancelled recording; keep the settings modal open.
   }
   if (close_clicked || dismissed) && state.loaded {
     if state.queue.flush() {

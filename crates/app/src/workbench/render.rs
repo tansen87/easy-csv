@@ -372,38 +372,132 @@ fn render_logs(
     });
 }
 
+/// Escape one CSV cell for clipboard export.
+fn csv_cell(cell: &str) -> String {
+  if cell.contains(',') || cell.contains('"') || cell.contains('\n') || cell.contains('\r') {
+    format!("\"{}\"", cell.replace('"', "\"\""))
+  } else {
+    cell.to_string()
+  }
+}
+
+/// Serialize the result table as CSV (used when `execution.output` is empty).
+pub fn table_to_csv(headers: &[String], rows: &[Vec<String>]) -> String {
+  let mut lines = Vec::with_capacity(rows.len() + 1);
+  if !headers.is_empty() {
+    lines.push(headers.iter().map(|cell| csv_cell(cell)).collect::<Vec<_>>().join(","));
+  }
+  for row in rows {
+    lines.push(row.iter().map(|cell| csv_cell(cell)).collect::<Vec<_>>().join(","));
+  }
+  lines.join("\n")
+}
+
+/// Serialize the result table as a pipe table Markdown block.
+pub fn table_to_markdown(headers: &[String], rows: &[Vec<String>]) -> String {
+  if headers.is_empty() {
+    return String::new();
+  }
+  let escape = |cell: &str| cell.replace('|', "\\|").replace('\n', "<br>");
+  let mut lines = Vec::new();
+  lines.push(format!(
+    "| {} |",
+    headers.iter().map(|cell| escape(cell)).collect::<Vec<_>>().join(" | ")
+  ));
+  lines.push(format!(
+    "| {} |",
+    headers.iter().map(|_| "---").collect::<Vec<_>>().join(" | ")
+  ));
+  for row in rows {
+    let cells: Vec<String> = (0..headers.len())
+      .map(|index| escape(row.get(index).map(String::as_str).unwrap_or("")))
+      .collect();
+    lines.push(format!("| {} |", cells.join(" | ")));
+  }
+  lines.join("\n")
+}
+
 fn render_result(
   ui: &mut Ui<'_>,
   tab: &mut crate::workbench::TabState,
   locale: Locale,
 ) -> bool {
   let mut export_request = false;
+  let theme = ui.theme();
   if let Some(error) = &tab.run_error {
     ui.heading(format_args!("{}:", t(locale, "run_failed")));
     ui.text(error).muted();
     return false;
   }
+  // Result meta: numbered step chain (01 › 02 › 03), like the React result
+  // branch header. Native runs have a single branch, so no branch tabs yet.
+  let chain: String = tab
+    .flow
+    .step_order()
+    .into_iter()
+    .filter_map(|id| {
+      tab
+        .flow
+        .nodes
+        .iter()
+        .find(|node| node.id == id)
+        .map(|node| {
+          easycsv_core::commands::find_command(&node.command_id)
+            .map(|spec| spec.name.clone())
+            .unwrap_or_else(|| node.command_id.clone())
+        })
+    })
+    .take(6)
+    .enumerate()
+    .map(|(index, name)| format!("{:02} {}", index + 1, name))
+    .collect::<Vec<_>>()
+    .join(" › ");
   if tab.show_result {
     if let Some(result) = &tab.result {
       if !result.execution.success {
         ui.heading(format_args!("{}:", t(locale, "run_failed")));
         ui.text(&result.execution.error).muted();
       } else if let Some(table) = &result.table {
-        ui.row().gap(10).items_center().children(|ui| {
+        let meta = format!(
+          "{} × {} · {} {}",
+          table.total_rows,
+          table.headers.len(),
+          t(locale, "elapsed"),
+          format!("{:.1}ms", result.elapsed_ms as f64)
+        );
+        if !chain.is_empty() {
+          ui.text(chain.clone())
+            .mono()
+            .text_size(10.5)
+            .text_color(theme.muted_foreground);
+        }
+        ui.row().w_fill().gap(8).items_center().children(|ui| {
           ui.badge(format_args!(
             "{} {}",
             table.total_rows,
             t(locale, "result_rows")
           ))
           .primary();
-          ui.text(format_args!(
-            "{} {:.1}ms",
-            t(locale, "elapsed"),
-            result.elapsed_ms as f64
-          ))
-          .text_sm()
-          .muted();
+          ui.text(meta.clone()).text_sm().muted();
+          if table.truncated {
+            ui.text(t(locale, "result_truncated")).text_sm().muted();
+          }
           ui.spacer();
+          let copy_label = format!("{} ▾", t(locale, "result_copy"));
+          let copy_btn = ui.button(copy_label).small().outline().response();
+          ui.dropdown_menu(&copy_btn).children(|ui| {
+            if ui.menu_item("CSV").clicked() {
+              let content = if result.execution.output.trim().is_empty() {
+                table_to_csv(&table.headers, &table.rows)
+              } else {
+                result.execution.output.clone()
+              };
+              ui.copy_text(content);
+            }
+            if ui.menu_item("Markdown").clicked() {
+              ui.copy_text(table_to_markdown(&table.headers, &table.rows));
+            }
+          });
           if !result.execution.output.is_empty()
             && ui
               .button(t(locale, "export_csv"))
@@ -423,9 +517,6 @@ fn render_result(
             tab.show_result = false;
           }
         });
-        if table.truncated {
-          ui.text(t(locale, "result_truncated")).text_sm().muted();
-        }
         render_table(ui, &table.headers, &table.rows, locale);
       } else if let Some(error) = &result.parse_error {
         ui.heading(format_args!("{}:", t(locale, "parse_failed")));

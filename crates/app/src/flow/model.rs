@@ -8,8 +8,8 @@ use super::snapshot::CardSnapshot;
 
 pub type NodeId = u64;
 
-pub const INPUT_NODE_W: f32 = 232.0;
-pub const INPUT_NODE_H: f32 = 88.0;
+pub const INPUT_NODE_W: f32 = 500.0;
+pub const INPUT_NODE_H: f32 = 236.0;
 pub const FILTER_NODE_W: f32 = 220.0;
 pub const FILTER_NODE_H: f32 = 88.0;
 pub const NODE_R: f32 = 10.0;
