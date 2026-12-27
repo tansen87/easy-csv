@@ -41,6 +41,8 @@ pub struct FlowNode {
   pub expression: String,
   /// Command id from `easycsv_core::commands` when `kind == Command`.
   pub command_id: String,
+  /// Optional user-renamed step title (falls back to the command name).
+  pub label: String,
   /// Parameter values keyed by `ParamSpec::name` (flags store `"true"` / `""`).
   pub params: BTreeMap<String, String>,
 }
@@ -53,6 +55,7 @@ impl FlowNode {
       pos,
       expression: String::new(),
       command_id: String::new(),
+      label: String::new(),
       params: BTreeMap::new(),
     }
   }
@@ -64,6 +67,7 @@ impl FlowNode {
       pos,
       expression: String::new(),
       command_id: String::new(),
+      label: String::new(),
       params: BTreeMap::new(),
     }
   }
@@ -75,7 +79,21 @@ impl FlowNode {
       pos,
       expression: String::new(),
       command_id: spec.id.clone(),
+      label: String::new(),
       params: spec.default_params(),
+    }
+  }
+
+  /// Title shown on the step card: user label when set, otherwise command name.
+  pub fn display_title(&self) -> String {
+    if !self.label.trim().is_empty() {
+      self.label.trim().to_string()
+    } else if self.kind == NodeKind::Command {
+      easycsv_core::commands::find_command(&self.command_id)
+        .map(|spec| spec.name.clone())
+        .unwrap_or_else(|| self.command_id.clone())
+    } else {
+      self.command_name().to_string()
     }
   }
 

@@ -244,6 +244,24 @@ fn render_canvas_rail(ui: &mut Ui<'_>, flow: &mut FlowState, theme: &Theme, loca
       ) {
         flow.tool = Tool::Pan;
       }
+      if rail_button(
+        ui,
+        theme,
+        if flow.canvas_locked {
+          IconName::Lock
+        } else {
+          IconName::Unlock
+        },
+        if flow.canvas_locked {
+          t(locale, "canvas_unlock")
+        } else {
+          t(locale, "canvas_lock")
+        },
+        flow.canvas_locked,
+        true,
+      ) {
+        flow.canvas_locked = !flow.canvas_locked;
+      }
       ui.container(Style::row().w(18.0).h(1.0).bg(theme.border))
         .children(|_| {});
       let ((), more_resp) = ui
@@ -2907,11 +2925,12 @@ impl App for NativeApp {
                 ui.stack().w_fill().fill().children(|ui| {
                   // canvas: full-bleed warm desk (--canvas-bg), no rounded card border.
                   ui.stack().w_fill().fill().children(|ui| {
+                    let canvas_locked = active_running || self.wb.tabs[active_idx].flow.canvas_locked;
                     flow_changed = self.wb.tabs[active_idx].flow.ui(
                       ui,
                       locale,
                       flow_info.as_ref(),
-                      active_running,
+                      canvas_locked,
                       self.wb.view_text_focused,
                       dock_inset,
                     );

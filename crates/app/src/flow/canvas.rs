@@ -185,6 +185,8 @@ pub struct FlowState {
   panel_offset: (f32, f32),
   /// Active popover header drag: `((pointer_x, pointer_y), offset_at_press)`.
   panel_drag: Option<((f32, f32), (f32, f32))>,
+  /// Inline rename in progress for a step node: `(node id, draft title)`.
+  node_rename: Option<(NodeId, String)>,
   notice: Option<(String, Instant)>,
   edit_group: Option<(NodeId, Instant)>,
   control_rects: Vec<Rect>,
@@ -198,6 +200,8 @@ pub struct FlowState {
   pub show_legend: bool,
   /// Dismissed the empty-canvas first-step guide card.
   pub hide_first_guide: bool,
+  /// User-locked canvas (rail lock toggle): blocks editing gestures/shortcuts.
+  pub canvas_locked: bool,
   pub bottom_inset: f32,
   run_requested: bool,
   graph_changed: bool,
@@ -246,6 +250,7 @@ impl FlowState {
       panel_editing: None,
       panel_offset: (0.0, 0.0),
       panel_drag: None,
+      node_rename: None,
       notice: None,
       edit_group: None,
       control_rects: Vec::new(),
@@ -255,6 +260,7 @@ impl FlowState {
       show_dots: true,
       show_legend: true,
       hide_first_guide: false,
+      canvas_locked: false,
       bottom_inset: 0.0,
       run_requested: false,
       graph_changed: false,
@@ -286,6 +292,9 @@ impl FlowState {
     self.palette_selected = 0;
     self.panel_node = None;
     self.panel_editing = None;
+    self.panel_offset = (0.0, 0.0);
+    self.panel_drag = None;
+    self.node_rename = None;
     self.notice = None;
     self.edit_group = None;
     self.control_rects.clear();
@@ -859,6 +868,7 @@ impl FlowState {
           "pos": [node.pos.0, node.pos.1],
           "expression": node.expression,
           "commandId": node.command_id,
+          "label": node.label,
           "params": params,
         })
       })
@@ -938,12 +948,18 @@ impl FlowState {
           }
         }
       }
+      let label = raw
+        .get("label")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
       nodes.push(FlowNode {
         id,
         kind,
         pos: (x, y),
         expression,
         command_id,
+        label,
         params,
       });
     }
@@ -1402,6 +1418,7 @@ impl FlowState {
     let mut requested_panel: Option<NodeId> = None;
     let mut duplicate_node: Option<NodeId> = None;
     let mut delete_node: Option<NodeId> = None;
+    let mut rename_node_request: Option<NodeId> = None;
     let mut panel_close = false;
     let mut param_edits: Vec<(NodeId, String, String)> = Vec::new();
     let mut panel_edit_request: Option<String> = None;
@@ -1688,6 +1705,12 @@ impl FlowState {
                 }
                 NodeKind::Command => {
                   let title = self.nodes[i].command_id.clone();
+                  let display_title = self.nodes[i].display_title();
+                  let rename_buffer = self
+                    .node_rename
+                    .as_ref()
+                    .filter(|(node_id, _)| *node_id == id)
+                    .map(|(_, buffer)| buffer.clone());
                   let zh = locale == Locale::Zh;
                   let missing = self.nodes[i].params.clone();
                   let spec = commands::find_command(&title);
@@ -1708,10 +1731,29 @@ impl FlowState {
                     .ring(ring, ring_color)
                     .shadow(6.0, 1.0, card_shadow)
                     .children(|ui| {
-                      ui.text(title.clone())
-                        .font_medium()
-                        .text_size(12.5)
-                        .text_color(theme.foreground);
+                      if let Some(mut buffer) = rename_buffer {
+                        let input_resp = ui
+                          .text_input(&mut buffer)
+                          .w_fill()
+                          .h(24.0)
+                          .autofocus()
+                          .response();
+                        if input_resp.changed() {
+                          self.node_rename = Some((id, buffer.clone()));
+                        }
+                        if input_resp.submitted() && !keys.contains(&Key::Escape) {
+                          self.nodes[i].label = buffer.trim().to_string();
+                          self.node_rename = None;
+                          changed = true;
+                        }
+                      } else {
+                        ui.text(display_title.clone())
+                          .w_fill()
+                          .truncate()
+                          .font_medium()
+                          .text_size(12.5)
+                          .text_color(theme.foreground);
+                      }
                       if !missing_required.is_empty() {
                         ui.text(format!(
                           "{}: {}",
@@ -1811,6 +1853,32 @@ impl FlowState {
                         delete_node = Some(id);
                       }
                     });
+                    // Rename action (React PipelineStepNode pencil button).
+                    let ((), rename_resp) = ui
+                      .container(
+                        Style::row()
+                          .absolute()
+                          .right(68.0)
+                          .top(-29.0)
+                          .w(30.0)
+                          .h(26.0)
+                          .items_center()
+                          .justify_center()
+                          .rounded(6.0)
+                          .bg(theme.surface)
+                          .border(1.0, theme.border),
+                      )
+                      .hover(|s| s.bg(theme.accent.alpha(0.10)))
+                      .children_with_response(|ui| {
+                        ui.icon(IconName::Edit)
+                          .size(14.0)
+                          .text_color(theme.muted_foreground);
+                      });
+                    control_rects.push(rename_resp.rect());
+                    ui.tooltip(&rename_resp, t(locale, "node_rename"));
+                    if rename_resp.clicked() {
+                      rename_node_request = Some(id);
+                    }
                   }
                 }
               });
@@ -2415,6 +2483,13 @@ impl FlowState {
       self.delete_node(id);
       changed = true;
     }
+    if let Some(id) = rename_node_request {
+      let current = self
+        .node_by_id(id)
+        .map(|node| node.display_title())
+        .unwrap_or_default();
+      self.node_rename = Some((id, current));
+    }
     if panel_close {
       self.panel_node = None;
       self.panel_editing = None;
@@ -2456,7 +2531,7 @@ impl FlowState {
     let has_shortcut = |shortcut: Shortcut| shortcuts.contains(&shortcut);
     let ctrl_f = has_shortcut(Shortcut::command('f'));
     let esc = keys.contains(&Key::Escape);
-    let editing_text = editing_node.is_some() || external_text_focus;
+    let editing_text = editing_node.is_some() || external_text_focus || self.node_rename.is_some();
 
     if ctrl_f && !locked {
       self.palette_open = !self.palette_open;
@@ -2470,7 +2545,10 @@ impl FlowState {
       changed = true;
     }
     if esc {
-      if self.palette_open {
+      if self.node_rename.is_some() {
+        self.node_rename = None;
+        changed = true;
+      } else if self.palette_open {
         if !self.palette_query.is_empty() {
           self.palette_query.clear();
           self.palette_selected = 0;
