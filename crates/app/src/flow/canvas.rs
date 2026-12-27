@@ -181,6 +181,10 @@ pub struct FlowState {
   pub palette_selected: usize,
   panel_node: Option<NodeId>,
   panel_editing: Option<String>,
+  /// User-dragged offset of the parameter popover relative to its anchor.
+  panel_offset: (f32, f32),
+  /// Active popover header drag: `((pointer_x, pointer_y), offset_at_press)`.
+  panel_drag: Option<((f32, f32), (f32, f32))>,
   notice: Option<(String, Instant)>,
   edit_group: Option<(NodeId, Instant)>,
   control_rects: Vec<Rect>,
@@ -240,6 +244,8 @@ impl FlowState {
       palette_selected: 0,
       panel_node: None,
       panel_editing: None,
+      panel_offset: (0.0, 0.0),
+      panel_drag: None,
       notice: None,
       edit_group: None,
       control_rects: Vec::new(),
@@ -558,6 +564,10 @@ impl FlowState {
   pub fn open_panel(&mut self, id: NodeId) {
     if self.is_step(id) {
       self.select_only(id);
+      if self.panel_node != Some(id) {
+        self.panel_offset = (0.0, 0.0);
+        self.panel_drag = None;
+      }
       self.panel_node = Some(id);
       self.panel_editing = self
         .node_by_id(id)
@@ -1847,12 +1857,27 @@ impl FlowState {
               let panel_w = 480.0_f32.min((self.canvas_size.0 - 16.0).max(280.0));
               let panel_h = (self.canvas_size.1 - 16.0).clamp(260.0, 560.0);
               let gap = 12.0;
+              // Popover drag state: track the pointer while the header is held.
+              let pointer_global = ui.input().pointer;
+              if let Some((start_pointer, start_offset)) = self.panel_drag {
+                if ui.input().down {
+                  if let Some(p) = pointer_global {
+                    self.panel_offset = (
+                      start_offset.0 + p.0 - start_pointer.0,
+                      start_offset.1 + p.1 - start_pointer.1,
+                    );
+                  }
+                } else {
+                  self.panel_drag = None;
+                }
+              }
+              let (off_x, off_y) = self.panel_offset;
               let mut left = nx + node_w * self.view_zoom + gap;
               if left + panel_w > self.canvas_size.0 - 8.0 {
                 left = nx - panel_w - gap;
               }
-              let left = left.clamp(8.0, (self.canvas_size.0 - panel_w - 8.0).max(8.0));
-              let top = ny.clamp(8.0, (self.canvas_size.1 - panel_h - 8.0).max(8.0));
+              let left = (left + off_x).clamp(8.0, (self.canvas_size.0 - panel_w - 8.0).max(8.0));
+              let top = (ny + off_y).clamp(8.0, (self.canvas_size.1 - 96.0).max(8.0));
               let header_h = 40.0;
               let footer_h = 52.0;
               let body_h = (panel_h - header_h - footer_h - 2.0).max(80.0);
@@ -1952,15 +1977,21 @@ impl FlowState {
                   )
                   .overflow_hidden()
                   .children(|ui| {
-                    // Header: title, command id (when it differs), close icon.
-                    ui.row()
-                      .w_fill()
-                      .h(header_h)
-                      .pl(14.0)
-                      .pr(8.0)
-                      .gap(8.0)
-                      .items_center()
-                      .children(|ui| {
+                    // Header: title, command id (when it differs), close icon. Dragging
+                    // the header moves the popover; the offset is anchored to
+                    // the default position and clamped inside the canvas.
+                    let ((), header_resp) = ui
+                      .container(
+                        Style::row()
+                          .w_fill()
+                          .h(header_h)
+                          .pl(14.0)
+                          .pr(8.0)
+                          .gap(8.0)
+                          .items_center(),
+                      )
+                      .hover(|s| s.bg(theme.foreground.alpha(0.03)))
+                      .children_with_response(|ui| {
                         ui.text(spec.name.clone())
                           .font_medium()
                           .text_size(13.0)
@@ -1986,6 +2017,19 @@ impl FlowState {
                           panel_close = true;
                         }
                       });
+                    control_rects.push(header_resp.rect());
+                    if header_resp.hovered() || self.panel_drag.is_some() {
+                      ui.set_cursor(if self.panel_drag.is_some() {
+                        CursorIcon::Grabbing
+                      } else {
+                        CursorIcon::Grab
+                      });
+                    }
+                    if header_resp.pressed() && self.panel_drag.is_none() {
+                      if let Some(p) = pointer_global {
+                        self.panel_drag = Some((p, self.panel_offset));
+                      }
+                    }
                     ui.container(Style::row().w_fill().h(1.0).bg(hairline))
                       .children(|_| {});
 
