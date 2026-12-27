@@ -48,6 +48,13 @@ pub struct AppConfig {
   /// validation; this is only an opaque blob so a new shortcut never needs a
   /// migration. `None` → the built-in defaults.
   pub shortcuts: Option<String>,
+  /// Native shell appearance preference: `"system"` (default), `"light"`, `"dark"`.
+  pub appearance: Option<String>,
+  /// Native shell language preference: `"system"` (default), `"zh"`, `"en"`.
+  pub language: Option<String>,
+  /// Brand accent preset: `"ink"` (default), `"teal"`, `"clay"`, `"graphite"`,
+  /// `"pink"`, `"purple"`, `"olive"`, `"indigo"`.
+  pub accent: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -66,6 +73,9 @@ impl Default for AppConfig {
       log_retention_days: None,
       auto_show_log_panel: None,
       shortcuts: None,
+      appearance: None,
+      language: None,
+      accent: None,
     }
   }
 }
@@ -559,6 +569,9 @@ pub fn load_config() -> Result<AppConfig, String> {
   let log_retention_days = get_config_string("log_retention_days").and_then(|v| v.parse().ok());
   let auto_show_log_panel = get_config_string("auto_show_log_panel").and_then(|v| v.parse().ok());
   let shortcuts = get_config_string("shortcuts");
+  let appearance = get_config_string("appearance");
+  let language = get_config_string("language");
+  let accent = get_config_string("accent");
 
   Ok(AppConfig {
     default_delimiter: default_delimiter.or(default.default_delimiter),
@@ -575,6 +588,9 @@ pub fn load_config() -> Result<AppConfig, String> {
     log_retention_days: log_retention_days.or(default.log_retention_days),
     auto_show_log_panel: auto_show_log_panel.or(default.auto_show_log_panel),
     shortcuts: shortcuts.or(default.shortcuts),
+    appearance: appearance.or(default.appearance),
+    language: language.or(default.language),
+    accent: accent.or(default.accent),
   })
 }
 
@@ -622,6 +638,15 @@ pub fn save_config(config: &AppConfig) -> Result<(), String> {
   }
   if let Some(ref v) = config.shortcuts {
     set_config_string("shortcuts", v)?;
+  }
+  if let Some(ref v) = config.appearance {
+    set_config_string("appearance", v)?;
+  }
+  if let Some(ref v) = config.language {
+    set_config_string("language", v)?;
+  }
+  if let Some(ref v) = config.accent {
+    set_config_string("accent", v)?;
   }
   Ok(())
 }

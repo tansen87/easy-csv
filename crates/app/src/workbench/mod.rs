@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use cpui::IconName;
 use easycsv_core::csv::{CsvData, ParsedTable};
 use easycsv_core::logs::LogAppendEntry;
 use easycsv_core::pipeline::{ExecutionResult, PipelineCommand};
@@ -30,11 +31,13 @@ pub enum ViewPanel {
 }
 
 impl ViewPanel {
+  /// Same order as the React rail (version, profile, variables, then the
+  /// native-only lineage panel; AI is not ported yet).
   pub const ALL: [ViewPanel; 4] = [
-    ViewPanel::Profile,
     ViewPanel::Versions,
-    ViewPanel::Lineage,
+    ViewPanel::Profile,
     ViewPanel::Variables,
+    ViewPanel::Lineage,
   ];
 
   pub fn title_key(self) -> &'static str {
@@ -46,12 +49,13 @@ impl ViewPanel {
     }
   }
 
-  pub fn short_key(self) -> &'static str {
+  /// Lucide-equivalent rail icons: History / Table / Braces / GitBranch.
+  pub fn icon(self) -> IconName {
     match self {
-      ViewPanel::Profile => "view_profile_short",
-      ViewPanel::Versions => "view_versions_short",
-      ViewPanel::Lineage => "view_lineage_short",
-      ViewPanel::Variables => "view_variables_short",
+      ViewPanel::Profile => IconName::Table,
+      ViewPanel::Versions => IconName::History,
+      ViewPanel::Lineage => IconName::GitBranch,
+      ViewPanel::Variables => IconName::Braces,
     }
   }
 }
@@ -338,6 +342,12 @@ pub struct Workbench {
   pub log_scope_all: bool,
   pub log_search: String,
   pub dock_open: bool,
+  /// Dragged / stored height of the bottom dock drawer (default 260, min 160).
+  pub dock_height: f32,
+  /// Drawer expanded to the full canvas column (React BottomDock maximize).
+  pub dock_maximized: bool,
+  /// Active resize drag: `(pointer_y_at_press, height_at_press)`.
+  pub dock_drag_start: Option<(f32, f32)>,
   pub simple_mode: bool,
   pub view_panel: Option<ViewPanel>,
   pub view_text_focused: bool,
@@ -441,6 +451,9 @@ impl Workbench {
       log_scope_all: false,
       log_search: String::new(),
       dock_open: true,
+      dock_height: 260.0,
+      dock_maximized: false,
+      dock_drag_start: None,
       simple_mode: false,
       view_panel: None,
       view_text_focused: false,

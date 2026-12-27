@@ -35,6 +35,224 @@ use crate::workbench::{
   DockTab, LogLevel, RunPhase, ViewPanel, Workbench, one_line, parse_versions,
 };
 
+const ABOUT_DIALOG_KEY: &str = "about-dialog";
+const HELP_DIALOG_KEY: &str = "help-dialog";
+
+/// Title-bar menu trigger (MainMenu): 12px medium accent label, px-3 py-1.5,
+/// rounded-md, hover accent/10. Keeps CPUI's dropdown_menu behaviour while
+/// matching the React menu-bar typography/colour.
+fn menu_trigger<'a>(
+  ui: &mut Ui<'a>,
+  theme: &Theme,
+  label: &str,
+  enabled: bool,
+  accent: bool,
+) -> Response {
+  let color = if !enabled {
+    theme.foreground.alpha(0.40)
+  } else if accent {
+    theme.accent
+  } else {
+    theme.muted_foreground
+  };
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .h(26.0)
+        .px(12.0)
+        .items_center()
+        .rounded(6.0),
+    )
+    .hover(|s| {
+      if enabled {
+        s.bg(theme.accent.alpha(0.10))
+      } else {
+        s
+      }
+    })
+    .children_with_response(|ui| {
+      ui.text(label)
+        .text_size(12.0)
+        .font_medium()
+        .text_color(color);
+    });
+  resp
+}
+
+/// 28px accent icon button in the title bar's right group (command search,
+/// bottom dock, sidebar, settings): accent icon, accent/10 hover, accent/12
+/// wash when its panel/dialog is active.
+fn title_icon_button(
+  ui: &mut Ui<'_>,
+  theme: &Theme,
+  icon: IconName,
+  tooltip: &str,
+  active: bool,
+  enabled: bool,
+) -> bool {
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .w(28.0)
+        .h(28.0)
+        .items_center()
+        .justify_center()
+        .rounded(6.0)
+        .bg(if active {
+          theme.accent.alpha(0.12)
+        } else {
+          theme.background.alpha(0.0)
+        }),
+    )
+    .hover(|s| {
+      if enabled && !active {
+        s.bg(theme.accent.alpha(0.10))
+      } else {
+        s
+      }
+    })
+    .children_with_response(|ui| {
+      ui.icon(icon).size(16.0).text_color(if enabled {
+        theme.accent
+      } else {
+        theme.foreground.alpha(0.35)
+      });
+    });
+  ui.tooltip(&resp, tooltip);
+  enabled && resp.clicked()
+}
+
+fn rail_button(
+  ui: &mut Ui<'_>,
+  theme: &Theme,
+  icon: IconName,
+  tooltip: &str,
+  active: bool,
+  enabled: bool,
+) -> bool {
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .w(26.0)
+        .h(26.0)
+        .items_center()
+        .justify_center()
+        .rounded(5.0)
+        .bg(if active {
+          theme.accent.alpha(0.12)
+        } else {
+          theme.surface.alpha(0.0)
+        }),
+    )
+    .hover(|s| {
+      if active {
+        s
+      } else {
+        s.bg(theme.muted.alpha(0.60))
+      }
+    })
+    .children_with_response(|ui| {
+      ui.icon(icon).size(15.0).text_color(if !enabled {
+        theme.muted_foreground.alpha(0.45)
+      } else if active {
+        theme.accent
+      } else {
+        theme.muted_foreground
+      });
+    });
+  ui.tooltip(&resp, tooltip);
+  enabled && resp.clicked()
+}
+
+/// Canvas tools rail (React FlowPanel, design 033): 34px floating card at the
+/// left edge, vertically centred: box-select / pan toggle, divider, more menu
+/// (fit canvas, zoom reset, dot grid). Replaces the old top toolbar row.
+fn render_canvas_rail(ui: &mut Ui<'_>, flow: &mut FlowState, theme: &Theme, locale: Locale) {
+  let dark = crate::theme::is_dark(theme);
+  ui.container(
+    Style::row()
+      .absolute()
+      .left(8.0)
+      .top(0.0)
+      .bottom(0.0)
+      .w(34.0)
+      .justify_center(),
+  )
+  .children(|ui| {
+    ui.container(
+      Style::column()
+        .w(34.0)
+        .p(3.0)
+        .gap(2.0)
+        .items_center()
+        .rounded(9.0)
+        .bg(theme.surface)
+        .border(1.0, theme.border)
+        .shadow(
+          if dark { 0.0 } else { 2.0 },
+          if dark { 0.0 } else { 1.0 },
+          theme.foreground.alpha(0.05),
+        ),
+    )
+    .children(|ui| {
+      if rail_button(
+        ui,
+        theme,
+        IconName::SquareCheck,
+        t(locale, "canvas_tool_select"),
+        flow.tool == Tool::Marquee,
+        true,
+      ) {
+        flow.tool = Tool::Marquee;
+      }
+      if rail_button(
+        ui,
+        theme,
+        IconName::Move,
+        t(locale, "canvas_tool_pan"),
+        flow.tool == Tool::Pan,
+        true,
+      ) {
+        flow.tool = Tool::Pan;
+      }
+      ui.container(Style::row().w(18.0).h(1.0).bg(theme.border))
+        .children(|_| {});
+      let ((), more_resp) = ui
+        .container(
+          Style::row()
+            .w(26.0)
+            .h(26.0)
+            .items_center()
+            .justify_center()
+            .rounded(5.0),
+        )
+        .hover(|s| s.bg(theme.muted.alpha(0.60)))
+        .children_with_response(|ui| {
+          ui.icon(IconName::More)
+            .size(15.0)
+            .text_color(theme.muted_foreground);
+        });
+      ui.tooltip(&more_resp, t(locale, "canvas_tools"));
+      ui.dropdown_menu(&more_resp).children(|ui| {
+        if ui.menu_item(t(locale, "canvas_fit")).clicked() {
+          flow.fit_view();
+        }
+        if ui.menu_item(t(locale, "canvas_zoom_reset")).clicked() {
+          flow.reset_zoom();
+        }
+        ui.menu_separator();
+        if ui
+          .menu_item(t(locale, "canvas_dots"))
+          .checked(flow.show_dots)
+          .clicked()
+        {
+          flow.show_dots = !flow.show_dots;
+        }
+      });
+    });
+  });
+}
+
 /// Title-bar close button, 46x36 like the React shell's `.titlebar-btn--close`.
 struct TitleCloseButton;
 
@@ -505,8 +723,28 @@ fn render_command_palette(
   }
 }
 
-/// React shell's EmptyState (design 032): copy + actions on the left, a small
-/// real sample table on the right, centred in whatever canvas space is left.
+fn kbd_chip(ui: &mut Ui<'_>, theme: &Theme, label: &str) {
+  ui.container(
+    Style::row()
+      .h(18.0)
+      .min_w(18.0)
+      .px(6.0)
+      .items_center()
+      .justify_center()
+      .rounded(4.0)
+      .bg(theme.muted)
+      .border(1.0, theme.border),
+  )
+  .children(|ui| {
+    ui.text(label)
+      .mono()
+      .text_size(11.0)
+      .text_color(theme.foreground);
+  });
+}
+
+/// React shell's EmptyState (design 032): copy + actions on the left, a paper
+/// sample table with its pipeline strip on the right, centred in the page.
 fn render_empty_state(
   ui: &mut Ui<'_>,
   locale: Locale,
@@ -515,6 +753,7 @@ fn render_empty_state(
   sample_clicked: &mut bool,
   open_clicked: &mut bool,
 ) {
+  let _ = fallback_delimiter;
   const ROWS: [(&str, &str, &str, &str); 8] = [
     ("2026-07-01", "西南", "服饰", "14,447.65"),
     ("2026-07-01", "华东", "数码", "12,950.81"),
@@ -523,152 +762,280 @@ fn render_empty_state(
     ("2026-07-02", "东北", "家电", "12,199.54"),
     ("2026-07-02", "华东", "服饰", "11,191.66"),
     ("2026-07-02", "华南", "服饰", "14,091.62"),
-    ("2026-07-03", "华南", "家电", "—"),
+    ("2026-07-03", "华南", "家电", "-"),
   ];
-  ui.row()
-    .w_fill()
-    .fill()
-    .justify_center()
-    .items_center()
-    .children(|ui| {
-      ui.row().w(860.0).gap(36.0).items_center().children(|ui| {
-        ui.column().w(360.0).gap(8.0).children(|ui| {
-          ui.text(t(locale, "empty_formats"))
-            .text_size(11.5)
-            .text_color(theme.muted_foreground);
-          ui.text(t(locale, "empty_title"))
-            .text_size(25.0)
-            .font_medium()
-            .text_color(theme.foreground);
-          ui.text(t(locale, "empty_subtitle"))
-            .text_size(13.0)
-            .text_color(theme.muted_foreground);
-          ui.container(Style::row().h(10.0)).children(|_| {});
-          ui.row().gap(10.0).items_center().children(|ui| {
-            if ui.button(t(locale, "open_file")).primary().clicked() {
-              *open_clicked = true;
-            }
-            if ui.button(t(locale, "open_sample")).outline().clicked() {
-              *sample_clicked = true;
-            }
-          });
-          ui.text(format!(
-            "Ctrl O  {}   ·   Ctrl F  {}",
-            t(locale, "open_file"),
-            t(locale, "palette_title")
-          ))
-          .text_size(11.0)
-          .text_color(theme.muted_foreground);
-          ui.text(format!(
-            "{} `{}` · config.db",
-            t(locale, "settings_loaded"),
-            fallback_delimiter
-          ))
-          .text_size(11.0)
-          .text_color(theme.muted_foreground.alpha(0.8));
-        });
-
-        ui.container(
-          Style::column()
-            .w(430.0)
-            .h(268.0)
-            .rounded(14.0)
-            .bg(theme.surface)
-            .border(1.0, theme.border)
-            .shadow(18.0, 2.0, theme.foreground.alpha(0.08)),
-        )
-        .overflow_hidden()
-        .children(|ui| {
-          let head = Style::row()
-            .w_fill()
-            .h(32.0)
-            .px(12.0)
-            .gap(10.0)
-            .items_center()
-            .bg(theme.surface);
-          ui.container(head).children(|ui| {
-            ui.text("#")
-              .text_size(11.0)
+  const STEPS: [&str; 3] = ["search", "dedup", "groupby"];
+  let paper = crate::theme::paper(theme);
+  let paper_rule = theme.foreground.mix(paper, 0.08);
+  ui.stack().w_fill().fill().children(|ui| {
+    ui.row()
+      .w_fill()
+      .fill()
+      .justify_center()
+      .items_center()
+      .children(|ui| {
+        // max-w-[928px] grid-cols-[412px_452px] gap-16
+        ui.row().gap(64.0).items_center().children(|ui| {
+          ui.column().w(412.0).items_start().children(|ui| {
+            ui.text(t(locale, "empty_formats"))
+              .text_size(12.0)
               .text_color(theme.muted_foreground);
-            ui.container(Style::row().w(84.0)).children(|ui| {
-              ui.text("日期")
-                .text_size(11.0)
-                .text_color(theme.muted_foreground);
-            });
-            ui.container(Style::row().w(44.0)).children(|ui| {
-              ui.text("地区")
-                .text_size(11.0)
-                .text_color(theme.muted_foreground);
-            });
-            ui.container(Style::row().w(44.0)).children(|ui| {
-              ui.text("品类")
-                .text_size(11.0)
-                .text_color(theme.muted_foreground);
-            });
-            ui.spacer();
-            ui.text("金额")
-              .text_size(11.0)
+            ui.container(Style::row().h(12.0)).children(|_| {});
+            ui.text(t(locale, "empty_title"))
+              .text_size(28.0)
+              .line_height(35.0)
+              .letter_spacing(-0.4)
+              .font_medium()
+              .text_color(theme.foreground);
+            ui.container(Style::row().h(12.0)).children(|_| {});
+            ui.text(t(locale, "empty_subtitle"))
+              .w(400.0)
+              .text_size(14.0)
+              .line_height(24.0)
+              .line_clamp(2)
               .text_color(theme.muted_foreground);
-          });
-          ui.container(Style::row().w_fill().h(1.0).bg(theme.border))
-            .children(|_| {});
-          for (index, (date, region, category, amount)) in ROWS.iter().enumerate() {
-            let flagged = index == ROWS.len() - 1;
-            let row_bg = if flagged {
-              theme.warning.alpha(0.10)
-            } else {
-              theme.surface.alpha(0.0)
-            };
-            ui.container(
-              Style::row()
-                .w_fill()
-                .h(29.0)
-                .px(12.0)
-                .gap(10.0)
-                .items_center()
-                .bg(row_bg),
-            )
-            .children(|ui| {
-              ui.text(format!("{}", index + 1))
-                .text_size(11.0)
-                .mono()
-                .text_color(theme.muted_foreground);
-              ui.container(Style::row().w(84.0)).children(|ui| {
-                ui.text(*date)
-                  .text_size(12.0)
-                  .mono()
-                  .text_color(theme.foreground);
-              });
-              ui.container(Style::row().w(44.0)).children(|ui| {
-                ui.text(*region)
-                  .text_size(12.0)
-                  .text_color(theme.foreground);
-              });
-              ui.container(Style::row().w(44.0)).children(|ui| {
-                ui.text(*category)
-                  .text_size(12.0)
-                  .text_color(theme.foreground);
-              });
-              ui.spacer();
-              ui.text(*amount)
+            ui.container(Style::row().h(32.0)).children(|_| {});
+            ui.row().gap(12.0).items_center().children(|ui| {
+              if ui
+                .button(t(locale, "open_file"))
+                .primary()
+                .large()
+                .clicked()
+              {
+                *open_clicked = true;
+              }
+              if ui
+                .button(t(locale, "open_sample"))
+                .outline()
+                .large()
+                .clicked()
+              {
+                *sample_clicked = true;
+              }
+            });
+            ui.container(Style::row().h(16.0)).children(|_| {});
+            ui.row().gap(8.0).items_center().children(|ui| {
+              kbd_chip(ui, theme, "Ctrl F");
+              ui.text(t(locale, "empty_add_step_short"))
                 .text_size(12.0)
-                .mono()
-                .text_color(if flagged {
-                  theme.warning
-                } else {
-                  theme.foreground
-                });
+                .text_color(theme.muted_foreground);
+              ui.container(Style::row().w(1.0).h(12.0).bg(theme.border))
+                .children(|_| {});
+              kbd_chip(ui, theme, "Ctrl O");
+              ui.text(t(locale, "open_file"))
+                .text_size(12.0)
+                .text_color(theme.muted_foreground);
             });
-          }
+          });
+
+          // Right column: sample table + caption.
+          ui.column().w(452.0).items_start().gap(12.0).children(|ui| {
+            ui.container(
+              Style::column()
+                .w(452.0)
+                // CPUI Box containers do not auto-size from children; 32 header
+                // + 8 × 28 rows + 40 footer + 2px border = 298.
+                .h(298.0)
+                .rounded(14.0)
+                .bg(paper)
+                .border(1.0, theme.border)
+                .shadow(
+                  if crate::theme::is_dark(theme) { 0.0 } else { 2.0 },
+                  if crate::theme::is_dark(theme) { 0.0 } else { 1.0 },
+                  theme.foreground.alpha(0.05),
+                ),
+            )
+            .overflow_hidden()
+            .children(|ui| {
+              // grid-cols-[24px_84px_48px_48px_minmax(0,1fr)] gap-2.5
+              let head = Style::row()
+                .w_fill()
+                .h(32.0)
+                .pl(10.0)
+                .pr(14.0)
+                .gap(10.0)
+                .items_center();
+              let header_cell = |ui: &mut Ui<'_>, label: &str, width: Option<f32>| {
+                let mut text = ui.text(label).text_size(12.0).text_color(theme.muted_foreground);
+                if let Some(width) = width {
+                  text = text.w(width);
+                }
+                drop(text);
+              };
+              ui.container(head).children(|ui| {
+                ui.container(Style::row().w(24.0)).children(|_| {});
+                header_cell(ui, "日期", Some(84.0));
+                header_cell(ui, "地区", Some(48.0));
+                header_cell(ui, "品类", Some(48.0));
+                ui.spacer();
+                // 金额: right-aligned
+                ui.container(Style::row().w_fill().justify_end()).children(|ui| {
+                  ui.text("金额")
+                    .text_size(12.0)
+                    .text_color(theme.muted_foreground);
+                });
+              });
+              ui.container(Style::row().w_fill().h(1.0).bg(paper_rule))
+                .children(|_| {});
+              for (index, (date, region, category, amount)) in ROWS.iter().enumerate() {
+                let flagged = index == ROWS.len() - 1;
+                let row_bg = if flagged {
+                  theme.warning.alpha(0.10)
+                } else {
+                  paper.alpha(0.0)
+                };
+                ui.container(
+                  Style::row()
+                    .w_fill()
+                    .h(28.0)
+                    .pl(10.0)
+                    .pr(14.0)
+                    .gap(10.0)
+                    .items_center()
+                    .bg(row_bg),
+                )
+                .children(|ui| {
+                  ui.container(Style::row().w(24.0).justify_end()).children(|ui| {
+                    let mut num = ui
+                      .text(format!("{}", index + 1))
+                      .mono()
+                      .text_size(12.0)
+                      .text_color(if flagged {
+                        theme.warning
+                      } else {
+                        theme.muted_foreground
+                      });
+                    if flagged {
+                      num = num.font_semibold();
+                    }
+                    drop(num);
+                  });
+                  ui.text(*date)
+                    .w(84.0)
+                    .text_size(13.0)
+                    .text_color(theme.muted_foreground);
+                  ui.text(*region)
+                    .w(48.0)
+                    .text_size(13.0)
+                    .text_color(theme.muted_foreground);
+                  ui.text(*category)
+                    .w(48.0)
+                    .text_size(13.0)
+                    .text_color(theme.muted_foreground);
+                  ui.container(Style::row().w_fill().justify_end()).children(|ui| {
+                    ui.text(*amount)
+                      .mono()
+                      .tabular_nums(true)
+                      .text_size(12.0)
+                      .text_color(if flagged {
+                        theme.muted_foreground
+                      } else {
+                        theme.foreground
+                      });
+                  });
+                });
+              }
+              // Pipeline strip: search → dedup → groupby   ……   地区 → 5 行
+              ui.container(Style::row().w_fill().h(1.0).bg(paper_rule))
+                .children(|_| {});
+              ui.container(
+                Style::row()
+                  .w_fill()
+                  .h(40.0)
+                  .px(14.0)
+                  .items_center()
+                  .gap(0.0),
+              )
+              .children(|ui| {
+                for (index, step) in STEPS.iter().enumerate() {
+                  if index > 0 {
+                    ui.text("→")
+                      .text_size(12.0)
+                      .text_color(theme.muted_foreground);
+                  }
+                  ui.container(
+                    Style::row()
+                      .h(20.0)
+                      .px(6.0)
+                      .items_center()
+                      .rounded(5.0)
+                      .bg(theme.surface)
+                      .border(
+                        1.0,
+                        if index == 0 {
+                          theme.foreground.alpha(0.20)
+                        } else {
+                          theme.border
+                        },
+                      ),
+                  )
+                  .children(|ui| {
+                    ui.text(*step)
+                      .mono()
+                      .text_size(12.0)
+                      .text_color(if index == 0 {
+                        theme.foreground
+                      } else {
+                        theme.muted_foreground
+                      });
+                  });
+                }
+                ui.spacer();
+                ui.row().gap(4.0).items_center().children(|ui| {
+                  ui.text("地区")
+                    .text_size(12.0)
+                    .text_color(theme.accent);
+                  ui.text("→")
+                    .text_size(12.0)
+                    .text_color(theme.accent);
+                  ui.text(t(locale, "empty_result_rows"))
+                    .font_semibold()
+                    .text_size(12.0)
+                    .text_color(theme.accent);
+                });
+              });
+            });
+            ui.text(t(locale, "empty_sample_caption"))
+              .text_size(12.0)
+              .text_color(theme.muted_foreground);
+          });
         });
       });
-    });
+
+    // Bottom-right GitHub link (React EmptyState footer link).
+    let link = ui
+      .container(
+        Style::row()
+          .absolute()
+          .right(24.0)
+          .bottom(20.0)
+          .h(22.0)
+          .px(6.0)
+          .gap(6.0)
+          .items_center()
+          .rounded(5.0),
+      )
+      .hover(|s| s.bg(theme.muted.alpha(0.6)))
+      .children_with_response(|ui| {
+        ui.text("GitHub")
+          .text_size(12.0)
+          .text_color(theme.muted_foreground);
+        ui.text(t(locale, "star_github"))
+          .text_size(12.0)
+          .text_color(theme.muted_foreground);
+      });
+    if link.1.clicked() {
+      let _ = easycsv_core::update::open_release_url("https://github.com/tansen87/easy-csv");
+    }
+  });
 }
 
 pub struct NativeApp {
   appearance: Appearance,
   appearance_dirty: bool,
   language: Language,
+  accent: String,
+  accent_dirty: bool,
   tasks: TaskEngine,
   xan: Option<bool>,
   fallback_delimiter: String,
@@ -680,6 +1047,9 @@ pub struct NativeApp {
   expression: ExpressionEditorState,
   duckdb_sql: DuckdbSqlEditorState,
   pending_update_toast: Option<(String, String, bool)>,
+  notice: Option<String>,
+  about_open: bool,
+  help_open: bool,
   export_dialog_tab: Option<String>,
   auto_export_tab: Option<String>,
 }
@@ -703,13 +1073,29 @@ impl NativeApp {
     tasks.load_history();
     tasks.schedule_daily_update_check(env!("CARGO_PKG_VERSION").to_string());
 
-    let language = Language::System;
+    let language = match config.language.as_deref() {
+      Some("zh") => Language::Zh,
+      Some("en") => Language::En,
+      _ => Language::System,
+    };
+    let appearance = match config.appearance.as_deref() {
+      Some("light") => Appearance::Light,
+      Some("dark") => Appearance::Dark,
+      _ => Appearance::System,
+    };
+    let accent = config
+      .accent
+      .clone()
+      .filter(|value| crate::theme::ACCENTS.iter().any(|(id, _, _)| id == value))
+      .unwrap_or_else(|| "ink".to_string());
     let locale = language.resolve();
     wb.tabs[0].status = format!("{} `{}`", t(locale, "settings_loaded"), fallback_delimiter);
     NativeApp {
-      appearance: Appearance::System,
+      appearance,
       appearance_dirty: true,
       language,
+      accent,
+      accent_dirty: true,
       tasks,
       xan: None,
       fallback_delimiter,
@@ -721,6 +1107,9 @@ impl NativeApp {
       expression: ExpressionEditorState::default(),
       duckdb_sql: DuckdbSqlEditorState::default(),
       pending_update_toast: None,
+      notice: None,
+      about_open: false,
+      help_open: false,
       export_dialog_tab: None,
       auto_export_tab: None,
     }
@@ -738,6 +1127,26 @@ impl NativeApp {
       .unwrap_or(crate::workbench::DEFAULT_MAX_CONCURRENT as u32)
       .clamp(1, crate::workbench::MAX_CONCURRENT_LIMIT as u32)
       as usize;
+    self.appearance = match config.appearance.as_deref() {
+      Some("light") => Appearance::Light,
+      Some("dark") => Appearance::Dark,
+      _ => Appearance::System,
+    };
+    self.appearance_dirty = true;
+    self.language = match config.language.as_deref() {
+      Some("zh") => Language::Zh,
+      Some("en") => Language::En,
+      _ => Language::System,
+    };
+    let accent = config
+      .accent
+      .clone()
+      .filter(|value| crate::theme::ACCENTS.iter().any(|(id, _, _)| id == value))
+      .unwrap_or_else(|| "ink".to_string());
+    if accent != self.accent {
+      self.accent = accent;
+      self.accent_dirty = true;
+    }
   }
 
   fn drain_events(&mut self) {
@@ -881,6 +1290,9 @@ impl NativeApp {
           self.tools.duckdb.apply_preview(result);
         }
         AppEvent::SettingsLoaded(result) => {
+          if let Ok(config) = &result {
+            self.apply_settings_runtime(config);
+          }
           self.settings.apply_loaded(result);
         }
         AppEvent::SettingsSaved { config, result } => {
@@ -949,12 +1361,6 @@ impl Default for NativeApp {
   }
 }
 
-const APPEARANCES: [(Appearance, &str); 3] = [
-  (Appearance::System, "System / 跟随系统"),
-  (Appearance::Light, "Light / 浅色"),
-  (Appearance::Dark, "Dark / 深色"),
-];
-
 fn display_delimiter(delimiter: &str) -> String {
   match delimiter {
     "\t" => "\\t".to_string(),
@@ -995,6 +1401,13 @@ impl App for NativeApp {
       }
     }
 
+    if self.accent_dirty {
+      let (light, dark) = crate::theme::themes_for(&self.accent);
+      ui.set_themes(light, dark);
+      self.accent_dirty = false;
+      // set_themes swaps both palettes; re-apply the appearance explicitly.
+      self.appearance_dirty = true;
+    }
     if self.appearance_dirty {
       ui.set_appearance(self.appearance);
       self.appearance_dirty = false;
@@ -1023,6 +1436,127 @@ impl App for NativeApp {
           self.wb.active_tab_mut().status = t(locale, "dialog_unavailable").to_string();
         }
         _ => {}
+      }
+    }
+    if let Some(outcome) = ui.file_dialog_outcome("open-csv-new-tab") {
+      if let FileDialogOutcome::Chosen(paths) = outcome {
+        if let Some(path) = paths.first() {
+          let idx = self.wb.push_empty_tab();
+          self.wb.active = idx;
+          self.wb.begin_open(
+            &mut self.tasks,
+            idx,
+            path.display().to_string(),
+            self.fallback_delimiter.clone(),
+            self.force_delimiter,
+            locale,
+          );
+        }
+      }
+    }
+    if let Some(outcome) = ui.file_dialog_outcome("workflow-import") {
+      if let FileDialogOutcome::Chosen(paths) = outcome {
+        if let Some(path) = paths.first() {
+          match std::fs::read_to_string(path)
+            .map_err(|error| error.to_string())
+            .and_then(|text| crate::workflow::import_workflow_json(&text))
+          {
+            Ok(imported) => {
+              let idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
+              let step_count = imported
+                .graph
+                .get("nodes")
+                .and_then(|nodes| nodes.as_array())
+                .map(|nodes| nodes.len().saturating_sub(1))
+                .unwrap_or(0);
+              match self.wb.tabs[idx].flow.load_graph_json(&imported.graph) {
+                Ok(()) => {
+                  self.wb.tabs[idx].result = None;
+                  self.wb.tabs[idx].error = None;
+                  self.notice = Some(t(locale, "workflow_imported").replace("{count}", &step_count.to_string()));
+                  if let Some(input) = imported.input_file {
+                    if std::path::Path::new(&input).exists() {
+                      self.wb.begin_open(
+                        &mut self.tasks,
+                        idx,
+                        input,
+                        imported
+                          .delimiter
+                          .unwrap_or_else(|| self.fallback_delimiter.clone()),
+                        self.force_delimiter,
+                        locale,
+                      );
+                    }
+                  }
+                }
+                Err(error) => {
+                  self.notice = Some(format!("{}: {error}", t(locale, "workflow_import_failed")));
+                }
+              }
+            }
+            Err(error) => {
+              self.notice = Some(format!("{}: {error}", t(locale, "workflow_import_failed")));
+            }
+          }
+        }
+      }
+    }
+    if let Some(outcome) = ui.file_dialog_outcome("workflow-export") {
+      if let FileDialogOutcome::Chosen(paths) = outcome {
+        if let Some(path) = paths.first() {
+          let idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
+          let tab = &self.wb.tabs[idx];
+          let name = tab.title.clone();
+          let input = tab
+            .file
+            .as_ref()
+            .map(|file| file.path.clone())
+            .unwrap_or_default();
+          let delimiter = tab
+            .file
+            .as_ref()
+            .map(|file| file.data.delimiter.clone())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| self.fallback_delimiter.clone());
+          let content = crate::workflow::export_workflow_json(&name, &input, &delimiter, &tab.flow);
+          self.notice = Some(
+            match std::fs::write(path, content) {
+              Ok(()) => format!("{} {}", t(locale, "workflow_exported"), path.display()),
+              Err(error) => format!("{}: {error}", t(locale, "workflow_export_failed")),
+            },
+          );
+        }
+      }
+    }
+    if let Some(outcome) = ui.file_dialog_outcome("workflow-save") {
+      if let FileDialogOutcome::Chosen(paths) = outcome {
+        if let Some(path) = paths.first() {
+          let idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
+          let tab = &self.wb.tabs[idx];
+          let input = tab
+            .file
+            .as_ref()
+            .map(|file| file.path.clone())
+            .unwrap_or_default();
+          let powershell = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("ps1"))
+            .unwrap_or(cfg!(windows));
+          let script = crate::workflow::build_script(
+            &tab.flow,
+            &input,
+            &crate::workbench::now_local_string(),
+            powershell,
+          );
+          self.notice = Some(match script {
+            Some(content) => match std::fs::write(path, content) {
+              Ok(()) => format!("{} {}", t(locale, "workflow_saved"), path.display()),
+              Err(error) => format!("{}: {error}", t(locale, "workflow_save_failed")),
+            },
+            None => t(locale, "workflow_no_steps").to_string(),
+          });
+        }
       }
     }
     if let Some(outcome) = ui.file_dialog_outcome("export-csv") {
@@ -1145,15 +1679,11 @@ impl App for NativeApp {
 
     let mut open_clicked = shortcut_hits.contains(&ShortcutAction::OpenFile);
     let mut sample_clicked = false;
-    let mut appearance_changed = false;
-    let mut language_changed = false;
     let mut switch_tab: Option<usize> = None;
     let mut close_tab: Option<usize> = None;
-    let mut new_tab_clicked = shortcut_hits.contains(&ShortcutAction::OpenNewTab);
     let mut toggle_simple_to: Option<bool> = None;
+    let mut mode_switched_to: Option<bool> = None;
     let mut add_step_palette = false;
-    let mut tool_pan_clicked = false;
-    let mut tool_marquee_clicked = false;
     let mut flow_changed = false;
     let mut run_requested =
       shortcut_hits.contains(&ShortcutAction::Execute) && has_file && !active_running;
@@ -1174,8 +1704,14 @@ impl App for NativeApp {
     let mut redo_clicked = false;
     let mut check_update_clicked = false;
     let mut toggle_logs_clicked = false;
-    let mut toggle_results_clicked = false;
     let mut toggle_panel_clicked = false;
+    let mut open_new_tab_file_clicked = shortcut_hits.contains(&ShortcutAction::OpenNewTab);
+    let mut save_workflow_clicked = false;
+    let mut import_workflow_clicked = false;
+    let mut export_workflow_clicked = false;
+    let mut help_center_clicked = false;
+    let mut report_issue_clicked = false;
+    let mut about_clicked = false;
 
     for action in &shortcut_hits {
       match action {
@@ -1218,9 +1754,6 @@ impl App for NativeApp {
         let focused = ui.window_focused();
         let maximized = ui.window_maximized();
         let palette_enabled = has_file && !simple_mode;
-        let logs_open = self.wb.dock_open && self.wb.tabs[active_idx].dock_tab == DockTab::Logs;
-        let results_open =
-          self.wb.dock_open && self.wb.tabs[active_idx].dock_tab == DockTab::Result;
         let palette_open_now = self.wb.tabs[active_idx].flow.palette_open;
         let show_search = !simple_mode && window_width >= 960.0;
         let can_undo = self.wb.tabs[active_idx].flow.can_undo();
@@ -1242,26 +1775,40 @@ impl App for NativeApp {
           // stays exactly centred at every window width.
           ui.container(Style::row().w_fill().items_center().gap(4.0))
             .children(|ui| {
+              // ViewModeSwitch (design 089): the brand word toggles the
+              // workspace; colour carries the mode — amber = simple, ink =
+              // advanced.
+              let brand_color = if simple_mode {
+                theme.warning
+              } else {
+                theme.accent
+              };
+              let brand_hover = if simple_mode {
+                theme.warning.alpha(0.10)
+              } else {
+                theme.accent.alpha(0.10)
+              };
               let ((), brand_resp) = ui
-                .container(Style::row().h(26.0).px(8.0).items_center().rounded(6.0))
-                .hover(|s| s.bg(theme.accent.alpha(0.10)))
+                .container(Style::row().h(24.0).px(8.0).items_center().rounded(6.0))
+                .hover(|s| s.bg(brand_hover))
                 .children_with_response(|ui| {
                   ui.text("Easy Csv")
-                    .font_medium()
-                    .text_size(13.0)
+                    .font_semibold()
+                    .text_size(12.0)
                     .text_color(if focused {
-                      theme.accent
+                      brand_color
                     } else {
-                      theme.accent.alpha(0.72)
+                      brand_color.alpha(0.72)
                     });
                 });
               if brand_resp.clicked() {
                 toggle_simple_to = Some(!simple_mode);
+                mode_switched_to = Some(!simple_mode);
               }
               ui.tooltip(&brand_resp, t(locale, "header_toggle_mode"));
 
               // File
-              let file_btn = ui.button(t(locale, "menu_file")).ghost().small().response();
+              let file_btn = menu_trigger(ui, &theme, t(locale, "menu_file"), true, true);
               ui.dropdown_menu(&file_btn).children(|ui| {
                 if ui
                   .menu_item(t(locale, "open_file"))
@@ -1271,13 +1818,12 @@ impl App for NativeApp {
                   open_clicked = true;
                 }
                 if ui
-                  .menu_item(t(locale, "menu_new_tab"))
+                  .menu_item(t(locale, "open_new_tab"))
                   .shortcut(Shortcut::command('n'))
                   .clicked()
                 {
-                  new_tab_clicked = true;
+                  open_new_tab_file_clicked = true;
                 }
-                ui.menu_separator();
                 if ui
                   .menu_item(t(locale, "tool_templates"))
                   .shortcut(Shortcut::command('t'))
@@ -1285,10 +1831,35 @@ impl App for NativeApp {
                 {
                   open_templates = true;
                 }
+                ui.menu_separator();
+                let pipeline_empty = self.wb.tabs[active_idx].flow.step_commands().is_empty();
+                if ui
+                  .menu_item(t(locale, "menu_save_pipeline"))
+                  .shortcut(Shortcut::command('s'))
+                  .disabled(pipeline_empty)
+                  .clicked()
+                {
+                  save_workflow_clicked = true;
+                }
+                if ui
+                  .menu_item(t(locale, "menu_import_workflow"))
+                  .shortcut(Shortcut::command('i'))
+                  .clicked()
+                {
+                  import_workflow_clicked = true;
+                }
+                if ui
+                  .menu_item(t(locale, "menu_export_workflow"))
+                  .shortcut(Shortcut::command('e'))
+                  .disabled(pipeline_empty)
+                  .clicked()
+                {
+                  export_workflow_clicked = true;
+                }
               });
 
               // Edit
-              let edit_btn = ui.button(t(locale, "menu_edit")).ghost().small().response();
+              let edit_btn = menu_trigger(ui, &theme, t(locale, "menu_edit"), true, true);
               ui.dropdown_menu(&edit_btn).children(|ui| {
                 if ui
                   .menu_item(t(locale, "menu_undo"))
@@ -1308,65 +1879,12 @@ impl App for NativeApp {
                 }
               });
 
-              // View
-              let view_btn = ui.button(t(locale, "menu_view")).ghost().small().response();
-              ui.dropdown_menu(&view_btn).children(|ui| {
-                if palette_enabled {
-                  for (index, panel) in ViewPanel::ALL.iter().enumerate() {
-                    let active = self.wb.view_panel == Some(*panel);
-                    if ui
-                      .menu_item(t(locale, panel.title_key()))
-                      .shortcut(Shortcut::new(['1', '2', '3', '4'][index]).alt())
-                      .checked(active)
-                      .clicked()
-                    {
-                      view_toggle = Some(*panel);
-                    }
-                  }
-                  ui.menu_separator();
-                }
-                if ui
-                  .menu_item(t(locale, "menu_dock_logs"))
-                  .shortcut(Shortcut::new('r').alt())
-                  .checked(logs_open)
-                  .clicked()
-                {
-                  toggle_logs_clicked = true;
-                }
-                if ui
-                  .menu_item(t(locale, "menu_dock_results"))
-                  .checked(results_open)
-                  .clicked()
-                {
-                  toggle_results_clicked = true;
-                }
-                ui.menu_separator();
-                ui.submenu(t(locale, "appearance")).children(|ui| {
-                  for option in APPEARANCES {
-                    let active = self.appearance == option.0;
-                    if ui.menu_item(option.1).checked(active).clicked() {
-                      self.appearance = option.0;
-                      appearance_changed = true;
-                    }
-                  }
-                });
-                ui.submenu(t(locale, "language")).children(|ui| {
-                  for option in Language::OPTIONS {
-                    let active = self.language == option.0;
-                    if ui.menu_item(option.1).checked(active).clicked() {
-                      self.language = option.0;
-                      language_changed = true;
-                    }
-                  }
-                });
-              });
+              // (View menu: React 0.8.10 has no 查看 menu — view panels live on the
+              // right rail, dock/result toggles on the title-bar icons and Alt
+              // shortcuts, and appearance/language in Settings → General.)
 
               // Tools
-              let tools_btn = ui
-                .button(t(locale, "menu_tools"))
-                .ghost()
-                .small()
-                .response();
+              let tools_btn = menu_trigger(ui, &theme, t(locale, "menu_tools"), true, true);
               ui.dropdown_menu(&tools_btn).children(|ui| {
                 for tool in [
                   SimpleTool::CsvDiff,
@@ -1429,42 +1947,74 @@ impl App for NativeApp {
               });
 
               // Help
-              let help_btn = ui.button(t(locale, "menu_help")).ghost().small().response();
+              let help_btn = menu_trigger(ui, &theme, t(locale, "menu_help"), true, true);
               ui.dropdown_menu(&help_btn).children(|ui| {
                 if ui.menu_item(t(locale, "menu_load_demo")).clicked() {
                   sample_clicked = true;
                 }
-                if ui.menu_item(t(locale, "menu_update_check")).clicked() {
+                if ui.menu_item(t(locale, "menu_help_center")).clicked() {
+                  help_center_clicked = true;
+                }
+                if ui.menu_item(t(locale, "menu_report_issue")).clicked() {
+                  report_issue_clicked = true;
+                }
+                let update_info = self.settings.update_result.clone();
+                let update_label = if self.settings.checking_update {
+                  format!("{} …", t(locale, "menu_update_check"))
+                } else if let Some(info) = update_info.as_ref().filter(|info| info.available) {
+                  format!("{}  v{}", t(locale, "menu_update_check"), info.version)
+                } else {
+                  format!(
+                    "{}  v{}",
+                    t(locale, "menu_update_check"),
+                    env!("CARGO_PKG_VERSION")
+                  )
+                };
+                if ui
+                  .menu_item(update_label)
+                  .disabled(self.settings.checking_update)
+                  .clicked()
+                {
                   check_update_clicked = true;
+                }
+                if ui.menu_item(t(locale, "menu_about")).clicked() {
+                  about_clicked = true;
                 }
               });
 
-              // Execute (React shell's 运行 entry)
-              if ui
-                .button(t(locale, "run"))
-                .ghost()
-                .small()
-                .disabled(!has_file || active_running)
-                .clicked()
-              {
+              // Execute (React shell's 运行 entry; accent text, disabled without a file
+              // or while the active tab is already running)
+              let run_enabled = has_file && !active_running;
+              let run_resp = menu_trigger(
+                ui,
+                &theme,
+                t(locale, "run"),
+                run_enabled,
+                !active_running,
+              );
+              if run_enabled && run_resp.clicked() {
                 run_clicked = true;
               }
             });
 
           // Centre: the command field, horizontally centred in the title bar.
           if show_search {
+            // CommandBar (design 073): width clamp(180px, 100vw - 760px, 420px),
+            // 26px field, accent border + 2px soft ring while open.
+            let search_w = (window_width - 760.0).clamp(180.0, 420.0);
             let border = if palette_open_now {
-              theme.accent.alpha(0.45)
+              theme.accent.alpha(0.40)
             } else {
               theme.foreground.alpha(0.12)
             };
             let mut field_resp: Option<Response> = None;
             ui.container(
               Style::row()
-                .w(320.0)
+                .w(search_w)
                 .h(26.0)
-                .px(8.0)
-                .gap(6.0)
+                .pl(10.0)
+                .pr(6.0)
+                .gap(8.0)
                 .items_center()
                 .rounded(7.0)
                 .bg(theme.background)
@@ -1479,6 +2029,21 @@ impl App for NativeApp {
                 .mono()
                 .w_fill()
                 .response();
+              ui.container(
+                Style::row()
+                  .h(16.0)
+                  .px(4.0)
+                  .items_center()
+                  .justify_center()
+                  .rounded(4.0)
+                  .border(1.0, theme.border),
+              )
+              .children(|ui| {
+                ui.text("Ctrl F")
+                  .mono()
+                  .text_size(9.5)
+                  .text_color(theme.muted_foreground);
+              });
               field_resp = Some(resp);
             });
             if let Some(resp) = field_resp {
@@ -1500,54 +2065,52 @@ impl App for NativeApp {
             }
           }
 
-          // Right icon group
-          ui.container(Style::row().w_fill().items_center().justify_end().gap(4.0))
+          // Right icon group — accent icons, 28px; 2px gap like MainMenu.
+          ui.container(Style::row().w_fill().items_center().justify_end().gap(2.0))
             .children(|ui| {
+              let dock_shown = self.wb.dock_open;
+              let view_shown = self.wb.view_panel.is_some();
+              let settings_shown = ui.is_dialog_open(SETTINGS_DIALOG_KEY);
               if !show_search && palette_enabled {
-                if ui
-                  .button(t(locale, "header_command_tooltip"))
-                  .icon(IconName::Search)
-                  .ghost()
-                  .small()
-                  .icon_only()
-                  .tooltip(t(locale, "header_command_tooltip"))
-                  .clicked()
-                {
+                if title_icon_button(
+                  ui,
+                  &theme,
+                  IconName::Search,
+                  t(locale, "header_command_tooltip"),
+                  false,
+                  true,
+                ) {
                   add_step_palette = true;
                 }
               }
-              if ui
-                .button(t(locale, "header_logs"))
-                .icon(IconName::FileText)
-                .ghost()
-                .small()
-                .icon_only()
-                .tooltip(t(locale, "menu_dock_logs"))
-                .clicked()
-              {
+              if title_icon_button(
+                ui,
+                &theme,
+                IconName::PanelBottom,
+                t(locale, "header_bottom_dock"),
+                dock_shown,
+                true,
+              ) {
                 toggle_logs_clicked = true;
               }
-              if ui
-                .button(t(locale, "header_panel"))
-                .icon(IconName::PanelRight)
-                .ghost()
-                .small()
-                .icon_only()
-                .tooltip(t(locale, "header_panel"))
-                .disabled(!palette_enabled)
-                .clicked()
-              {
+              if title_icon_button(
+                ui,
+                &theme,
+                IconName::PanelRight,
+                t(locale, "header_panel"),
+                view_shown,
+                palette_enabled,
+              ) {
                 toggle_panel_clicked = true;
               }
-              if ui
-                .button(t(locale, "menu_settings"))
-                .icon(IconName::Settings)
-                .ghost()
-                .small()
-                .icon_only()
-                .tooltip(t(locale, "menu_settings"))
-                .clicked()
-              {
+              if title_icon_button(
+                ui,
+                &theme,
+                IconName::Settings,
+                t(locale, "menu_settings"),
+                settings_shown,
+                true,
+              ) {
                 open_settings = true;
               }
 
@@ -1606,97 +2169,177 @@ impl App for NativeApp {
           .children(|_| {});
 
         // ---- tab strip ----
+        // File tabs (design 028): selected tab is an accent-washed raised card
+        // (12% brand over card + 1px shadow; dark: 14% + inset accent ring),
+        // unselected tabs are muted text with a muted hover wash.
         ui.container(
           Style::row()
             .w_fill()
             .h(32.0)
-            .px(10.0)
+            .px(8.0)
             .gap(2.0)
             .items_center(),
         )
         .children(|ui| {
           for idx in 0..self.wb.tabs.len() {
             let tab = &self.wb.tabs[idx];
-            let mut label = tab.display_title(locale);
-            if let Some(run) = &tab.run {
-              let suffix = match run.phase {
-                RunPhase::Queued => format!(" · {}", t(locale, "run_queued")),
-                RunPhase::Running => format!(" · {}", t(locale, "running")),
-              };
-              label.push_str(&suffix);
-            }
+            let label = tab.display_title(locale);
+            let run_phase = tab.run.as_ref().map(|run| run.phase);
             let active = idx == active_idx;
+            let dark = crate::theme::is_dark(&theme);
+            let mut tab_style = Style::row()
+              .h(24.0)
+              .pl(9.0)
+              .pr(4.0)
+              .gap(6.0)
+              .items_center()
+              .rounded(5.0)
+              .bg(if active {
+                theme.surface.mix(theme.accent, if dark { 0.14 } else { 0.12 })
+              } else {
+                theme.surface.alpha(0.0)
+              });
+            if active {
+              if dark {
+                tab_style = tab_style.ring(1.0, theme.accent.alpha(0.30));
+              } else {
+                tab_style = tab_style.shadow(2.0, 1.0, theme.foreground.alpha(0.08));
+              }
+            }
             let ((), tab_resp) = ui
-              .container(
-                Style::row()
-                  .h(24.0)
-                  .px(9.0)
-                  .gap(4.0)
-                  .items_center()
-                  .rounded(4.0)
-                  .bg(if active {
-                    theme.surface.mix(theme.accent, 0.10)
-                  } else {
-                    theme.background.alpha(0.0)
-                  }),
-              )
+              .container(tab_style)
+              .hover(|s| {
+                if active {
+                  s
+                } else {
+                  s.bg(theme.muted.alpha(0.60))
+                }
+              })
               .children_with_response(|ui| {
-                ui.text(label).text_size(11.5).text_color(if active {
+                let mut text = ui.text(label).text_size(12.0).text_color(if active {
                   theme.accent
                 } else {
                   theme.muted_foreground
                 });
+                if active {
+                  text = text.font_medium();
+                }
+                drop(text);
+                if let Some(phase) = run_phase {
+                  let running = phase == RunPhase::Running;
+                  ui.container(
+                    Style::row()
+                      .h(16.0)
+                      .px(5.0)
+                      .items_center()
+                      .rounded(8.0)
+                      .bg(if running {
+                        theme.accent.alpha(0.10)
+                      } else {
+                        theme.muted
+                      }),
+                  )
+                  .children(|ui| {
+                    ui.text(match phase {
+                      RunPhase::Queued => t(locale, "run_queued"),
+                      RunPhase::Running => t(locale, "running"),
+                    })
+                    .text_size(10.0)
+                    .font_medium()
+                    .text_color(if running {
+                      theme.accent
+                    } else {
+                      theme.muted_foreground
+                    });
+                  });
+                }
+                if self.wb.tabs.len() > 1 {
+                  if ui
+                    .button("×")
+                    .small()
+                    .ghost()
+                    .tooltip(t(locale, "header_close"))
+                    .clicked()
+                  {
+                    close_tab = Some(idx);
+                  }
+                }
               });
             if tab_resp.clicked() {
               switch_tab = Some(idx);
             }
-            if self.wb.tabs.len() > 1
-              && ui
-                .button("×")
-                .small()
-                .ghost()
-                .tooltip(t(locale, "header_close"))
-                .clicked()
-            {
-              close_tab = Some(idx);
-            }
           }
-          if ui
-            .button(format!("+ {}", t(locale, "tab_new")))
-            .small()
-            .ghost()
-            .clicked()
-          {
-            new_tab_clicked = true;
-          }
-          if has_file && !simple_mode {
-            ui.spacer();
-            for panel in ViewPanel::ALL {
-              let active = self.wb.view_panel == Some(panel);
-              let clicked = if active {
-                ui.button(t(locale, panel.short_key()))
-                  .small()
-                  .primary()
-                  .clicked()
+          // Run readout (design 086): branch elapsed time + cancel sit at the
+          // right end of the tab strip instead of in a canvas toolbar.
+          if active_running {
+            if let Some(run) = &self.wb.tabs[active_idx].run {
+              let cancelling = run.cancelling;
+              ui.spacer();
+              if run.phase == RunPhase::Running {
+                let _ = ui.spinner();
+                ui.text(format!(
+                  "{} {:.1}s",
+                  t(locale, "running"),
+                  run.started_at.elapsed().as_secs_f32()
+                ))
+                .mono()
+                .tabular_nums(true)
+                .text_size(10.5)
+                .text_color(theme.muted_foreground);
               } else {
-                ui.button(t(locale, panel.short_key()))
-                  .small()
-                  .ghost()
-                  .clicked()
-              };
-              if clicked {
-                view_toggle = Some(panel);
+                ui.text(format!("{}…", t(locale, "run_queued")))
+                  .text_size(10.5)
+                  .text_color(theme.muted_foreground);
+              }
+              let ((), cancel_resp) = ui
+                .container(
+                  Style::row()
+                    .h(20.0)
+                    .px(6.0)
+                    .gap(4.0)
+                    .items_center()
+                    .rounded(4.0),
+                )
+                .hover(|s| s.bg(theme.danger.alpha(0.10)))
+                .children_with_response(|ui| {
+                  ui.icon(IconName::Stop)
+                    .size(10.0)
+                    .text_color(if cancelling {
+                      theme.danger.alpha(0.45)
+                    } else {
+                      theme.danger
+                    });
+                  ui.text(t(locale, "cancel"))
+                    .text_size(10.0)
+                    .font_medium()
+                    .text_color(if cancelling {
+                      theme.danger.alpha(0.45)
+                    } else {
+                      theme.danger
+                    });
+                });
+              if !cancelling && cancel_resp.clicked() {
+                cancel_clicked = true;
               }
             }
           }
+          // React v0.8.10 has no "+ new tab" button and no view-panel shortcuts
+          // in the tab strip: new tabs come from 文件 → 新建标签页 / Ctrl N,
+          // and view panels from the sidebar icon + right rail (Alt 1–4).
         });
         if let Some(panel) = view_toggle {
           self.wb.toggle_view_panel(panel);
         }
 
         // ---- main workspace ----
-        ui.row().w_fill().fill().gap(8).children(|ui| {
-          ui.column().fill().p(12).gap(8).children(|ui| {
+        let view_open = has_file && !simple_mode && self.wb.view_panel.is_some();
+        ui.row().w_fill().fill().gap(if view_open { 0.0 } else { 8.0 }).children(|ui| {
+          let canvas_full_bleed = has_file;
+          ui.column()
+            .fill()
+            .p(if canvas_full_bleed { 0.0 } else { 12.0 })
+            .gap(if canvas_full_bleed { 0.0 } else { 8.0 })
+            .children(|ui| {
             if let Some(error) = &active_error {
               ui.card().children(|ui| {
                 ui.heading(format_args!("{}:", t(locale, "open_failed")));
@@ -1718,122 +2361,9 @@ impl App for NativeApp {
                   &mut simple_actions,
                 );
               } else {
-                // toolbar
-                let tab = &self.wb.tabs[active_idx];
-                let running_phase = tab.run.as_ref().map(|run| run.phase);
-                let cancelling = tab.run.as_ref().is_some_and(|run| run.cancelling);
-                let result_available = tab.result.as_ref().is_some_and(|result| {
-                  result.execution.success && !result.execution.output.is_empty()
-                });
-                let exporting = tab.exporting;
-                let show_result = tab.show_result;
-                let has_result = tab.result.is_some();
-                let tool = tab.flow.tool;
-
-                ui.row().w_fill().gap(8).items_center().children(|ui| {
-                  if ui
-                    .button(t(locale, "add_step"))
-                    .small()
-                    .outline()
-                    .disabled(active_running)
-                    .clicked()
-                  {
-                    add_step_palette = true;
-                  }
-                  if tool == Tool::Pan {
-                    if ui.button(t(locale, "tool_pan")).small().primary().clicked() {
-                      tool_pan_clicked = true;
-                    }
-                  } else if ui.button(t(locale, "tool_pan")).small().outline().clicked() {
-                    tool_pan_clicked = true;
-                  }
-                  if tool == Tool::Marquee {
-                    if ui
-                      .button(t(locale, "tool_marquee"))
-                      .small()
-                      .primary()
-                      .clicked()
-                    {
-                      tool_marquee_clicked = true;
-                    }
-                  } else if ui
-                    .button(t(locale, "tool_marquee"))
-                    .small()
-                    .outline()
-                    .clicked()
-                  {
-                    tool_marquee_clicked = true;
-                  }
-                  ui.spacer();
-                  let run_label = match running_phase {
-                    Some(RunPhase::Queued) => format!("{}…", t(locale, "run_queued")),
-                    Some(RunPhase::Running) => t(locale, "running").to_string(),
-                    None => t(locale, "run").to_string(),
-                  };
-                  if ui
-                    .button(run_label)
-                    .primary()
-                    .loading(active_running)
-                    .disabled(active_running)
-                    .clicked()
-                  {
-                    run_clicked = true;
-                  }
-                  if active_running {
-                    if let Some(run) = &self.wb.tabs[active_idx].run {
-                      if run.phase == RunPhase::Running {
-                        let elapsed = run.started_at.elapsed().as_secs_f32();
-                        let _ = ui.spinner();
-                        ui.text(format!("{} {:.1}s", t(locale, "running"), elapsed))
-                          .text_sm()
-                          .muted();
-                      }
-                    }
-                    if ui
-                      .button(t(locale, "cancel"))
-                      .danger()
-                      .disabled(cancelling)
-                      .clicked()
-                    {
-                      cancel_clicked = true;
-                    }
-                  }
-                  if result_available {
-                    if ui
-                      .button(t(locale, "export_csv"))
-                      .outline()
-                      .loading(exporting)
-                      .clicked()
-                    {
-                      export_clicked_tab = Some(self.wb.tabs[active_idx].id.clone());
-                    }
-                  }
-                  if has_result {
-                    if show_result {
-                      if ui
-                        .button(t(locale, "view_source"))
-                        .small()
-                        .outline()
-                        .clicked()
-                      {
-                        self.wb.tabs[active_idx].show_result = false;
-                        self.wb.tabs[active_idx].dock_tab = DockTab::Result;
-                        self.wb.dock_open = true;
-                      }
-                    } else if ui
-                      .button(t(locale, "view_result"))
-                      .small()
-                      .outline()
-                      .clicked()
-                    {
-                      self.wb.tabs[active_idx].show_result = true;
-                      self.wb.tabs[active_idx].dock_tab = DockTab::Result;
-                      self.wb.dock_open = true;
-                    }
-                  }
-                });
-
-                // canvas
+                // Canvas workspace: no external toolbar. The whole column is a
+                // stack — full-bleed canvas, floating tools rail at the left,
+                // and the bottom dock pinned over the lower edge.
                 let flow_info = {
                   let tab = &self.wb.tabs[active_idx];
                   tab.file.as_ref().map(|file| FlowFileInfo {
@@ -1843,30 +2373,68 @@ impl App for NativeApp {
                     delimiter: display_delimiter(&file.data.delimiter),
                   })
                 };
-                let canvas_border = ui.theme().border;
-                ui.stack()
-                  .w_fill()
-                  .fill()
-                  .rounded(12.0)
-                  .border(1.0, canvas_border)
-                  .children(|ui| {
+                let window_h = ui.window_size().1;
+                // title bar 36 + tab strip 32 + status bar ~38
+                let dock_max_h = (window_h - 106.0).max(160.0);
+                let dock_inset = if self.wb.dock_open {
+                  if self.wb.dock_maximized {
+                    dock_max_h
+                  } else {
+                    self.wb.dock_height.clamp(160.0, dock_max_h)
+                  }
+                } else {
+                  0.0
+                };
+                let mut dock_actions = crate::workbench::render::DockActions::default();
+                ui.stack().w_fill().fill().children(|ui| {
+                  // canvas: full-bleed warm desk (--canvas-bg), no rounded card border.
+                  ui.stack().w_fill().fill().children(|ui| {
                     flow_changed = self.wb.tabs[active_idx].flow.ui(
                       ui,
                       locale,
                       flow_info.as_ref(),
                       active_running,
                       self.wb.view_text_focused,
+                      dock_inset,
                     );
                     if self.wb.tabs[active_idx].flow.take_run_request() {
                       run_requested = true;
                     }
                   });
 
-                // bottom dock: logs / result / runs
-                let dock_actions =
-                  render_bottom_dock(ui, &mut self.wb, active_idx, locale, active_running);
+                  // floating tools rail (select / pan / canvas menu)
+                  {
+                    let rail_theme = ui.theme();
+                    let flow = &mut self.wb.tabs[active_idx].flow;
+                    render_canvas_rail(ui, flow, &rail_theme, locale);
+                  }
+
+                  // bottom dock: logs / result / runs, overlaid at the bottom edge.
+                  if self.wb.dock_open {
+                    ui.container(
+                      Style::column()
+                        .absolute()
+                        .left(0.0)
+                        .right(0.0)
+                        .bottom(0.0),
+                    )
+                    .children(|ui| {
+                      dock_actions = render_bottom_dock(
+                        ui,
+                        &mut self.wb,
+                        active_idx,
+                        locale,
+                        active_running,
+                        dock_max_h,
+                      );
+                    });
+                  }
+                });
                 if dock_actions.clear_history {
                   clear_history = true;
+                }
+                if dock_actions.export_request {
+                  export_clicked_tab = Some(self.wb.tabs[active_idx].id.clone());
                 }
               }
             } else {
@@ -2185,6 +2753,85 @@ impl App for NativeApp {
         }
       }
     }
+    if let Some(message) = self.notice.take() {
+      ui.toast(message).duration(std::time::Duration::from_secs(4));
+    }
+    if self.about_open && ui.is_dialog_open(ABOUT_DIALOG_KEY) {
+      let mut open_repo = false;
+      let mut close_about = false;
+      let dialog_theme = ui.theme();
+      ui.dialog(ABOUT_DIALOG_KEY)
+        .title(t(locale, "menu_about"))
+        .children(|ui| {
+          ui.column().w(360.0).gap(8).children(|ui| {
+            ui.text("Easy Csv").text_size(18.0).font_medium().text_color(dialog_theme.foreground);
+            ui.text(format!("v{}", env!("CARGO_PKG_VERSION")))
+              .mono()
+              .text_sm()
+              .text_color(dialog_theme.muted_foreground);
+            ui.text(t(locale, "about_desc"))
+              .text_sm()
+              .text_color(dialog_theme.muted_foreground)
+              .line_height(20.0);
+            ui.row().gap(8).items_center().children(|ui| {
+              if ui.button(t(locale, "about_github")).small().outline().clicked() {
+                open_repo = true;
+              }
+              ui.spacer();
+              if ui.button(t(locale, "header_close")).small().primary().clicked() {
+                close_about = true;
+              }
+            });
+          });
+        });
+      if open_repo {
+        let _ = easycsv_core::update::open_release_url("https://github.com/tansen87/easy-csv");
+      }
+      if close_about {
+        ui.close_dialog(ABOUT_DIALOG_KEY);
+        self.about_open = false;
+      }
+    }
+    if self.help_open && ui.is_dialog_open(HELP_DIALOG_KEY) {
+      let mut open_docs = false;
+      let mut close_help = false;
+      let dialog_theme = ui.theme();
+      ui.dialog(HELP_DIALOG_KEY)
+        .title(t(locale, "menu_help_center"))
+        .children(|ui| {
+          ui.column().w(440.0).gap(8).children(|ui| {
+            ui.text(t(locale, "help_intro"))
+              .text_sm()
+              .text_color(dialog_theme.foreground);
+            for line in [
+              t(locale, "help_tip_open"),
+              t(locale, "help_tip_run"),
+              t(locale, "help_tip_palette"),
+              t(locale, "help_tip_pipeline"),
+            ] {
+              ui.text(format!("• {line}"))
+                .text_sm()
+                .text_color(dialog_theme.muted_foreground);
+            }
+            ui.row().gap(8).items_center().children(|ui| {
+              if ui.button(t(locale, "help_open_docs")).small().outline().clicked() {
+                open_docs = true;
+              }
+              ui.spacer();
+              if ui.button(t(locale, "header_close")).small().primary().clicked() {
+                close_help = true;
+              }
+            });
+          });
+        });
+      if open_docs {
+        let _ = easycsv_core::update::open_release_url("https://github.com/tansen87/easy-csv#readme");
+      }
+      if close_help {
+        ui.close_dialog(HELP_DIALOG_KEY);
+        self.help_open = false;
+      }
+    }
     if let Some((title, description, persistent)) = self.pending_update_toast.take() {
       let toast = ui.toast(title).description(description).primary();
       if persistent {
@@ -2192,6 +2839,15 @@ impl App for NativeApp {
       } else {
         toast.duration(std::time::Duration::from_secs(6));
       }
+    }
+    // ViewModeSwitch announces the workspace it just switched to (design 089).
+    if let Some(simple) = mode_switched_to {
+      let message = if simple {
+        t(locale, "mode_simple")
+      } else {
+        t(locale, "mode_advanced")
+      };
+      ui.toast(message).duration(std::time::Duration::from_secs(2));
     }
 
     // ---- post-frame actions ----
@@ -2218,18 +2874,12 @@ impl App for NativeApp {
         self.wb.dock_open = true;
       }
     }
-    if toggle_results_clicked {
-      if self.wb.dock_open && self.wb.tabs[active_idx].dock_tab == DockTab::Result {
-        self.wb.dock_open = false;
-      } else {
-        self.wb.tabs[active_idx].dock_tab = DockTab::Result;
-        self.wb.dock_open = true;
-      }
-    }
     if toggle_panel_clicked {
+      // The sidebar icon opens the version-history panel directly (design 076),
+      // matching the React shell's MainMenu handler.
       match self.wb.view_panel {
-        Some(ViewPanel::Profile) => self.wb.view_panel = None,
-        _ => self.wb.toggle_view_panel(ViewPanel::Profile),
+        Some(ViewPanel::Versions) => self.wb.view_panel = None,
+        _ => self.wb.toggle_view_panel(ViewPanel::Versions),
       }
     }
     if check_update_clicked {
@@ -2237,9 +2887,59 @@ impl App for NativeApp {
         .tasks
         .check_update_now("github".to_string(), env!("CARGO_PKG_VERSION").to_string());
     }
-    if new_tab_clicked {
-      let idx = self.wb.push_empty_tab();
-      self.wb.active = idx;
+    if save_workflow_clicked {
+      let idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
+      let name = self.wb.tabs[idx].title.clone();
+      let windows = cfg!(windows);
+      let mut dialog = FileDialog::save_file()
+        .title(t(locale, "menu_save_pipeline"))
+        .file_name(crate::workflow::script_file_name(&name, windows));
+      if windows {
+        dialog = dialog
+          .filter("PowerShell", &["ps1"])
+          .filter("Shell Script", &["sh"]);
+      } else {
+        dialog = dialog
+          .filter("Shell Script", &["sh"])
+          .filter("PowerShell", &["ps1"]);
+      }
+      ui.show_file_dialog("workflow-save", dialog);
+    }
+    if import_workflow_clicked {
+      let dialog = FileDialog::open_file()
+        .title(t(locale, "menu_import_workflow"))
+        .filter("EasyCsv Workflow", &["json"]);
+      ui.show_file_dialog("workflow-import", dialog);
+    }
+    if export_workflow_clicked {
+      let idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
+      let name = self.wb.tabs[idx].title.clone();
+      let dialog = FileDialog::save_file()
+        .title(t(locale, "menu_export_workflow"))
+        .file_name(crate::workflow::workflow_file_name(&name))
+        .filter("EasyCsv Workflow", &["json"]);
+      ui.show_file_dialog("workflow-export", dialog);
+    }
+    if help_center_clicked {
+      self.help_open = true;
+      ui.open_dialog(HELP_DIALOG_KEY);
+    }
+    if report_issue_clicked {
+      if let Err(error) =
+        easycsv_core::update::open_release_url("https://github.com/tansen87/easy-csv/issues/new")
+      {
+        self.notice = Some(error);
+      }
+    }
+    if about_clicked {
+      self.about_open = true;
+      ui.open_dialog(ABOUT_DIALOG_KEY);
+    }
+    if open_new_tab_file_clicked {
+      let dialog = FileDialog::open_file()
+        .title(t(locale, "open_new_tab"))
+        .filter("CSV / TSV / JSON", &["csv", "tsv", "json", "ndjson"]);
+      ui.show_file_dialog("open-csv-new-tab", dialog);
     }
     if let Some(idx) = close_tab {
       self.wb.close_tab(&mut self.tasks, idx);
@@ -2259,14 +2959,11 @@ impl App for NativeApp {
       self.wb.tabs[self.wb.active].flow.open_palette();
       ui.request_repaint();
     }
-    if tool_pan_clicked {
-      self.wb.tabs[self.wb.active].flow.tool = Tool::Pan;
-    }
-    if tool_marquee_clicked {
-      self.wb.tabs[self.wb.active].flow.tool = Tool::Marquee;
-    }
     if flow_changed {
       self.wb.invalidate_result(active_idx);
+    }
+    if simple_actions.open_file {
+      open_clicked = true;
     }
     if simple_actions.run_export && !active_running {
       let idx = self.wb.active;
@@ -2311,16 +3008,6 @@ impl App for NativeApp {
     }
     if self.wb.view_panel.is_some() {
       self.wb.view_text_focused = view_actions.text_focused;
-    }
-    if appearance_changed {
-      self.appearance_dirty = true;
-    }
-    if language_changed {
-      self.wb.active_tab_mut().status = format!(
-        "{} `{}`",
-        t(self.language.resolve(), "settings_loaded"),
-        self.fallback_delimiter
-      );
     }
 
     // Simple-mode "Run & export": once the run succeeds, open the save dialog.

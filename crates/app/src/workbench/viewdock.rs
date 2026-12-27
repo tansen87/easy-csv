@@ -1,9 +1,9 @@
 //! M3 right-side ViewDock (design 076 option A): one active panel from
-//! Overview / Versions / Lineage / Variables plus a 40px tab strip.
+//! Versions / Profile / Variables / Lineage plus a 40px icon rail.
 
 use std::collections::HashSet;
 
-use cpui::Ui;
+use cpui::{Style, Ui};
 
 use crate::flow::FlowState;
 use crate::i18n::{Locale, t};
@@ -228,15 +228,21 @@ pub fn render_view_dock(
   let mut pick_panel: Option<ViewPanel> = None;
 
   ui.stack().h_fill().children(|ui| {
-    ui.row().h_fill().gap(6.0).children(|ui| {
+    ui.row().h_fill().children(|ui| {
+      // Left hairline separates the dock from the canvas (border-border-soft).
+      ui.container(
+        Style::row()
+          .w(1.0)
+          .h_fill()
+          .bg(theme.foreground.alpha(0.08)),
+      )
+      .children(|_| {});
       ui.column()
         .w(320.0)
         .h_fill()
         .p(12)
         .gap(8)
-        .rounded(12)
         .bg(theme.surface)
-        .border(1.0, theme.border)
         .children(|ui| {
           ui.row().w_fill().items_center().gap(6.0).children(|ui| {
             ui.heading(t(locale, panel.title_key()));
@@ -607,36 +613,56 @@ pub fn render_view_dock(
           }
         });
 
-      // 40px tab strip on the right edge (design 076 A).
-      ui.column()
-        .w(40.0)
-        .h_fill()
-        .p(4)
-        .gap(6)
-        .rounded(12)
-        .bg(theme.surface)
-        .border(1.0, theme.border)
-        .children(|ui| {
-          for candidate in ViewPanel::ALL {
-            let active = candidate == panel;
-            let clicked = if active {
-              ui.button(t(locale, candidate.short_key()))
-                .small()
-                .primary()
-                .w_fill()
-                .clicked()
-            } else {
-              ui.button(t(locale, candidate.short_key()))
-                .small()
-                .outline()
-                .w_fill()
-                .clicked()
-            };
-            if clicked {
-              pick_panel = Some(candidate);
-            }
+      // 40px tab rail on the right edge (design 076 A): icon-only 28px buttons,
+      // active = accent 12% wash + accent icon, rail tinted muted/40.
+      ui.container(
+        Style::column()
+          .w(40.0)
+          .h_fill()
+          .p(6.0)
+          .gap(2.0)
+          .items_center()
+          .bg(theme.muted.alpha(0.40)),
+      )
+      .children(|ui| {
+        for candidate in ViewPanel::ALL {
+          let active = candidate == panel;
+          let ((), resp) = ui
+            .container(
+              Style::row()
+                .w(28.0)
+                .h(28.0)
+                .items_center()
+                .justify_center()
+                .rounded(6.0)
+                .bg(if active {
+                  theme.accent.alpha(0.12)
+                } else {
+                  theme.muted.alpha(0.0)
+                }),
+            )
+            .hover(|s| {
+              if active {
+                s
+              } else {
+                s.bg(theme.muted)
+              }
+            })
+            .children_with_response(|ui| {
+              ui.icon(candidate.icon())
+                .size(16.0)
+                .text_color(if active {
+                  theme.accent
+                } else {
+                  theme.muted_foreground
+                });
+            });
+          ui.tooltip(&resp, t(locale, candidate.title_key()));
+          if resp.clicked() {
+            pick_panel = Some(candidate);
           }
-        });
+        }
+      });
     });
   });
 

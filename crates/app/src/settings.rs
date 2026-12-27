@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use cpui::{Key, KeyCode, Side, Ui};
+use cpui::{Key, KeyCode, Side, Style, Ui};
 use easycsv_core::config::AppConfig;
 use easycsv_core::update::UpdateInfo;
 
@@ -21,6 +21,7 @@ pub const SETTINGS_WRITE_DEBOUNCE: Duration = Duration::from_millis(300);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SettingsGroup {
+  General,
   Data,
   Shortcuts,
   Run,
@@ -29,7 +30,8 @@ pub enum SettingsGroup {
 }
 
 impl SettingsGroup {
-  pub const ALL: [SettingsGroup; 5] = [
+  pub const ALL: [SettingsGroup; 6] = [
+    SettingsGroup::General,
     SettingsGroup::Data,
     SettingsGroup::Shortcuts,
     SettingsGroup::Run,
@@ -39,6 +41,7 @@ impl SettingsGroup {
 
   pub fn title_key(self) -> &'static str {
     match self {
+      SettingsGroup::General => "settings_group_general",
       SettingsGroup::Data => "settings_group_data",
       SettingsGroup::Shortcuts => "settings_group_shortcuts",
       SettingsGroup::Run => "settings_group_run",
@@ -61,6 +64,12 @@ pub struct SettingsValues {
   pub update_source: String,
   pub auto_check_update: bool,
   pub shortcuts: ShortcutMap,
+  /// `"system"` | `"light"` | `"dark"`
+  pub appearance: String,
+  /// `"system"` | `"zh"` | `"en"`
+  pub language: String,
+  /// Accent preset id (see `theme::ACCENTS`)
+  pub accent: String,
 }
 
 impl SettingsValues {
@@ -86,6 +95,21 @@ impl SettingsValues {
       },
       auto_check_update: config.auto_check_update.unwrap_or(true),
       shortcuts: ShortcutMap::from_json(config.shortcuts.as_deref()),
+      appearance: match config.appearance.as_deref() {
+        Some("light") => "light".to_string(),
+        Some("dark") => "dark".to_string(),
+        _ => "system".to_string(),
+      },
+      language: match config.language.as_deref() {
+        Some("zh") => "zh".to_string(),
+        Some("en") => "en".to_string(),
+        _ => "system".to_string(),
+      },
+      accent: config
+        .accent
+        .clone()
+        .filter(|value| crate::theme::ACCENTS.iter().any(|(id, _, _)| id == value))
+        .unwrap_or_else(|| "ink".to_string()),
     }
   }
 
@@ -108,6 +132,9 @@ impl SettingsValues {
     config.update_source = Some(self.update_source.clone());
     config.auto_check_update = Some(self.auto_check_update);
     config.shortcuts = Some(self.shortcuts.to_json());
+    config.appearance = Some(self.appearance.clone());
+    config.language = Some(self.language.clone());
+    config.accent = Some(self.accent.clone());
     config
   }
 }
@@ -279,6 +306,9 @@ impl SettingsState {
       "show_execution_notification",
       "update_source",
       "auto_check_update",
+      "appearance",
+      "language",
+      "accent",
     ] {
       self.queue.mark(field, now);
     }
@@ -512,6 +542,19 @@ pub fn render_settings_dialog(
   actions
 }
 
+fn accent_label_key(id: &str) -> &'static str {
+  match id {
+    "teal" => "accent_teal",
+    "clay" => "accent_clay",
+    "graphite" => "accent_graphite",
+    "pink" => "accent_pink",
+    "purple" => "accent_purple",
+    "olive" => "accent_olive",
+    "indigo" => "accent_indigo",
+    _ => "accent_ink",
+  }
+}
+
 #[allow(unused_assignments)]
 fn render_groups(
   ui: &mut Ui<'_>,
@@ -532,6 +575,120 @@ fn render_groups(
       state_marker(ui, locale, group_title);
     }
     match group {
+      SettingsGroup::General => {
+        // Language + appearance + accent preset (React General page; persisted
+        // through config.db keys `language` / `appearance` / `accent`).
+        let title = t(locale, "language");
+        let desc = t(locale, "settings_language_desc");
+        if state.matches(group, title, desc, "language locale 语言 中文 英文") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            ui.row().gap(4.0).items_center().children(|ui| {
+              for (id, label_key) in [
+                ("system", "language_system"),
+                ("zh", "language_zh"),
+                ("en", "language_en"),
+              ] {
+                let active = state.values.language == id;
+                let clicked = if active {
+                  ui.button(t(locale, label_key)).small().primary().clicked()
+                } else {
+                  ui.button(t(locale, label_key)).small().outline().clicked()
+                };
+                if clicked && state.values.language != id {
+                  state.values.language = id.to_string();
+                  state.mark("language");
+                }
+              }
+            });
+          });
+        }
+        let title = t(locale, "appearance");
+        let desc = t(locale, "settings_theme_desc");
+        if state.matches(
+          group,
+          title,
+          desc,
+          "appearance theme dark light 外观 主题 浅色 深色 跟随系统",
+        ) {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            ui.row().gap(4.0).items_center().children(|ui| {
+              for (id, label_key) in [
+                ("system", "appearance_system"),
+                ("light", "appearance_light"),
+                ("dark", "appearance_dark"),
+              ] {
+                let active = state.values.appearance == id;
+                let clicked = if active {
+                  ui.button(t(locale, label_key)).small().primary().clicked()
+                } else {
+                  ui.button(t(locale, label_key)).small().outline().clicked()
+                };
+                if clicked && state.values.appearance != id {
+                  state.values.appearance = id.to_string();
+                  state.mark("appearance");
+                }
+              }
+            });
+          });
+        }
+        let title = t(locale, "settings_accent");
+        let desc = t(locale, "settings_accent_desc");
+        if state.matches(
+          group,
+          title,
+          desc,
+          "accent brand colour color 主题色 强调色 品牌色 墨蓝 青碧 赭石 石墨 胭脂 青莲 橄榄 靛青",
+        ) {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            let theme = ui.theme();
+            let dark = crate::theme::is_dark(&theme);
+            let active_border = theme.foreground;
+            let normal_border = theme.border;
+            let hover_border = theme.foreground.alpha(0.55);
+            ui.row().gap(6.0).items_center().children(|ui| {
+              for (id, _, _) in crate::theme::ACCENTS {
+                let active = state.values.accent == id;
+                let color = crate::theme::accent_swatch(id, dark);
+                let ((), chip) = ui
+                  .container(
+                    Style::row()
+                      .w(22.0)
+                      .h(22.0)
+                      .rounded(11.0)
+                      .bg(color)
+                      .border(
+                        if active { 2.0 } else { 1.0 },
+                        if active {
+                          active_border
+                        } else {
+                          normal_border
+                        },
+                      ),
+                  )
+                  .hover(|s| s.border(2.0, hover_border))
+                  .children_with_response(|_| {});
+                ui.tooltip(&chip, t(locale, accent_label_key(id)));
+                if chip.clicked() && state.values.accent != id {
+                  state.values.accent = id.to_string();
+                  state.mark("accent");
+                }
+              }
+            });
+          });
+        }
+      }
       SettingsGroup::Data => {
         let title = t(locale, "settings_delimiter");
         let desc = t(locale, "settings_delimiter_desc");

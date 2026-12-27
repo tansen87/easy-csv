@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use cpui::{
-  Color, CursorIcon, FillRule, Font, IconName, Key, LineCap, Painter, Path, Rect, Shortcut, Sizing,
-  StrokeStyle, Style, Theme, Ui,
+  CursorIcon, Font, IconName, Key, LineCap, Painter, Path, Rect, Shortcut, Sizing, StrokeStyle,
+  Style, Theme, Ui,
 };
 use easycsv_core::commands::{self, CommandSpec};
 use easycsv_core::pipeline::{CommandParameter, PipelineCommand};
@@ -17,7 +17,7 @@ use crate::workbench::one_line;
 
 use super::cut::{
   calculate_fall_vector, cut_intersection_points, draw_katana, fall_state, generate_cut_polygons,
-  poly_path, rounded_rect_path,
+  rounded_rect_path,
 };
 use super::geometry::{
   Side, anchor, ctrl, dist, edge_curve, opposite, pick_start_side, point_in_rect,
@@ -153,25 +153,6 @@ pub fn serialize_command_params(
     .collect()
 }
 
-fn draw_arrow(p: &mut Painter<'_>, from: (f32, f32), tip: (f32, f32), color: Color) {
-  let (dx, dy) = (tip.0 - from.0, tip.1 - from.1);
-  let len = (dx * dx + dy * dy).sqrt();
-  if len < 1.0 {
-    return;
-  }
-  let (ux, uy) = (dx / len, dy / len);
-  let (px, py) = (-uy, ux);
-  let size = 8.0_f32;
-  let base = (tip.0 - ux * size, tip.1 - uy * size);
-  let half = 3.8_f32;
-  let poly = [
-    tip,
-    (base.0 + px * half, base.1 + py * half),
-    (base.0 - px * half, base.1 - py * half),
-  ];
-  p.fill_path(&poly_path(&poly), FillRule::NonZero, color);
-}
-
 pub struct FlowState {
   pub nodes: Vec<FlowNode>,
   pub edges: Vec<FlowEdge>,
@@ -202,6 +183,10 @@ pub struct FlowState {
   editing_node: Option<NodeId>,
   canvas_rect: Rect,
   canvas_size: (f32, f32),
+  // Canvas-specific view toggles (design 033): dot grid can be hidden from the
+  // rail's canvas menu; bottom_inset keeps the status row above the dock drawer.
+  pub show_dots: bool,
+  pub bottom_inset: f32,
   run_requested: bool,
   graph_changed: bool,
   pub expression_edit_request: Option<NodeId>,
@@ -253,6 +238,8 @@ impl FlowState {
       editing_node: None,
       canvas_rect: Rect::new(0.0, 0.0, 1.0, 1.0),
       canvas_size: (800.0, 340.0),
+      show_dots: true,
+      bottom_inset: 0.0,
       run_requested: false,
       graph_changed: false,
       expression_edit_request: None,
@@ -620,7 +607,12 @@ impl FlowState {
     );
   }
 
-  fn fit_view(&mut self) {
+  /// Zoom reset to 100% (React canvas menu「重置缩放」).
+  pub fn reset_zoom(&mut self) {
+    self.view_zoom = 1.0;
+  }
+
+  pub fn fit_view(&mut self) {
     let visible: Vec<&FlowNode> = self
       .nodes
       .iter()
@@ -1325,8 +1317,10 @@ impl FlowState {
     file: Option<&FlowFileInfo>,
     locked: bool,
     external_text_focus: bool,
+    bottom_inset: f32,
   ) -> bool {
     let now = Instant::now();
+    self.bottom_inset = bottom_inset.max(0.0);
     let mut changed = self.advance_animations(now);
     let theme = ui.theme();
     let falling = self.compute_falling(now);
@@ -1729,7 +1723,8 @@ impl FlowState {
                       .w_fill()
                       .h(panel_h)
                       .rounded(10.0)
-                      .bg(theme.surface)
+                      // React dark popover is one step above the card (0.27 vs 0.235).
+                      .bg(crate::theme::popover(&theme))
                       .border(1.0, theme.border)
                       .shadow(28.0, 12.0, theme.foreground.alpha(0.16)),
                   )
@@ -2559,19 +2554,23 @@ impl FlowState {
   fn paint_back(&self, p: &mut Painter<'_>) {
     let (w, h) = p.size();
     let theme = p.theme().clone();
-    p.rect(Rect::new(0.0, 0.0, w, h), theme.background);
+    // Warm paper-grey desk (--canvas-bg), not the white page background.
+    p.rect(Rect::new(0.0, 0.0, w, h), crate::theme::canvas(&theme));
 
-    // Dot grid.
-    let step = (24.0 * self.view_zoom).max(12.0);
-    let dot_color = theme.border.alpha(0.55);
-    let mut y = self.view_pan.1.rem_euclid(step);
-    while y < h {
-      let mut x = self.view_pan.0.rem_euclid(step);
-      while x < w {
-        p.circle((x, y), 0.8, 0.0, dot_color);
-        x += step;
+    // Dotted grid: 22px gap, 2px dot, --canvas-dot (React Background Dots);
+    // can be switched off from the canvas rail's menu.
+    if self.show_dots {
+      let step = (22.0 * self.view_zoom).max(12.0);
+      let dot_color = crate::theme::canvas_dot(&theme);
+      let mut y = self.view_pan.1.rem_euclid(step);
+      while y < h {
+        let mut x = self.view_pan.0.rem_euclid(step);
+        while x < w {
+          p.circle((x, y), 1.0, 0.0, dot_color);
+          x += step;
+        }
+        y += step;
       }
-      y += step;
     }
 
     // Edges.
@@ -2585,8 +2584,8 @@ impl FlowState {
       let c2s = self.to_screen(c2);
       let ts = self.to_screen(t);
 
-      let mut color = theme.muted_foreground.alpha(0.72);
-      let mut width = 1.6_f32;
+      let mut color = crate::theme::flow_line(&theme);
+      let mut width = 1.5_f32;
       let mut dashed: Option<&'static [f32]> = None;
       let mut alpha = 1.0_f32;
 
@@ -2615,7 +2614,6 @@ impl FlowState {
         StrokeStyle::new(width).cap(LineCap::Round)
       };
       p.stroke_path(&path, style, color);
-      draw_arrow(p, c2s, ts, color);
     }
   }
 
@@ -2771,26 +2769,35 @@ impl FlowState {
       draw_katana(p, s, e, alpha, sweep);
     }
 
-    // Help hint (bottom-left) + zoom badge (bottom-right).
+    // Canvas status (bottom-left): step count + gesture hint, plain muted text
+    // like the React canvas status indicator (design 084). The zoom readout sits
+    // bottom-right as plain text too (React keeps zoom inside the canvas menu).
     let hint_font = Font::ui(11.0);
+    let status_y = (h - self.bottom_inset - 22.0).max(8.0);
+    let step_count = self.nodes.iter().filter(|n| n.is_step()).count();
+    let steps_label = if step_count == 1 {
+      format!("{step_count} {}", t(locale, "flow_step"))
+    } else {
+      format!("{step_count} {}", t(locale, "flow_steps"))
+    };
+    let steps_w = p.measure(hint_font, &steps_label);
+    p.text(hint_font, (12.0, status_y), &steps_label, theme.muted_foreground);
+    p.rect(
+      Rect::new(12.0 + steps_w + 8.0, status_y, 1.0, 12.0),
+      theme.muted_foreground.alpha(0.35),
+    );
     let hint = t(locale, "flow_hint");
-    let hint_w = p.measure(hint_font, hint);
-    p.rounded(
-      Rect::new(12.0, h - 30.0, hint_w + 20.0, 22.0),
-      8.0,
-      theme.surface.alpha(0.92),
-    );
-    p.text(hint_font, (22.0, h - 24.0), hint, theme.muted_foreground);
-    let zoom_label = format!("{:.0}%", self.view_zoom * 100.0);
-    let zw = p.measure(hint_font, &zoom_label);
-    p.rounded(
-      Rect::new(w - zw - 32.0, h - 30.0, zw + 20.0, 22.0),
-      8.0,
-      theme.surface.alpha(0.92),
-    );
     p.text(
       hint_font,
-      (w - zw - 22.0, h - 24.0),
+      (12.0 + steps_w + 17.0, status_y),
+      hint,
+      theme.muted_foreground,
+    );
+    let zoom_label = format!("{:.0}%", self.view_zoom * 100.0);
+    let zw = p.measure(hint_font, &zoom_label);
+    p.text(
+      hint_font,
+      (w - zw - 12.0, status_y),
       zoom_label,
       theme.muted_foreground,
     );

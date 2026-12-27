@@ -1,6 +1,6 @@
 //! M3 workbench UI: result/log/run bottom dock and simple-mode work surface.
 
-use cpui::{TableColumn, Ui};
+use cpui::{CursorIcon, IconName, Style, TableColumn, Ui};
 
 use crate::flow::NodeId;
 use crate::i18n::{Locale, t};
@@ -42,6 +42,8 @@ fn history_status_label(locale: Locale, status: &str) -> &'static str {
 #[derive(Default)]
 pub struct DockActions {
   pub clear_history: bool,
+  /// Export CSV requested from the result tab's header meta.
+  pub export_request: bool,
 }
 
 pub fn render_bottom_dock(
@@ -50,6 +52,7 @@ pub fn render_bottom_dock(
   tab_idx: usize,
   locale: Locale,
   active_running: bool,
+  max_height: f32,
 ) -> DockActions {
   let mut actions = DockActions::default();
   let Workbench {
@@ -59,75 +62,204 @@ pub fn render_bottom_dock(
     log_scope_all,
     log_search,
     dock_open,
+    dock_height,
+    dock_maximized,
+    dock_drag_start,
     ..
   } = wb;
-  if tab_idx >= tabs.len() {
+  if !*dock_open || tab_idx >= tabs.len() {
     return actions;
   }
+  // Bottom drawer (design 084): flush with the canvas desk (--canvas-bg), a
+  // single 2px accent rule on top, an 8px-tall header with tab-selected pills,
+  // and maximize/close icon buttons. Default 260px, drag the 5px top grip to
+  // resize (min 160), maximize fills the canvas column.
+  let max_h = max_height.max(160.0);
+  let pointer_y = ui.input().pointer.map(|p| p.1);
+  let down = ui.input().down;
+  if let Some((start_y, start_h)) = *dock_drag_start {
+    if down {
+      if let Some(py) = pointer_y {
+        *dock_height = (start_h + (start_y - py)).clamp(160.0, max_h);
+        *dock_maximized = false;
+        ui.set_cursor(CursorIcon::ResizeVertical);
+      }
+    } else {
+      *dock_drag_start = None;
+    }
+  }
+  if !*dock_maximized {
+    *dock_height = (*dock_height).clamp(160.0, max_h);
+  }
+  let height = if *dock_maximized { max_h } else { *dock_height };
+  let theme = ui.theme().clone();
+  let dark = crate::theme::is_dark(&theme);
+  let canvas = crate::theme::canvas(&theme);
+  let logs_count = tabs[tab_idx].logs.len();
+  let result_count = usize::from(tabs[tab_idx].result.is_some());
+  let runs_count = history.len();
+  let mut pick_tab: Option<DockTab> = None;
+  let mut close_dock = false;
+  let mut toggle_maximize = false;
 
-  ui.column().w_fill().gap(6).children(|ui| {
-    // Dock tab strip: Logs is always first (design 084).
-    ui.row().w_fill().gap(6).items_center().children(|ui| {
-      let tab = &mut tabs[tab_idx];
-      let tabs_def: [(DockTab, &str, usize); 3] = [
-        (DockTab::Logs, t(locale, "dock_logs"), tab.logs.len()),
-        (
-          DockTab::Result,
-          t(locale, "dock_result"),
-          if tab.result.is_some() { 1 } else { 0 },
-        ),
-        (DockTab::Runs, t(locale, "dock_runs"), history.len()),
-      ];
-      for (kind, label, count) in tabs_def {
-        let text = format!("{label} {count}");
-        let active = tab.dock_tab == kind;
-        let clicked = if active {
-          ui.button(text).small().primary().clicked()
-        } else {
-          ui.button(text).small().outline().clicked()
-        };
-        if clicked {
-          tab.dock_tab = kind;
-          *dock_open = true;
+  ui.container(Style::column().w_fill().h(height).bg(canvas))
+    .children(|ui| {
+      // 5px drag grip above the accent edge (hidden while maximized).
+      if !*dock_maximized {
+        let ((), grip) = ui
+          .container(
+            Style::row()
+              .w_fill()
+              .h(5.0)
+              .bg(theme.background.alpha(0.0)),
+          )
+          .hover(|s| s.bg(theme.accent.alpha(0.15)))
+          .children_with_response(|_| {});
+        if grip.hovered() || grip.pressed() {
+          ui.set_cursor(CursorIcon::ResizeVertical);
+        }
+        if grip.pressed() {
+          if let Some(py) = pointer_y {
+            *dock_drag_start = Some((py, height));
+          }
         }
       }
-      ui.spacer();
-      if active_running {
-        let _ = ui.spinner();
-        ui.text(t(locale, "dock_running_hint")).text_sm().muted();
-      }
-      if *dock_open {
+
+      // Theme edge: the only line on the dock.
+      ui.container(Style::row().w_fill().h(2.0).bg(theme.accent.alpha(0.40)))
+        .children(|_| {});
+
+      // Header row: tabs on the left, running hint + maximize/close on the right.
+      ui.container(
+        Style::row()
+          .w_fill()
+          .h(32.0)
+          .px(8.0)
+          .gap(8.0)
+          .items_center(),
+      )
+      .children(|ui| {
+        let dock_kind = tabs[tab_idx].dock_tab;
+        let tabs_def: [(DockTab, &str, usize); 3] = [
+          (DockTab::Logs, t(locale, "dock_logs"), logs_count),
+          (DockTab::Result, t(locale, "dock_result"), result_count),
+          (DockTab::Runs, t(locale, "dock_runs"), runs_count),
+        ];
+        ui.container(Style::row().gap(2.0).items_center()).children(|ui| {
+          for (kind, label, count) in tabs_def {
+            let active = dock_kind == kind;
+            let tab_bg = if active {
+              theme.surface.mix(theme.accent, if dark { 0.14 } else { 0.12 })
+            } else {
+              theme.surface.alpha(0.0)
+            };
+            let mut tab_style = Style::row()
+              .h(24.0)
+              .px(8.0)
+              .gap(6.0)
+              .items_center()
+              .rounded(5.0)
+              .bg(tab_bg);
+            if active {
+              if dark {
+                tab_style = tab_style.ring(1.0, theme.accent.alpha(0.30));
+              } else {
+                tab_style = tab_style.shadow(2.0, 1.0, theme.foreground.alpha(0.08));
+              }
+            }
+            let ((), resp) = ui
+              .container(tab_style)
+              .hover(|s| {
+                if active {
+                  s
+                } else {
+                  s.bg(theme.muted.alpha(0.60))
+                }
+              })
+              .children_with_response(|ui| {
+                let mut text = ui
+                  .text(label)
+                  .text_size(11.5)
+                  .text_color(if active {
+                    theme.foreground
+                  } else {
+                    theme.muted_foreground
+                  });
+                if active {
+                  text = text.font_medium();
+                }
+                drop(text);
+                ui.text(format!("{count}"))
+                  .mono()
+                  .tabular_nums(true)
+                  .text_size(9.5)
+                  .text_color(theme.muted_foreground);
+              });
+            if resp.clicked() {
+              pick_tab = Some(kind);
+            }
+          }
+        });
+        ui.spacer();
+        if active_running {
+          let _ = ui.spinner();
+          ui.text(t(locale, "dock_running_hint"))
+            .text_size(11.0)
+            .text_color(theme.muted_foreground);
+        }
+        let max_label = if *dock_maximized {
+          t(locale, "header_restore")
+        } else {
+          t(locale, "header_maximize")
+        };
         if ui
-          .button(t(locale, "dock_collapse"))
+          .button(max_label)
+          .icon(if *dock_maximized {
+            IconName::Shrink
+          } else {
+            IconName::Expand
+          })
           .small()
-          .outline()
+          .ghost()
+          .icon_only()
+          .tooltip(max_label)
           .clicked()
         {
-          *dock_open = false;
+          toggle_maximize = true;
         }
-      } else if ui
-        .button(t(locale, "dock_expand"))
-        .small()
-        .outline()
-        .clicked()
-      {
-        *dock_open = true;
+        if ui
+          .button(t(locale, "header_close"))
+          .icon(IconName::Close)
+          .small()
+          .ghost()
+          .icon_only()
+          .tooltip(t(locale, "header_close"))
+          .clicked()
+        {
+          close_dock = true;
+        }
+      });
+
+      if let Some(kind) = pick_tab {
+        tabs[tab_idx].dock_tab = kind;
       }
-    });
+      if toggle_maximize {
+        *dock_maximized = !*dock_maximized;
+      }
+      if close_dock {
+        *dock_open = false;
+        *dock_maximized = false;
+        return;
+      }
 
-    if !*dock_open {
-      return;
-    }
-
-    let dock_theme = ui.theme();
-    ui.column()
-      .w_fill()
-      .h(232.0)
-      .gap(6)
-      .rounded(10.0)
-      .bg(dock_theme.surface)
-      .border(1.0, dock_theme.border)
-      .p(10)
+      ui.container(
+        Style::column()
+          .w_fill()
+          .fill()
+          .px(12.0)
+          .pb(10.0)
+          .gap(6.0),
+      )
       .children(|ui| {
         let dock_kind = tabs[tab_idx].dock_tab;
         match dock_kind {
@@ -144,14 +276,16 @@ pub fn render_bottom_dock(
           }
           DockTab::Result => {
             let tab = &mut tabs[tab_idx];
-            render_result(ui, tab, locale);
+            if render_result(ui, tab, locale) {
+              actions.export_request = true;
+            }
           }
           DockTab::Runs => {
             actions.clear_history = render_runs(ui, history, locale);
           }
         }
       });
-  });
+    });
   actions
 }
 
@@ -238,11 +372,16 @@ fn render_logs(
     });
 }
 
-fn render_result(ui: &mut Ui<'_>, tab: &mut crate::workbench::TabState, locale: Locale) {
+fn render_result(
+  ui: &mut Ui<'_>,
+  tab: &mut crate::workbench::TabState,
+  locale: Locale,
+) -> bool {
+  let mut export_request = false;
   if let Some(error) = &tab.run_error {
     ui.heading(format_args!("{}:", t(locale, "run_failed")));
     ui.text(error).muted();
-    return;
+    return false;
   }
   if tab.show_result {
     if let Some(result) = &tab.result {
@@ -265,6 +404,16 @@ fn render_result(ui: &mut Ui<'_>, tab: &mut crate::workbench::TabState, locale: 
           .text_sm()
           .muted();
           ui.spacer();
+          if !result.execution.output.is_empty()
+            && ui
+              .button(t(locale, "export_csv"))
+              .small()
+              .outline()
+              .loading(tab.exporting)
+              .clicked()
+          {
+            export_request = true;
+          }
           if ui
             .button(t(locale, "view_source"))
             .small()
@@ -307,6 +456,7 @@ fn render_result(ui: &mut Ui<'_>, tab: &mut crate::workbench::TabState, locale: 
   } else {
     ui.text(t(locale, "no_file")).muted();
   }
+  export_request
 }
 
 fn render_runs(ui: &mut Ui<'_>, history: &[HistoryRecord], locale: Locale) -> bool {
@@ -364,10 +514,13 @@ fn render_runs(ui: &mut Ui<'_>, history: &[HistoryRecord], locale: Locale) -> bo
 pub struct SimpleActions {
   pub run_export: bool,
   pub open_expression: Option<NodeId>,
+  pub open_file: bool,
 }
 
-/// Simple mode: left source preview + right linear filter steps sharing the
-/// active tab's FlowState pipeline; returns whether the graph changed.
+/// Simple mode (design 089 / `SimpleWorkspace`): warm canvas desk, 40px file
+/// header, left preview card + footer meta, right linear step card (46% width,
+/// timeline rows, suggestions when empty, add-step footer), and the bottom
+/// 52px action bar holding the status readout + Run & Export button.
 pub fn render_simple(
   ui: &mut Ui<'_>,
   wb: &mut Workbench,
@@ -382,125 +535,426 @@ pub fn render_simple(
   let mut edits: Vec<(NodeId, String)> = Vec::new();
   let mut remove_id: Option<NodeId> = None;
   let mut add_step = false;
+  let theme = ui.theme().clone();
+  let dark = crate::theme::is_dark(&theme);
+  let canvas = crate::theme::canvas(&theme);
+  let filter_count = wb.tabs[tab_idx].flow.filter_nodes().len();
 
-  ui.row().w_fill().gap(10).items_start().children(|ui| {
-    let tab = &mut wb.tabs[tab_idx];
-    let Some(file) = &tab.file else {
-      return;
-    };
-    let csv = &file.data;
-    // left: source preview
-    ui.card().w(500.0).h(276.0).children(|ui| {
-      ui.row().w_fill().items_center().children(|ui| {
-        ui.text(t(locale, "simple_preview_title")).font_medium();
-        ui.spacer();
-        ui.text(format_args!("{} × {}", csv.rows.len(), csv.columns))
-          .text_sm()
-          .muted();
-      });
-      let preview_rows = &csv.rows[..csv.rows.len().min(16)];
-      render_table(ui, &csv.headers, preview_rows, locale);
-    });
-
-    // right: linear steps
-    ui.card().w_fill().h(276.0).children(|ui| {
-      ui.row().w_fill().items_center().gap(8).children(|ui| {
-        ui.text(t(locale, "simple_steps_title")).font_medium();
-        ui.spacer();
-        if ui
-          .button(t(locale, "simple_add_step"))
-          .small()
-          .outline()
-          .disabled(running)
-          .clicked()
-        {
-          add_step = true;
-        }
-      });
-      let filters = tab.flow.filter_nodes();
-      if filters.is_empty() {
-        ui.text(t(locale, "simple_steps_empty")).text_sm().muted();
-      } else {
-        for (index, (id, expression)) in filters.iter().enumerate() {
-          ui.row().w_fill().gap(8).items_center().children(|ui| {
-            ui.badge(format!("{:02}", index + 1)).primary();
-            let mut value = expression.clone();
-            let theme = ui.theme();
-            let highlights = crate::expression::highlight_ranges(&value, &theme);
-            let mut input = ui
-              .text_input(&mut value)
-              .placeholder(t(locale, "filter_placeholder"))
-              .w_fill()
-              .disabled(running);
-            for (range, color) in highlights {
-              input = input.highlight(range, color);
-            }
-            let resp = input.response();
-            if resp.changed() && &value != expression {
-              edits.push((*id, value));
-            }
-            if resp.submitted() {
-              actions.run_export = true;
-            }
-            if ui
-              .button("ƒx")
-              .small()
-              .outline()
-              .disabled(running)
-              .clicked()
-            {
-              actions.open_expression = Some(*id);
-            }
-            if ui
-              .button(t(locale, "simple_remove"))
-              .small()
-              .outline()
-              .disabled(running)
-              .clicked()
-            {
-              remove_id = Some(*id);
-            }
-          });
-        }
-      }
-      ui.spacer();
-      ui.row().w_fill().items_center().gap(10).children(|ui| {
-        let status_text = if running {
-          format!("{}…", t(locale, "running"))
-        } else {
-          tab.status.clone()
+  ui.container(Style::column().w_fill().fill().bg(canvas).gap(6.0))
+    .children(|ui| {
+      ui.container(
+        Style::column()
+          .w_fill()
+          .fill()
+          .px(12.0)
+          .pt(8.0)
+          .gap(0.0),
+      )
+      .children(|ui| {
+        let tab = &mut wb.tabs[tab_idx];
+        let Some(file) = &tab.file else {
+          return;
         };
-        ui.text(status_text).text_sm().muted();
-        ui.spacer();
-        if ui
-          .button(t(locale, "simple_run_export"))
-          .primary()
-          .loading(running)
-          .disabled(running)
-          .clicked()
-        {
-          actions.run_export = true;
-        }
+        let csv = &file.data;
+        let file_name = {
+          let path = std::path::Path::new(&file.path);
+          path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| file.path.clone())
+        };
+
+        // 40px file header (rounded top, part of the sheet).
+        ui.container(
+          Style::row()
+            .w_fill()
+            .h(40.0)
+            .px(16.0)
+            .gap(12.0)
+            .items_center()
+            .rounded(12.0)
+            .bg(theme.surface)
+            .border(1.0, theme.border),
+        )
+        .children(|ui| {
+          ui.text(file_name)
+            .font_medium()
+            .text_size(13.0)
+            .text_color(theme.foreground);
+          ui.spacer();
+          let ((), change_resp) = ui
+            .container(Style::row().h(24.0).px(6.0).items_center().rounded(4.0))
+            .hover(|s| s.bg(theme.muted.alpha(0.60)))
+            .children_with_response(|ui| {
+              ui.text(t(locale, "simple_change_file"))
+                .text_size(11.0)
+                .text_color(theme.muted_foreground);
+            });
+          if change_resp.clicked() {
+            actions.open_file = true;
+          }
+        });
+
+        // Two cards: preview (flex-1) and steps (min 420 / max 600, 46%).
+        ui.row()
+          .w_fill()
+          .fill()
+          .gap(4.0)
+          .items_stretch()
+          .children(|ui| {
+            // ---- Left: data preview card ----
+            ui.container(
+              Style::column()
+                .fill()
+                .rounded(12.0)
+                .bg(theme.surface)
+                .border(1.0, theme.border),
+            )
+            .overflow_hidden()
+            .children(|ui| {
+              ui.container(Style::column().w_fill().fill().p(4.0)).children(|ui| {
+                render_table(ui, &csv.headers, &csv.rows, locale);
+              });
+              ui.container(
+                Style::row()
+                  .w_fill()
+                  .h(1.0)
+                  .bg(theme.foreground.alpha(0.06)),
+              )
+              .children(|_| {});
+              ui.container(
+                Style::row()
+                  .w_fill()
+                  .h(36.0)
+                  .px(20.0)
+                  .gap(8.0)
+                  .items_center(),
+              )
+              .children(|ui| {
+                ui.text(t(locale, "simple_data_preview"))
+                  .font_medium()
+                  .text_size(11.0)
+                  .text_color(theme.foreground.alpha(0.70));
+                ui.container(Style::row().w(1.0).h(10.0).bg(theme.border))
+                  .children(|_| {});
+                let columns_text = match locale {
+                  Locale::Zh => format!("{} 列", csv.columns),
+                  Locale::En => format!("{} cols", csv.columns),
+                };
+                ui.text(columns_text)
+                  .mono()
+                  .tabular_nums(true)
+                  .text_size(10.0)
+                  .text_color(theme.muted_foreground);
+                ui.container(Style::row().w(1.0).h(10.0).bg(theme.border))
+                  .children(|_| {});
+                let shown = csv.rows.len().min(50);
+                let rows_text = match locale {
+                  Locale::Zh => {
+                    format!("预览 {shown} 行 · 共 {} 行", csv.rows.len())
+                  }
+                  Locale::En => {
+                    format!("Preview {shown} rows · {} total", csv.rows.len())
+                  }
+                };
+                ui.text(rows_text)
+                  .text_size(10.0)
+                  .text_color(theme.muted_foreground);
+              });
+            });
+
+            // ---- Right: linear steps card ----
+            ui.container(
+              Style::column()
+                .w(480.0)
+                .h_fill()
+                .rounded(12.0)
+                .bg(theme.surface)
+                .border(1.0, theme.border),
+            )
+            .overflow_hidden()
+            .children(|ui| {
+              ui.container(Style::column().w_fill().fill()).children(|ui| {
+                let filters = tab.flow.filter_nodes();
+                if filters.is_empty() {
+                  ui.container(
+                    Style::column()
+                      .w_fill()
+                      .fill()
+                      .justify_center()
+                      .px(24.0)
+                      .gap(6.0),
+                  )
+                  .children(|ui| {
+                    ui.text(t(locale, "simple_empty_title"))
+                      .font_medium()
+                      .text_size(15.0)
+                      .line_height(22.0)
+                      .text_color(theme.foreground);
+                    ui.container(
+                      Style::row()
+                        .w_fill()
+                        .h(1.0)
+                        .bg(theme.foreground.alpha(0.06)),
+                    )
+                    .children(|_| {});
+                    for (label_key, eg_key) in [
+                      ("simple_suggest_search", "simple_suggest_search_eg"),
+                      ("simple_suggest_sort", "simple_suggest_sort_eg"),
+                      ("simple_suggest_pivot", "simple_suggest_pivot_eg"),
+                    ] {
+                      ui.container(
+                        Style::column()
+                          .w_fill()
+                          .py(4.0)
+                          .gap(2.0),
+                      )
+                      .children(|ui| {
+                        ui.text(t(locale, label_key))
+                          .font_medium()
+                          .text_size(12.5)
+                          .text_color(theme.foreground);
+                        ui.text(t(locale, eg_key))
+                          .text_size(11.0)
+                          .text_color(theme.muted_foreground);
+                      });
+                    }
+                  });
+                } else {
+                  ui.scroll()
+                    .w_fill()
+                    .h_fill()
+                    .p(12.0)
+                    .gap(8.0)
+                    .children(|ui| {
+                      for (index, (id, expression)) in filters.iter().enumerate() {
+                        ui.container(
+                          Style::row()
+                            .w_fill()
+                            .gap(8.0)
+                            .items_start()
+                            .py(4.0),
+                        )
+                        .children(|ui| {
+                          // Step index (timeline marker).
+                          ui.container(
+                            Style::row()
+                              .w(22.0)
+                              .pt(18.0)
+                              .justify_center(),
+                          )
+                          .children(|ui| {
+                            ui.text(format!("{:02}", index + 1))
+                              .mono()
+                              .tabular_nums(true)
+                              .text_size(10.5)
+                              .text_color(theme.muted_foreground);
+                          });
+                          ui.container(
+                            Style::column()
+                              .w_fill()
+                              .gap(4.0),
+                          )
+                          .children(|ui| {
+                            ui.text(t(locale, "simple_op_search"))
+                              .font_medium()
+                              .text_size(10.5)
+                              .text_color(theme.muted_foreground);
+                            let mut value = expression.clone();
+                            let highlights =
+                              crate::expression::highlight_ranges(&value, &theme);
+                            let mut input = ui
+                              .text_input(&mut value)
+                              .placeholder(t(locale, "filter_placeholder"))
+                              .w_fill()
+                              .disabled(running);
+                            for (range, color) in highlights {
+                              input = input.highlight(range, color);
+                            }
+                            let resp = input.response();
+                            if resp.changed() && &value != expression {
+                              edits.push((*id, value));
+                            }
+                            if resp.submitted() {
+                              actions.run_export = true;
+                            }
+                            ui.row().gap(4.0).items_center().children(|ui| {
+                              if ui
+                                .button("ƒx")
+                                .small()
+                                .ghost()
+                                .disabled(running)
+                                .clicked()
+                              {
+                                actions.open_expression = Some(*id);
+                              }
+                              ui.spacer();
+                              if ui
+                                .button(t(locale, "simple_remove"))
+                                .small()
+                                .ghost()
+                                .disabled(running)
+                                .clicked()
+                              {
+                                remove_id = Some(*id);
+                              }
+                            });
+                          });
+                        });
+                      }
+                    });
+                }
+              });
+              // Steps footer: order hint + "+ 添加步骤".
+              ui.container(
+                Style::row()
+                  .w_fill()
+                  .h(36.0)
+                  .px(16.0)
+                  .gap(8.0)
+                  .items_center()
+                  .border(1.0, theme.foreground.alpha(0.06)),
+              )
+              .children(|ui| {
+                ui.text(t(locale, "simple_footer_order"))
+                  .text_size(10.0)
+                  .text_color(theme.muted_foreground);
+                ui.spacer();
+                let ((), add_resp) = ui
+                  .container(
+                    Style::row()
+                      .h(26.0)
+                      .px(8.0)
+                      .gap(4.0)
+                      .items_center()
+                      .rounded(5.0),
+                  )
+                  .hover(|s| {
+                    if running {
+                      s
+                    } else {
+                      s.bg(theme.muted.alpha(0.60))
+                    }
+                  })
+                  .children_with_response(|ui| {
+                    ui.icon(IconName::Plus)
+                      .size(12.0)
+                      .text_color(if running {
+                        theme.muted_foreground.alpha(0.45)
+                      } else {
+                        theme.muted_foreground
+                      });
+                    ui.text(t(locale, "simple_add_step"))
+                      .text_size(11.0)
+                      .font_medium()
+                      .text_color(if running {
+                        theme.muted_foreground.alpha(0.45)
+                      } else {
+                        theme.foreground.alpha(0.70)
+                      });
+                  });
+                if !running && add_resp.clicked() {
+                  add_step = true;
+                }
+              });
+            });
+          });
       });
-      if let Some(error) = &tab.run_error {
-        ui.text(format_args!(
-          "{}: {}",
-          t(locale, "run_failed"),
-          one_line(error)
-        ))
-        .text_sm();
-      } else if let Some(result) = &tab.result {
-        if !result.execution.success {
-          ui.text(format_args!(
-            "{}: {}",
-            t(locale, "run_failed"),
-            one_line(&result.execution.error)
-          ))
-          .text_sm();
-        }
-      }
+
+      // Bottom action bar (outside the cards, 52px, rounded-xl).
+      ui.container(Style::row().w_fill().px(12.0).pb(12.0)).children(|ui| {
+        let tab = &wb.tabs[tab_idx];
+        ui.container(
+          Style::row()
+            .w_fill()
+            .h(52.0)
+            .pl(16.0)
+            .pr(10.0)
+            .gap(12.0)
+            .items_center()
+            .rounded(12.0)
+            .bg(theme.surface)
+            .border(1.0, theme.border)
+            .shadow(
+              if dark { 0.0 } else { 2.0 },
+              if dark { 0.0 } else { 1.0 },
+              theme.foreground.alpha(0.06),
+            ),
+        )
+        .children(|ui| {
+          if running {
+            let _ = ui.spinner();
+            let elapsed = tab
+              .run
+              .as_ref()
+              .map(|run| run.started_at.elapsed().as_secs_f32())
+              .unwrap_or(0.0);
+            ui.text(format!(
+              "{} · {} {} · {:.1}s",
+              t(locale, "simple_running"),
+              filter_count,
+              t(locale, "simple_step_unit"),
+              elapsed
+            ))
+            .text_size(11.0)
+            .text_color(theme.foreground.alpha(0.80));
+          } else {
+            let (status_text, is_error) = if let Some(error) = &tab.run_error {
+              (
+                format!("{}: {}", t(locale, "run_failed"), one_line(error)),
+                true,
+              )
+            } else if let Some(result) = &tab.result {
+              if !result.execution.success {
+                (
+                  format!(
+                    "{}: {}",
+                    t(locale, "run_failed"),
+                    one_line(&result.execution.error)
+                  ),
+                  true,
+                )
+              } else {
+                (tab.status.clone(), false)
+              }
+            } else {
+              (tab.status.clone(), false)
+            };
+            if !status_text.is_empty() {
+              ui.container(
+                Style::row()
+                  .w(6.0)
+                  .h(6.0)
+                  .rounded(3.0)
+                  .bg(if is_error {
+                    theme.danger
+                  } else {
+                    theme.success
+                  }),
+              )
+              .children(|_| {});
+              ui.text(one_line(&status_text))
+                .text_size(11.0)
+                .text_color(if is_error {
+                  theme.danger
+                } else {
+                  theme.foreground.alpha(0.80)
+                });
+            }
+          }
+          ui.spacer();
+          if ui
+            .button(t(locale, "simple_run_export"))
+            .primary()
+            .loading(running)
+            .disabled(running || filter_count == 0)
+            .clicked()
+          {
+            actions.run_export = true;
+          }
+        });
+      });
     });
-  });
 
   let tab = &mut wb.tabs[tab_idx];
   for (id, value) in edits {

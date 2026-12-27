@@ -1,0 +1,293 @@
+# 097 · CPUI 原生 UI 与 Tauri v0.8.10 UI 差异清单
+
+> 基线：**Tauri UI = tag `v0.8.10`**（commit `b3ed213`，前端 `src/**` 与 `src/index.css`）；
+> **CPUI UI = `cpui` 分支**（起点 `2f65f9f`，含本次 UI 对齐改动）。
+> 对比方式：逐屏对照 v0.8.10 的 React 组件 / Tailwind class / CSS token 与 `crates/app/src/**` 的 CPUI 绘制代码；
+> 状态：✅ 本轮已改　◐ 部分完成　⏳ 待后续批次。
+>
+> 性质说明：CPUI 原生壳目前是「主工作台 + 文件工具 + 设置 + 编辑器」的子集（M0–M6），
+> 因此部分差异属于**功能未迁移**而非单纯样式不一致；本文只记录 UI 可见差异，不把功能缺口混进样式项。
+
+---
+
+## 0. 总览
+
+| 区域 | 差异数 | 本轮处理 | 剩余重点 |
+|---|---|---|---|
+| 主题与设计 token | 13 | ✅ 全部对齐（oklch → hex） | accent 8 套预设（设置内）⏳ |
+| 标题栏 / 菜单栏 / CommandBar | 12 | ◐ 品牌色、菜单样式、查看菜单移除、图标按钮、搜索框 | 菜单项功能缺口、运行 per-tab 菜单、active 下划线/错误点 |
+| 文件标签条 | 7 | ◐ 选中态/徽标吃药丸样式 | 悬浮在画布上、重命名、运行进度读数、去掉「+ 新建标签页」 |
+| 空状态 | 9 | ◐ 双列尺寸/纸张表/管道页脚/快捷键提示/GitHub 链接 | 导入工作流链接、最近文件、分割线 |
+| 工作区 / 画布 | 14 | ◐ 全出血暖底、22px 点阵、边线无箭头、左下状态纯文字 | 画布工具竖栏、画布菜单、多选条、手势图例、首步引导、输入表节点 |
+| 底部停靠栏 | 11 | ◐ 底色/顶部 2px 强调线/标签药丸/关闭图标/260px | 视口级浮层、最大化、拖拽调高、结果 meta、分支时间线 |
+| 右侧 ViewDock | 8 | ◐ 贴右无卡片 + 1px 左边线 + 40px 图标栏 + 顺序对齐前三项 | AI 面板、拖拽调宽、各面板内部重排 |
+| 简易模式 | 8 | ⏳ | 整页重排（文件头、双卡片、底部运行条） |
+| 设置对话框 | 11 | ◐ 新增「常规」组（语言/外观），查看菜单功能迁移至此 | 居中模态外壳、9 组目录、8 套主题色、分组卡片、底部浮条 |
+| 工具 / 文件对话框 | 7 | ⏳ | 宽对话框、缺失的批量筛选 / 合并 CSV、卡片分区 |
+| 命令面板 / 编辑器 | 5 | —（M5/M6 已基本对齐） | 目录补充分组、匹配高亮、悬停跟随 |
+
+---
+
+## 1. 主题与设计 token（`src/index.css` ↔ `crates/app/src/theme.rs`）
+
+v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯白（暗色为暖石墨），暖纸灰只用于画布、空状态表和窗口壳。
+原 CPUI 主题把「暖色纸面」直接铺到了页面底色（`#F4F0E6` / `#191815`），整体偏黄、暗色层级也不对。
+
+| 项 | Tauri v0.8.10（`src/index.css`） | CPUI 修改前 | 本轮处置 |
+|---|---|---|---|
+| `--background` 亮 | `oklch(1 0 0)` = `#FFFFFF` | `#F4F0E6` 暖米色 | ✅ `#FFFFFF` |
+| `--card` / `--surface` 亮 | `oklch(1 0 0)` = `#FFFFFF` | `#FFFDF8` | ✅ `#FFFFFF` |
+| `--foreground` 亮 | `oklch(0.145 0 0)` ≈ `#0A0A0A` | `#1F2937`（冷灰蓝） | ✅ `#0A0A0A` |
+| `--muted` / `--muted-foreground` 亮 | `#F5F5F5` / `oklch(0.52 0 0)` ≈ `#696969` | `#EAE6DC` / `#6B7280` | ✅ `#F5F5F5` / `#696969` |
+| `--border` 亮 | `oklch(0.922 0 0)` ≈ `#E5E5E5` | `#D3CCBE` | ✅ `#E5E5E5`（strong `#D4D4D4`） |
+| `--brand` 亮 | `oklch(0.42 0.055 250)` ≈ `#354F6A`（墨蓝） | `#34567C` 偏蓝 | ✅ `#354F6A`（hover/active 派生） |
+| `--destructive` 亮 | `oklch(0.577 0.245 27.325)` ≈ `#E7000B` | `#DC2626` | ✅ `#E7000B` |
+| `--success` / `--warning` 亮 | `#3F774D` / `#956725` | CPUI 默认色 | ✅ 显式写入 |
+| 暗色 `--background` / `--card` | `oklch(0.185 0.004 85)` ≈ `#131311` / `oklch(0.235 0.004 85)` ≈ `#1F1E1C` | `#191815` / `#23211D` | ✅ `#131311` / `#1F1E1C` |
+| 暗色 `--muted` / `--muted-foreground` | `#2F2E2C` / `#AAA9A6` | `#2C2A25` / `#A8A296` | ✅ 对齐 |
+| 暗色 `--brand` / `--destructive` | `#A0BBD3` / `#FF6467` | `#6D9EEB` / `#F87171` | ✅ 对齐 |
+| `--popover` 暗色 | `oklch(0.27 0.004 85)` ≈ `#272624`（比 card 亮一档） | 浮动面沿用 surface | ✅ 新增 `theme::popover()`，参数浮层先用 |
+| `--canvas-bg` / `--paper` | 亮 `#F5F3EF` / `#FFFDFA`；暗 `#181714` / `#201E1A` | 无独立 token，画布直接用 `background` | ✅ 新增 `theme::canvas()` / `theme::paper()` |
+| `--canvas-dot` / `--flow-line-color` | 前景 16%（暗 12%）/ 亮 `#888682`、暗 `#94928E` | 点=`border` 55%，线=`muted_foreground` 72% | ✅ 新增 `theme::canvas_dot()` / `theme::flow_line()` |
+| `--chrome` / `--chrome-border` | 画布底混前景 3.5% / 品牌 14%（暗：前景 12%） | `background` 混前景 / `border` 混 `background` | ✅ `theme::chrome()` 改用 `canvas()`；边框改品牌/前景混色 |
+| `--radius` | 0.625rem = 10px；按钮/标签用 6px/5px | `radius=8, sm=5, lg=12` | ✅ 调整为 `6 / 4 / 10` |
+
+派生差异：原生控件（按钮、输入框、下拉、复选框等）全部使用 `Theme` token，改 `theme.rs` 后自动跟随；
+但 CPUI 的 `Theme` 没有 `popover` / `canvas` / `paper` 字段，所以这三类由 `theme::*` 辅助函数提供，新代码需显式调用。
+
+---
+
+## 2. 标题栏 / 菜单栏 / CommandBar
+
+参考：`src/app/App.tsx:1931-2093`、`src/components/menu/MainMenu.tsx`、`src/components/menu/ViewModeSwitch.tsx`、`src/modules/logs/CommandBar.tsx`、`src/index.css:909-981`。
+
+| # | 项 | Tauri v0.8.10 | CPUI 修改前 | 状态 / 本轮处置 |
+|---|---|---|---|---|
+| 2.1 | 品牌文字切换模式 | `Easy Csv` 12px semibold；**简易=amber(warning)，高级=ink(primary)**；hover 对应 /10；切换后发 Toast 公告模式名 | 固定 `accent` 13px medium，无 Toast | ✅ 按模式取 warning/accent + 对应 hover，切模式弹 2s Toast（`mode_simple`/`mode_advanced`） |
+| 2.2 | 菜单触发按钮 | `px-3 py-1.5 text-xs font-medium`，**primary 墨蓝字**，hover `bg-primary/10`，展开 `bg-primary/12` | `ui.button(...).ghost().small()`（默认前景色，CPUI ghost 样式） | ◐ 新增 `menu_trigger()`：accent 12px medium、`px(12) h(26) rounded(6)`、hover accent/10；**展开态高亮未做**（拿不到菜单 open 状态） |
+| 2.3 | 菜单结构 · 文件 | 打开 / 新建标签页打开 / 模板 ─ **保存管道(Ctrl S) / 导入工作流(Ctrl I) / 导出工作流(Ctrl E)** | 打开 / 新建标签页 / 模板 | ✅ 已加保存/导入/导出三项（`workflow.rs`，`.ps1/.sh` 与 `.easycsv-flow.json` 双格式导入；无步骤时置灰）；「新建标签页打开」改为选文件开新标签 |
+| 2.4 | 菜单结构 · 编辑 | 撤销 / 重做 | 同 | ✅ 一致（仅快捷键展示样式随 CPUI 菜单） |
+| 2.5 | 菜单结构 · 查看 | **不存在**（视图面板在右侧图标 + 竖栏；外观/语言在设置「常规」） | 多一个「查看」菜单（4 面板 / 日志 / 结果 / 外观 / 语言） | ✅ 移除菜单；外观/语言/主题色在 `设置 → 常规` 并持久化到 config.db，重启恢复 |
+| 2.6 | 菜单结构 · 工具 | 对比 / 编码 / 分离 / 清洗 / 拆行 / **批量筛选** / 按组枚举 ─ 合并 CSV / 格式转换 / 转 Excel / 合并工作簿 | 对比 / 编码 / 分离 / 清洗 / 拆行 / 按组枚举 ─ 格式转换 / 转 Excel / 合并工作簿 ─ 模板 / DuckDB 数据表 | ◐ 缺少「批量筛选」「合并 CSV」；「DuckDB 数据表」为原生额外项（React 无） |
+| 2.7 | 菜单结构 · 帮助 | 查看示例 / **帮助中心** / **报告问题** / 检查更新（带当前或新版本号 + 绿点）/ **关于** | 打开示例 / 检查更新 | ✅ 已加帮助中心（简洁原生对话框）、报告问题（GitHub issues）、关于（版本号/GitHub）；检查更新项带当前或新版本号（绿点仍 ⏳） |
+| 2.8 | 运行入口 | 菜单栏「运行」为**按标签页菜单**：当前标签置顶 + 分隔线，分组 运行中/排队中/准备中/空闲，多分支打开 BranchPicker，底部并发提示 + Ctrl R 键帽；无文件步骤时置灰 | 直接运行的 ghost 按钮，无菜单 | ◐ 改为 accent 文字触发器（`run_enabled` 时点击直接运行；运行中灰字）；per-tab 菜单与分支选择器 ⏳ |
+| 2.9 | 右侧图标组 | 搜索（窄屏折叠）、底部面板 `PanelBottom`（日志错误红点）、侧边栏 `PanelRight`（**直接打开版本面板**）、设置 `Settings`；均为 28px、**primary 色**、hover primary/10、激活 primary/12 + **底部 12×2 下划线** | 日志用 `FileText` 图标；右侧面板切「概览」；默认 ghost 灰；无激活态 | ◐ 换图标 + 改 `title_icon_button()`（accent 16px、hover/wash、激活 wash）、侧边栏改切版本面板；错误红点、激活下划线、结果未读点 ⏳ |
+| 2.10 | CommandBar 位置与宽度 | 绝对居中；`width: clamp(180px, 100vw - 760px, 420px)`；top 5px，高 26px | 固定 320px | ✅ `(窗口宽度 - 760).clamp(180, 420)` |
+| 2.11 | CommandBar 外观 | `rounded-[7px] pl-2.5 pr-1.5 gap-2`；打开 `border-primary/40 + 0 0 0 2px brand-soft`；空闲 `border-foreground/12 hover:foreground/20`；右侧 `Ctrl F` 键帽 | 320px 固定、无键帽、无 ring、打开边框 accent 45% | ◐ 圆角/内边距/边框/`Ctrl F` 键帽已对齐；CPUI `Style` 无 hover 级联，且无 2px 外环（未加） |
+| 2.12 | 窗口按钮 | 46×行高、10px 细线字形；默认 muted-foreground，hover 前景 7%、按下 13%；关闭 hover `#C42B1C` / 按下 `#B0261A` 白字；整条标题栏 hover 空白处 `--chrome-hover` | 自绘关闭按钮（已对齐红底）；最小化/最大化用 CPUI ghost 按钮；无空白 hover、无标题栏整体 hover | ◐ 关闭按钮与尺寸已对齐；其余为 CPUI 原生按钮样式，差异细微 ⏳ |
+
+---
+
+## 3. 文件标签条
+
+参考：`src/modules/data-preview/HomeView.tsx:559-759`、`src/index.css:1009-1026`。
+
+| # | 项 | Tauri v0.8.10 | CPUI 修改前 | 状态 / 本轮处置 |
+|---|---|---|---|---|
+| 3.1 | 位置 | **不使用独立行**：绝对定位在画布内 `left-2 right-2 top-9`，与画布重叠悬浮（高 36px 行） | 标题栏下方独立 32px 行，画布从行下开始 | ⏳ 结构差异，需画布整体绝对定位重排 |
+| 3.2 | 标签高度/宽度 | `h-6`（24px），`max-w-[220px]`，`pl-[9px] pr-1 gap-1.5`，圆角 `rounded`(4) | `h-6 px-9 gap-4 rounded-4` | ✅ 基本一致（padding 调整为 9/4、gap 6、radius 5） |
+| 3.3 | 选中态 | `.tab-selected`：品牌 12% 混 card + 1px 阴影；暗色 14% + 内嵌品牌 30% 1px 环；文字品牌色 medium | surface 混 accent 10%、无阴影/环 | ✅ 12%/14% + 阴影/环 + medium |
+| 3.4 | 未选中/hover | 透明底、muted-foreground；hover `bg-accent/50` + 前景色 | 透明底 muted；无 hover | ◐ 颜色对齐 + hover 用 muted/60（CPUI 无 accent 底语义，近似） |
+| 3.5 | 运行徽标 | 标签内**药丸**：运行中 `bg-primary/10 text-primary` + 旋转点；排队 `bg-muted`；完成 `success-soft`；失败 `destructive/10`；无运行时不显示 | 标签文字后拼 `" · 运行中"` / `" · 排队中"` | ◐ 改为独立药丸（运行中 accent 10% + accent；排队 muted + muted-foreground）；完成/失败态与旋转点 ⏳ |
+| 3.6 | 关闭按钮 | 14px X 图标，muted-foreground/50，hover 前景；单标签也在 | CPUI `ui.button("×").small().ghost()` 单独占位 | ◐ 移入标签容器内；图标尺寸/透明度未细调 |
+| 3.7 | 重命名 / 新建 / 右侧读数 | 右键（或双击）标签进入 120px 输入框重命名；**无「+ 新建标签页」按钮**（走文件菜单 / Ctrl N）；标签条右侧只有运行读数（`分支 x/y`、状态药丸、计时、取消、另有 N 个运行中） | 无重命名；有「+ 新建标签页」ghost 按钮；另有 4 个面板快捷按钮（版/概/量/缘）；无运行读数 | ◐ 已移除「+ 新建标签页」与 4 个面板快捷按钮（改由文件菜单 / Ctrl N、侧边栏图标 + 右轨 / Alt 1–4 进入）；重命名与运行读数 ⏳ |
+
+---
+
+## 4. 空状态
+
+参考：`src/modules/data-preview/EmptyState.tsx`、`src/index.css`（`--paper` / `--paper-rule` / `--empty-warn` / `--empty-ink`）。
+
+| # | 项 | Tauri v0.8.10 | CPUI 修改前 | 状态 / 本轮处置 |
+|---|---|---|---|---|
+| 4.1 | 整体栅格 | `max-w-[928px]`，两列 `412px / 452px`，`gap-16`（64px），整页垂直居中 | `w(860)`，`360 / 430`，gap 36 | ✅ `gap(64) 412 / 452` |
+| 4.2 | 标题 | 28px medium，行高 1.25，字距 -0.015em，mt-3 | 25px medium | ✅ 28px / 行高 35 / 字距 -0.4 |
+| 4.3 | 副标题 | 14px 行高 24，`max-w-[25rem]`，最多 2 行 | 13px，无宽度限制 | ✅ 14px 行高 24，宽 400，`line_clamp(2)` |
+| 4.4 | 主次按钮 | `size="lg"` + `px-5 text-[13px]`（打开文件 primary / 看看示例 outline） | 默认尺寸 primary / outline | ✅ 改 `.large()`（CPUI 40px 高，与 lg 一致） |
+| 4.5 | 快捷提示行 | `导入工作流` 文字链接 · 竖线 · `[Ctrl F] 添加操作 [Ctrl O] 打开 CSV` 键帽 | 一行纯文字 `Ctrl O 打开 CSV · Ctrl F 命令面板` | ◐ 键帽 + 「添加操作」已做；导入工作流链接未做（原生无导入功能），竖线已加 |
+| 4.6 | 额外调试行 | 无 | 多一行 `配置已加载 \`,\` · config.db` | ✅ 删除 |
+| 4.7 | 示例表容器 | `rounded-[14px] border bg-paper shadow-[0_1px_2px_rgba(0,0,0,.05)]`（暗色无阴影） | `surface` 底、固定 `430×268`（放不下页脚） | ✅ `paper` 底、不固定高、暗色无阴影 |
+| 4.8 | 示例表内容 | 表头 32px（列 24/84/48/48/剩余，gap 10）；行高 28、13px；日期/地区/品类为 muted-foreground，序号/金额等宽右对齐；第 8 行空金额高亮 `empty-warn/10`，显示 `-`；**页脚 40px**：`search → dedup → groupby` 药丸 + 右侧 accent `地区 → 5 行`；表下 caption `示例销售数据 219 行 · 第 8 行金额为空, 会被 search 去掉` | 表头 `# 日期 地区 品类 金额`；日期等宽前景色；行高 29；固定 268 高**无页脚**；无 caption | ✅ 列宽/字号/颜色/高亮/`-`/页脚管道条/caption 全部补齐 |
+| 4.9 | 最近文件 / GitHub | 有最近文件列表（最多 5 条，h-9 行，序号/文件名+路径/时间）；右下角 GitHub 图标 + 「在 GitHub 上给个星」 | 无最近文件；无 GitHub 链接 | ◐ 右下角文字链接已加（点击打开仓库）；**最近文件**未接（core 已有 `load_recent_files`/`save_recent_files`，原生未接线）⏳；GitHub 为文字占位而非图标 |
+
+---
+
+## 5. 工作区与画布
+
+参考：`src/modules/data-preview/HomeView.tsx:441-783`、`src/modules/pipeline/FlowPanel.tsx:1259-1647`、`src/modules/pipeline/nodes/PipelineStepNode.tsx`、`TableNode.tsx`。
+
+| # | 项 | Tauri v0.8.10 | CPUI 修改前 | 状态 / 本轮处置 |
+|---|---|---|---|---|
+| 5.1 | 工作区底色 | 左侧主区整块 `bg-canvas-bg`（暖纸灰），无卡片边框、无 12px 外边距 | 白色页面 + `p(12)` + 圆角 12 描边卡片 | ◐ 高级模式去掉外边距与圆角边框、工具栏行与画布统一 `theme::canvas()`；白底外框仍存在于标签条/停靠栏间隙 |
+| 5.2 | 画布点阵 | React Flow `Background Dots`：gap 22、size 2（直径）、颜色 `--canvas-dot`（前景 16%/暗 12%） | gap 24、半径 0.8、`border` 55% | ✅ gap 22、半径 1.0、`canvas_dot` |
+| 5.3 | 连线 | 三次贝塞尔，`--flow-line-color`，1.5px，**无箭头** | `muted_foreground` 72%、1.6px、终点三角箭头 | ✅ `flow_line`、1.5px、去掉箭头（并删除 `draw_arrow`） |
+| 5.4 | 画布操作栏 | **无外部工具栏**。左侧垂直浮动工具条（select / pan 二选一、交换鼠标键、更多菜单：整理/适应/缩放% (读当前 zoom)/锁定/手势图例/画布点阵） | 画布上方固定 44px 横排：添加步骤 / 平移 / 框选 /（右）运行 / 取消+计时 / 导出 CSV / 查看结果或源 | ⏳ 结构差异大：需把工具移入画布内浮栏；运行中/导出按钮另找落点（React 取消在标签读数里、导出不在主界面） |
+| 5.5 | 画布状态 | 左下 `N steps │ ● 未保存/已保存 │ 相对时间`（纯文字 11px，随停靠栏高度上移）；无缩放徽标 | 左下 `step · 手势提示` 圆角药丸；右下缩放 `100%` 圆角药丸 | ◐ 提示与缩放改为无底纯文字，左下显示「N 步 │ 手势提示」；未保存/已保存+相对时间、随停靠栏上移 ⏳ |
+| 5.6 | 运行进度 | 画布顶 36px 处 2px 进度轨（完成 success / 进行 accent / 失败 danger，扫光动画），标签右侧读数；成功 2.5s 后淡出，失败保留 | 无画布进度轨 | ⏳ |
+| 5.7 | 首步引导 | `FirstStepGuide`：空画布文字卡（添加步骤/问 AI/看示例/不再提示），指向命令搜索 | 无 | ⏳ |
+| 5.8 | 手势图例 | 左下 / 右下键帽提示，随键盘/工具状态切换，可开关（默认开） | 无 | ⏳ |
+| 5.9 | 多选浮条 | 底部居中：`N 项 │ 复制 Ctrl C │ 删除 Del` | 无 | ⏳ |
+| 5.10 | 画布/节点右键菜单 | 画布右键菜单（整理/适应等）；表格节点列头右键快捷操作（筛选空值/非空/补位/删列/仅保留等）；节点多选切刀 | 仅支持连线/切刀手势，无右键菜单 | ⏳ |
+| 5.11 | 输入节点 | `TableNode` 500px 宽：文件名标题 + 行号列 + 真实前几行表格 + 页脚 `文件名 / N 行 × M 列`，列头可右键/改名 | 小卡片：文件名 + `CSV` 徽标 + `N 行 × M 列 · 分隔符 x` | ⏳ 未复刻为表格节点（已在 096 §28 记录） |
+| 5.12 | 步骤节点 | 220px 卡片、标题 + 参数胶囊、选中 accent 边框+ring、hover/选中上方图标条（**参数 / 重命名 / 更多**）；运行中/错误/成功边框状态 | 220px 卡片 + 胶囊 + 参数图标（已对齐 M6 第四刀）；动作条只有参数；无运行状态描边 | ◐ 主体已对齐；重命名/更多/执行状态 ⏳ |
+| 5.13 | 参数浮层 | 480px、token 盒/正在编辑/还能加/必填页脚；暗色 `bg-popover`；可拖标题栏移动；帮助按钮 | 已对齐（M6 第四刀）；暗色仍用 `surface`；无拖动/帮助 | ◐ 暗色底改 `theme::popover()`（#272624）；拖动/帮助 ⏳ |
+| 5.14 | 命令面板 | 620px 居中 top 42；目录 14 类 + 末尾「当前管道/最近文件/标签页」分组；匹配字符高亮；鼠标悬停跟随 | 620px 居中、14 类目录 + 搜索 + 键帽页脚；无附加分组/高亮/hover | ◐ M6 已对齐主结构；附加分组/高亮 ⏳ |
+
+---
+
+## 6. 底部停靠栏（BottomDock，设计 084）
+
+参考：`src/components/layout/BottomDock.tsx`、`src/modules/results/ResultsPanel.tsx`、`src/modules/logs/LogPanel.tsx`。
+
+| # | 项 | Tauri v0.8.10 | CPUI 修改前 | 状态 / 本轮处置 |
+|---|---|---|---|---|
+| 6.1 | 外壳形态 | **fixed 视口级浮层**：`left:0; right: rightInset; bottom:0; height`，`bg-canvas-bg`，`border-x`，无圆角，`shadow-lg`；`rightInset` 避开右侧 ViewDock | 画布下方列内的一张圆角 10 描边卡片（`surface` 底，高 232，`p(10)` 内边距） | ◐ 改为贴底 `canvas-bg`、260px 高、无圆角描边；仍是**列内**而非视口浮层（位于右侧 ViewDock 左侧，视觉等价于 rightInset 内） |
+| 6.2 | 顶部强调线 | 2px `bg-primary/40` 贯穿全宽 | 无 | ✅ 2px `accent.alpha(0.40)` |
+| 6.3 | 头部 | 32px 行 `px-2 gap-2`；左侧 Tab 药丸（`h-24 rounded-5 px-2 text-11.5`，选中 `.tab-selected` + count 等宽 9.5px）：日志、运行中分支、结果各占 tab；右侧 meta 槽 + 最大化按钮 + 关闭 X（ghost 28px 图标） | 上方独立一行：大号 `small/primary`/`outline` 按钮「日志 N / 结果 N / 运行 N」+ 右侧「收起/展开」文字按钮；卡片内部无头部 | ✅ 头部移入外壳：药丸 tab + count、选中态 wash/环/阴影、hover、右侧运行中 spinner 提示 + 关闭图标 ⏳ 最大化按钮未做 |
+| 6.4 | 高度与调高 | 默认 260，最小 160，顶部 5px 拖拽手柄（hover primary/15）；记住高度（`panelStates.logPanel`），可最大化到标题栏下 56px | 固定 232，不可拖拽/最大化/记忆 | ◐ 默认改 260；拖拽/最大化/持久化 ⏳ |
+| 6.5 | 日志标签页 | `LogPanel embedded`：过滤控件**portaled 进头部 meta 槽**；级别/范围/搜索/清空/导出/打开日志目录/历史；级别色与 tab 徽标；行内时间/标签页/复制 | 日志内容区自己的工具栏：范围切换按钮 + 级别下拉 + 搜索框 230px + 「日志已持久化」提示；表格 4 列（72/56/116/620） | ⏳ 头部 meta 托管、清空/导出/历史入口与列宽配色待对齐 |
+| 6.6 | 结果标签页 | 每个分支一个 tab（`result:i`），标签文字含分支与行数；头部 meta：分支序号徽标 + `01 › 02 › 03` 链 + `N 行 × M 列`（截断提示）+ **复制 CSV 按钮 + 格式下拉（CSV / Markdown）**；错误为 danger 描边卡片 | 单个「结果 N」tab；内容区顶部行数徽标 primary + 耗时 + 查看源/结果按钮；错误仅在正文显示 | ⏳ 分支多 tab / 步骤链 meta / 复制与格式菜单 / 错误卡片 |
+| 6.7 | 运行标签页 | 头部 meta：分支数、未运行提示；`RunPanel` 分支时间线：每分支 状态/耗时/行数/打开结果/重跑/取消；底部可跑未选分支 | 只有一张执行历史表（时间/标签/状态/行数/耗时/摘要）+ 清空按钮 | ⏳ 运行面板（分支）与执行历史对话框分离未做 |
+| 6.8 | 未读点 | 结果到达而当前不在结果 tab 时，该 tab 显示 4px 主色圆点 | 无 | ⏳ |
+| 6.9 | 内部线条 | 只有顶部主题线，头部/正文无额外分割线 | 卡片 border + header 行外露 | ◐ 卡片边框已去；正文元信息仍用 badge/按钮描边 ⏳ |
+| 6.10 | 日志筛选默认 | 仅当前标签页 / 全部 + 级别 + 搜索 | 已有同三项（按钮切换 scope + select + 输入） | ◐ 功能一致，样式未重排 |
+| 6.11 | 结果表格 | `ResultTable` 13px 固定字号、数字列右对齐、表头吸顶、ScrollArea 双向滚动条按需、行 hover 高亮、截断提示 | CPUI `ui.table` 28px 行高、18 0px 固定列宽可拖拽 | ⏳ 表格视觉细节差异（CPUI 原生表格能力限制） |
+
+---
+
+## 7. 右侧 ViewDock（设计 076 方案 A）
+
+参考：`src/modules/pipeline/ViewDock.tsx`、`src/modules/pipeline/viewPanels.ts`。
+
+| # | 项 | Tauri v0.8.10 | CPUI 修改前 | 状态 / 本轮处置 |
+|---|---|---|---|---|
+| 7.1 | 面板顺序 / 快捷键 | `版本控制(Alt1) / 数据概览(Alt2) / 管道变量(Alt3) / AI(Alt4)` | `概览 / 版本 / 血缘 / 变量` | ✅ 改为 `版本 / 概览 / 变量 / 血缘`（前三项与 React 一致；AI 未迁移，血缘为原生额外项排末位） |
+| 7.2 | 外壳 | 贴右整列：`mt-9 h-[calc(100%-2.25rem)] border-l border-border-soft`，无圆角/无卡片描边；宽度默认 320（280–420 可拖） | 两张独立圆角 12 描边卡片：320 面板 + 40 竖栏，gap 6 | ◐ 去掉圆角描边、贴右无 gap、加 1px 柔边（前景 8%）；拖拽调宽 ⏳ |
+| 7.3 | 竖栏 | 40px 宽，`bg-muted/40 border-l border-border-soft py-1.5 gap-0.5`；每项 28×28 圆角 6 **图标**（History / Table2 / Braces / Bot），选中 `bg-primary/12 text-primary`，未选中 muted-foreground hover accent/foreground；左侧 Tooltip | 40px 圆角卡片，文字按钮（单字「概/版/缘/量」），选中 primary 实底 | ✅ 40px `bg-muted/40` 栏；28×28 图标按钮（History / Table / Braces / GitBranch），选中 accent 12% 洗涤 + accent 图标，hover muted，左侧 Tooltip |
+| 7.4 | 面板头部 | 各面板自带标题栏（如版本控制有保存版本按钮 + 关闭、概览含刷新等），不是统一的 heading+× | 统一 `heading + × outline` 行 | ⏳ 面板内部头部未逐一对齐 |
+| 7.5 | 版本控制面板 | 时间线（当前版本标记、保存版本主按钮、恢复/删除/标签/重命名/清空） | 版本列表卡片（恢复/删除等基础操作） | ⏳ 结构差异见后续 |
+| 7.6 | 数据概览面板 | `DataProfilePanel`：字段统计卡（类型/非空/唯一/空值/最值/示例）+ 刷新/关闭，卡片化排版 | 类似信息但为自定义行（字段/数量/空值/类型/和/均值/极值/首末） | ⏳ 视觉重排 |
+| 7.7 | 管道变量 / AI | 变量面板为 `{{name}}` 列表 + 添加/删除；AI 为完整对话面板（流式、历史、上下文） | 变量面板基础版；**无 AI 面板** | ⏳ AI 面板未迁移；变量面板样式待对齐 |
+| 7.8 | 数据血缘 | React 无独立血缘面板（select/drop 信息不在 ViewDock） | 原生额外「血缘」面板 | ◐ 保留为原生额外项，排第 4；是否移除待定 |
+
+---
+
+## 8. 简易模式（SimpleWorkspace，设计 089）
+
+参考：`src/modules/simple-mode/SimpleWorkspace.tsx`（499 行）、`SimpleAddStepMenu.tsx`、`SimpleTable.tsx`。
+
+| # | 项 | Tauri v0.8.10 | CPUI 当前 | 状态 |
+|---|---|---|---|---|
+| 8.1 | 工作区 | 占满画布 `bg-canvas-bg`，`px-3 pt-[78px] pb-1`（给悬浮标签条留位） | 白色页面内 `p(12)` 的两张 `h(276)` 卡片，顶部留白大 | ⏳ |
+| 8.2 | 文件头 | 40px 卡片头：`rounded-t-xl border bg-card`，文件名 13px medium + 「更换文件」按钮 | 无（预览卡里标题「输入预览 + N × M」） | ⏳ |
+| 8.3 | 左：数据预览卡 | `flex-1` 占满剩余高度，`rounded-b-xl`；`SimpleTable` 限列滚动；底部 36px footer：`数据预览 │ N 列 │ 前 M 行（共 K 行）` | 固定 500×276 卡片；`ui.table` 前 16 行；无 footer | ⏳ |
+| 8.4 | 右：步骤卡 | `min-w-[420px] max-w-[600px] basis-[46%]`，底部 footer：左「按顺序执行」+ 右「+ 添加步骤」；空状态：标题 + 三条建议（搜索/排序/透视，含例子）+「其他操作…」；非空为竖向时间线（左侧竖线、序号、操作名 10.5px、描述 13px、编辑浮层、hover 删除） | 固定高度卡片，标题「步骤」+ 右上「添加步骤」outline 按钮；每行 `01` 徽标 + 过滤表达式输入框 + `ƒx` + 移除按钮；空状态一行文字；无时间线/建议/编辑浮层/描述 | ⏳ 整体重写 |
+| 8.5 | 底部运行条 | 卡片外 52px 圆角条：左 运行/导出状态文案（运行中 amber 旋转点 + 计时 / 导出到路径），右 `运行并导出` 主按钮 32px 高（禁用时透明描边灰字） | 运行并导出按钮在右卡底部；状态文字在左 | ⏳ |
+| 8.6 | 导出确认 | `SimpleExportDialog` 命名/保存位置 | CPUI 运行成功后直接打开系统保存对话框（`auto_export_tab` → `export-csv`） | ⏳ 交互路径不同 |
+| 8.7 | 列右键快捷操作 | 预览表列头右键（筛选空/非空等，与高级画布共用 `QuickActionDialog`） | 无 | ⏳ |
+| 8.8 | 模式切换 | 点 `Easy Csv` 切换并 Toast；简易模式隐藏命令栏/底部面板/ViewDock，状态栏仍显示 xan | 已做模式切换与标题栏折叠（M6 第三刀）；Toast 本轮补上 | ◐ 8.8 已对齐 |
+
+---
+
+## 9. 设置对话框
+
+参考：`src/components/setting/SettingsDialog.tsx`、`SettingsTabContent.tsx`、`settingsSections.ts`、`SettingsNav.tsx`。
+
+| # | 项 | Tauri v0.8.10 | CPUI 当前（本轮后） | 状态 |
+|---|---|---|---|---|
+| 9.1 | 外壳 | **居中模态** `max-w-5xl`(1024) × `min(680px,86vh)`，`rounded-xl border bg-muted dark:bg-background shadow-xl`，遮罩 `bg-black/20 backdrop-blur-xs`；左侧目录 + 右侧内容 | CPUI `ui.sheet(Side::Right).size(760)` 右侧抽屉式 | ⏳ CPUI Sheet 与 React 居中模态不同 |
+| 9.2 | 分组目录 | 9 组：常规 / 数据与画布 / 窗口与通知 / 并发与日志 / 快捷键 / 插件 / AI / 更新 / 维护与数据 | 6 组：**常规（本轮新增）** / 数据 / 快捷键 / 运行 / 日志 / 更新 | ◐ 新增「常规」；缺窗口与通知、插件、AI、维护；分组命名合并 |
+| 9.3 | 常规组 | 语言（跟随系统/中文/English 三段） / 主题（浅色/深色/跟随系统） / **主题色 8 套色卡**（墨蓝/青碧/赭石/石墨/胭脂/青莲/橄榄/靛青） | 语言 3 按钮 + 外观 3 按钮（本轮从「查看」菜单迁入）；**无主题色**；且**不持久化**（只在进程内生效） | ◐ 语言/外观已入设置；主题色与持久化 ⏳ |
+| 9.4 | 分组卡片 | 每组一张 `rounded-xl border` 卡片，组名在卡外 12px 灰标；行布局：150px 标题 · 描述 · 右侧控件，行高 34–36 | CPUI `state_marker` 小标 + `setting_row`，无卡片分组 | ⏳ |
+| 9.5 | 左侧栏 | 吸顶搜索 + 目录 + 当前项高亮 + 搜索时灰化不匹配分组；当前分组滚动联动 | 顶部全局搜索框 + 148px 目录按钮列表（primary 实底选中） | ⏳ 搜索位置与样式不同 |
+| 9.6 | 行控件 | 复选框 Switch、数字步进器、分段 Segmented、色卡、危险行（红字/确认） | CPUI checkbox / select / 小按钮组（本轮语言/外观用按钮组） | ⏳ 控件形态未统一 |
+| 9.7 | 底部动作 | 浮在底部中间的恢复默认/清除数据按钮组；无「保存/关闭」按钮（自动保存） | 底部行：左自动保存提示 + 右「恢复默认」「关闭」两个 outline 按钮 | ⏳ |
+| 9.8 | 快捷键组 | `ShortcutsSection` 列表 + 录制 | 已对齐（M5 第二刀） | ✅ 基本一致 |
+| 9.9 | 更新组 | 更新源 / 自动检查 / 手动检查 + 版本 | 已对齐（M5 第一刀） | ✅ |
+| 9.10 | 窗口/通知/托盘 | 系统通知、最小化到托盘独立成组 | 通知在「运行」组，无托盘 | ⏳ |
+| 9.11 | 插件 / AI / 维护 | 插件包管理（获取清单/安装/卸载）；AI 服务商/模型/API Key；清除执行历史/清空日志等维护项 | 均无 | ⏳ 功能未迁移 |
+
+---
+
+## 10. 工具 / 文件对话框
+
+参考：`src/modules/dialogs/file/*.tsx`（`ConvertFormatDialog` 等 12 个）。
+
+| # | 项 | Tauri v0.8.10 | CPUI 当前 | 状态 |
+|---|---|---|---|---|
+| 10.1 | 对话框外壳 | 自绘居中面板：`bg-card border border-border/50 rounded-lg shadow-xl w-full max-w-3xl h-[85vh] max-h-[720px]`（格式转换）；其他工具 480–720 宽 | CPUI `ui.dialog(...).title(...)` 默认居中对话框，宽度由 CPUI 决定 | ⏳ 宽对话框/高度约束需按 CPUI dialog 能力重新设定 |
+| 10.2 | 分区卡片 | 表单分段 `rounded-lg border border-border/50 p-3 space-y-2.5` | CPUI 顺序排列表单行，少见分区卡片 | ⏳ |
+| 10.3 | 目标格式列表 | 9 项目标格式主列表（图标 + 名称 + 描述 + 选中描边） | 已有 9 项目标格式（列表/下拉形态不同） | ◐ 功能对齐，呈现不同 |
+| 10.4 | 文件/文件夹选择 | 顶部源列表 + 添加文件/添加文件夹按钮 + 递归/排除选项 | 已对齐（M4 第一刀） | ◐ 样式未重排 |
+| 10.5 | 进度/结果 | 逐文件状态列表 + 进度条 + 汇总 + 打开输出目录/清除记录 | 已对齐 | ◐ 样式未重排 |
+| 10.6 | 其余 7 个文件工具 | 各有独立表格化结果页（统计条/分栏/对比表等），统一 480px 宽 | 统一 480px 滚动对话框 + 通用结果区 | ⏳ 各工具结果面板未逐一对齐 |
+| 10.7 | 缺失入口 | 批量筛选（BatchSearchDialog，701 行）、合并 CSV（CatCsvDialog，796 行） | 无 | ⏳ 功能未迁移 |
+
+---
+
+## 11. 命令面板与表达式/SQL 编辑器
+
+参考：`src/modules/logs/CommandPalette.tsx`、`src/components/expression/ExpressionEditor.tsx`、`DuckdbEditor.tsx`。
+
+| # | 项 | Tauri v0.8.10 | CPUI 当前 | 状态 |
+|---|---|---|---|---|
+| 11.1 | 命令面板主结构 | 620px、top 42、目录 14 类 + 搜索、键帽页脚 | 已对齐（M6 第二刀） | ✅ |
+| 11.2 | 目录末尾分组 | 追加「当前管道 / 最近文件 / 标签页」 | 只有 61 命令分类 | ⏳ |
+| 11.3 | 高亮/悬停 | 匹配字符加粗高亮；鼠标悬停跟随选中 | 无 | ⏳ |
+| 11.4 | 表达式编辑器 | 右侧 Sheet，多行 textarea + token 语法前景色叠加、补全、函数签名、行号样式 | 已对齐（M5 第三/五刀） | ◐ 已做前景着色与补全；视觉细节（字号/间距）未逐像素对齐 |
+| 11.5 | DuckDB SQL 编辑器 | 多行编辑 + 模板 + 补全 + 前景着色 | 已对齐（M5 第四/五刀） | ◐ 同上 |
+
+---
+
+## 12. 本轮实施记录（2026-12-27）
+
+**改动文件**
+
+| 文件 | 内容 |
+|---|---|
+| `crates/app/src/theme.rs` | 按 v0.8.10 `src/index.css` 重写亮/暗 token；新增 `is_dark` / `canvas` / `canvas_dot` / `paper` / `flow_line` / `popover`；`chrome` 改基于 canvas，`chrome_border` 改品牌 14%（暗 12%）；圆角 6/4/10 |
+| `crates/app/src/app.rs` | 品牌色随模式（简易 amber / 高级 ink）+ 切换 Toast；新增 `menu_trigger` / `title_icon_button`；移除「查看」菜单；右侧图标换 `PanelBottom`/`PanelRight`/`Settings` 并加激活洗涤；侧边栏图标改开版本面板；CommandBar 宽度 clamp + `Ctrl F` 键帽；标签条选中态/阴影/环 + 运行药丸；空状态整页重写；高级画布全出血（去外边距/圆角边框，工具栏与画布统一 canvas 底）；主工作区 gap 随 ViewDock 开关；设置外观/语言状态接线 |
+| `crates/app/src/flow/canvas.rs` | 背景 `theme::canvas`；点阵 22px / 半径 1.0 / `canvas_dot`；连线 `flow_line` 1.5px 且去掉箭头（删 `draw_arrow` 与无用导入）；左下状态改「N 步 │ 手势提示」纯文字 + 右下缩放纯文字；参数浮层暗色底用 `popover` |
+| `crates/app/src/workbench/render.rs` | 底部停靠栏改贴底抽屉：`canvas` 底、2px accent/40 顶线、32px 头部 + 药丸标签（选中 12%/14% + 阴影/环 + count 等宽）+ 运行提示 + 关闭图标；正文无卡片描边；高度 232 → 260 |
+| `crates/app/src/workbench/viewdock.rs` | 贴右 1px 柔边 + 320 面板（去圆角描边）+ 40px `muted/40` 图标栏（28px 图标按钮、选中 accent 12%、Tooltip） |
+| `crates/app/src/workbench/mod.rs` | `ViewPanel::ALL` 顺序改为 版本 / 概览 / 变量 / 血缘；新增 `ViewPanel::icon()` |
+| `crates/app/src/settings.rs` | 新增 `SettingsGroup::General`：语言（系统/中文/English）+ 外观（跟随系统/浅色/深色）；`render_settings_dialog` 接收 `&mut Language` / `&mut Appearance` |
+| `crates/app/src/i18n.rs` | 新增 `header_bottom_dock` / `flow_step(s)` / `empty_add_step_short` / `empty_result_rows` / `empty_sample_caption` / `star_github` / `settings_group_general` / `settings_language_desc` / `settings_theme_desc`（中英）+ 键完整性测试清单 |
+
+**验证**
+
+- `cargo check --offline -p easycsv-app`：无错误、无本 crate 警告。
+- `cargo test --offline -p easycsv-app`：57 passed。
+- `cargo test --offline -p easycsv-core --lib`：228 passed。
+- Windows 实机截图复核：空状态（示例表 + 管道页脚 + caption + 快捷键键帽 + GitHub 链接）、打开示例后的全出血暖底画布 / 状态文字 / 新底部停靠栏 / 标题栏菜单与图标（`target/debug/EasyCsvNative.exe`，2026-12-27）。修掉一处空状态示例表因 CPUI Box 容器不按子节点自适应高度而不可见的问题（显式 298px）。
+
+**已知取舍 / 遗留（对应上表 ⏳ / ◐）**
+
+1. 主题色 8 套预设、外观/语言持久化未做（CPUI 需在 config 或本地文件存偏好）。
+2. 标题栏菜单功能缺口（保存/导入/导出工作流、批量筛选、合并 CSV、帮助中心/关于）与运行 per-tab 菜单未做。
+3. 画布工具竖栏/画布菜单/多选条/手势图例/首步引导/输入表节点未复刻；高级画布上方仍保留原生 44px 工具栏行（已统一暖底）。
+4. 底部停靠栏仍是画布列内元素（视觉上位于 ViewDock 左侧，不跨右侧栏）；无最大化/拖拽调高/结果分支多 tab/复制格式菜单。
+5. 简易模式、设置居中模态与分组卡片、工具宽对话框、AI 面板、最近文件未迁移。
+
+**第二轮（2026-12-27 续）**
+
+| 范围 | 落地内容 |
+|---|---|
+| P0 视口结构 | 底部停靠栏改为画布区绝对定位浮层，支持 5px 顶部拖拽调高（160..窗口高-106）、头部最大化/还原、关闭；画布状态/缩放随停靠栏高度避让；画布去掉外部 44px 工具栏，改左侧 34px 浮动竖栏（框选/平移/适应/重置缩放/点阵开关）；标签条右侧加运行读数 + 取消按钮；简易模式整页重排为 40px 文件头卡 + 左预览卡（含列/行 footer）+ 右 480px 步骤时间线卡 + 底部 52px 运行并导出条；简易模式也全出血画布 |
+| P1 主题色与持久化 | `core::config::AppConfig` 新增 `appearance`/`language`/`accent`（config.db 同键读写，兼容旧键）；`theme.rs` 加入 8 套 accent 预设（ink/teal/clay/graphite/pink/purple/olive/indigo，亮暗品牌色取自 v0.8.10 oklch）+ `themes_for`/`accent_swatch`；`settings.rs` 常规组改为直接编辑持久化值（语言 3 项、外观 3 项、8 个 22px 圆形色块 + Tooltip），重置默认同步标记保存；`app.rs` 首帧按配置应用 accent 与外观，`SettingsLoaded`/`SettingsSaved` 经 `apply_settings_runtime` 实时切换主题；`main.rs` 启动即按已存 accent 建主题，避免闪屏 |
+| P1 文件菜单工作流 | 新增 `crates/app/src/workflow.rs`（4 单测）：导出 `.easycsv-flow.json`（原生 `nativeGraph` + React 兼容 `pipeline`/`edges`/`inputFile`/`defaultDelimiter`/`created`）、导入同时接受原生包装/裸图/React `pipeline`（自动转原生链式图，有 `inputFile` 时自动打开）、保存管道为 `.ps1`/`.sh` 可执行脚本（`xan … | xan …`、`{{var}}` 参数、输出步骤 `--output`、PowerShell/POSIX 包装）；文件菜单新增三项并接 `Ctrl S/I/E` 键帽；`新建标签页打开` 改为选择文件后新建标签页加载 |
+| P1 帮助菜单 | 新增帮助中心（原生简洁对话框：流程提示 + 快捷键 + 在线文档链接）、报告问题（GitHub issues）、检查更新显示当前/新版本号、关于（名称/版本/说明/GitHub 仓库）；新增操作结果 Toast 提示 |
+| 验证 | `cargo check --offline -p easycsv-app` 无警告；`cargo test --offline -p easycsv-app` 61 passed（原 57 + workflow 4）；实机验证：文件菜单三项/禁用态与 `新建标签页打开`、外观深色选择落库并在重启后恢复（config.db `appearance=dark`）、常规组语言/外观/8 色块渲染正常 |
+
+**已知取舍 / 遗留（第二轮后）**
+
+1. P1 尚未做：工具菜单「批量筛选（batchSearch）」「合并 CSV（CatCsv）」原生对话框；空状态「最近文件」列表（核心异步接口未接原生任务引擎）。
+2. P2 待做项同 §13 第 3 条；简易模式步骤卡暂只支持既有筛选步骤，设置仍是右侧 Sheet（未改居中模态与分组卡片）。
+
+---
+
+## 13. 后续批次建议顺序
+
+1. **P0 视口级结构**：底部停靠栏改为 fixed 浮层 + 最大/调高；简易模式按 `SimpleWorkspace` 重排；画布工具竖栏替换顶部工具栏。
+2. **P1 功能缺口补齐**：文件菜单保存/导入/导出工作流、帮助中心/关于、批量筛选/合并 CSV、主题色与外观持久化、最近文件。
+3. **P2 细节打磨**：设置模态与分组卡片、结果分支面板/日志 meta 托管、标签重命名与运行读数、命令面板附加分组/高亮、输入表节点。
