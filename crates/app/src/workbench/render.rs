@@ -272,6 +272,15 @@ pub fn render_bottom_dock(
             actions.export_log_text = log_copy_text.clone();
           }
           if ui
+            .button(t(locale, "log_history"))
+            .small()
+            .outline()
+            .tooltip(t(locale, "log_history_tip"))
+            .clicked()
+          {
+            pick_tab = Some(DockTab::Runs);
+          }
+          if ui
             .button("")
             .icon(IconName::FolderOpen)
             .small()
@@ -425,13 +434,26 @@ fn render_logs(
       .w(620.0)
       .resizable(),
   ];
+  let theme = ui.theme().clone();
+  let error_label = t(locale, "log_level_error");
+  let warn_label = t(locale, "log_level_warn");
   ui.table(&columns, rows.len())
     .row_height(24.0)
     .h_fill()
     .show(|row, index| {
       if let Some(cells) = rows.get(index) {
-        for cell in cells {
-          row.text(cell);
+        for (column, cell) in cells.iter().enumerate() {
+          if column == 1 {
+            if cell == error_label {
+              row.text(cell).font_medium().text_color(theme.danger);
+            } else if cell == warn_label {
+              row.text(cell).font_medium().text_color(theme.accent);
+            } else {
+              row.text(cell).text_color(theme.muted_foreground);
+            }
+          } else {
+            row.text(cell);
+          }
         }
       }
     });
