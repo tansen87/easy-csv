@@ -152,6 +152,34 @@ pub enum RunPhase {
   Running,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BranchStatus {
+  Queued,
+  Running,
+  Done,
+  Failed,
+  Cancelled,
+}
+
+/// One executable branch (input → leaf chain) of the latest run on a tab.
+/// Non-active branches keep their result here; the active branch's result is
+/// mirrored in `TabState.result` so existing UI code keeps reading one slot.
+pub struct BranchRun {
+  /// Zero-based index in the full branch plan (before selection filtering).
+  pub index: usize,
+  pub run_id: String,
+  pub status: BranchStatus,
+  pub labels: Vec<String>,
+  pub commands: Vec<PipelineCommand>,
+  pub input_path: String,
+  pub delimiter: String,
+  pub no_headers: bool,
+  pub result: Option<RunResult>,
+  pub error: Option<String>,
+  pub elapsed_ms: u64,
+  pub started_wall: String,
+}
+
 pub struct TabRun {
   pub run_id: String,
   pub phase: RunPhase,
@@ -294,6 +322,12 @@ pub struct TabState {
   pub run: Option<TabRun>,
   pub result: Option<RunResult>,
   pub run_error: Option<String>,
+  /// Latest run's branches (selected branches only, in plan order).
+  pub branches: Vec<BranchRun>,
+  /// Index into `branches` whose result is mirrored in `result`.
+  pub active_branch: usize,
+  /// User-selected plan indexes for the next run; empty = all branches.
+  pub selected_branches: Vec<usize>,
   /// New result waiting for the user to look at the Result dock tab.
   pub result_unread: bool,
   pub show_result: bool,
@@ -334,7 +368,63 @@ impl TabState {
       && !self.status_loading
       && self.run.is_none()
       && self.result.is_none()
+      && self.branches.is_empty()
       && self.logs.is_empty()
+  }
+
+  /// `(done, total)` branch counts for the latest run (including failed and
+  /// cancelled branches as done).
+  pub fn branch_progress(&self) -> (usize, usize) {
+    let done = self
+      .branches
+      .iter()
+      .filter(|branch| {
+        matches!(
+          branch.status,
+          BranchStatus::Done | BranchStatus::Failed | BranchStatus::Cancelled
+        )
+      })
+      .count();
+    (done, self.branches.len())
+  }
+
+  /// Index into `branches` of the currently running (or first queued) branch.
+  pub fn current_branch(&self) -> Option<usize> {
+    self
+      .branches
+      .iter()
+      .position(|branch| branch.status == BranchStatus::Running)
+      .or_else(|| {
+        self
+          .branches
+          .iter()
+          .position(|branch| branch.status == BranchStatus::Queued)
+      })
+  }
+
+  /// Clear the previous run's result, error and branch records together.
+  pub fn clear_run_result(&mut self) {
+    self.result = None;
+    self.run_error = None;
+    self.branches.clear();
+    self.active_branch = 0;
+    self.show_result = false;
+  }
+
+  /// Switch the visible result branch, swapping `result` with the branch's
+  /// stored result so results are moved without cloning.
+  pub fn select_branch(&mut self, index: usize) {
+    if index >= self.branches.len() || index == self.active_branch {
+      return;
+    }
+    if self.active_branch < self.branches.len() {
+      if let Some(result) = self.result.take() {
+        self.branches[self.active_branch].result = Some(result);
+      }
+    }
+    self.active_branch = index;
+    self.result = self.branches[index].result.take();
+    self.run_error = self.branches[index].error.clone();
   }
 }
 
@@ -378,6 +468,9 @@ fn new_tab(id: String) -> TabState {
     run: None,
     result: None,
     run_error: None,
+    branches: Vec::new(),
+    active_branch: 0,
+    selected_branches: Vec::new(),
     result_unread: false,
     show_result: false,
     exporting: false,
@@ -618,9 +711,7 @@ impl Workbench {
       tab.title = title_from_path(&path);
       tab.file = None;
       tab.error = None;
-      tab.result = None;
-      tab.run_error = None;
-      tab.show_result = false;
+      tab.clear_run_result();
       tab.exporting = false;
       tab.status_loading = true;
       tab.status = format!("{} {path}", t(locale, "loading"));
@@ -655,7 +746,7 @@ impl Workbench {
       tab.status_loading = false;
       tab.title = title_from_path(&path);
       tab.flow.reset();
-      tab.result = None;
+      tab.clear_run_result();
       tab.profile = None;
       tab.profile_loading = false;
       tab.profile_expanded.clear();
@@ -666,6 +757,8 @@ impl Workbench {
       tab.versions_message = None;
       tab.variables.clear();
       tab.run_error = None;
+      tab.branches.clear();
+      tab.active_branch = 0;
       tab.show_result = false;
       match result {
         Ok(data) => {
@@ -744,13 +837,15 @@ impl Workbench {
     locale: Locale,
     xan_installed: Option<bool>,
   ) -> bool {
-    let (tab_id, input_path, delimiter, commands) = {
-      let Some(tab) = self.tabs.get_mut(tab_idx) else {
-        return false;
-      };
-      if tab.run.is_some() {
-        return false;
-      }
+    let Some(existing) = self.tabs.get(tab_idx) else {
+      return false;
+    };
+    if existing.run.is_some() {
+      return false;
+    }
+    let tab_id = existing.id.clone();
+    let launch_param = {
+      let tab = &mut self.tabs[tab_idx];
       let Some(file) = &tab.file else {
         tab.status = t(locale, "no_file").to_string();
         return false;
@@ -759,43 +854,115 @@ impl Workbench {
         tab.status = t(locale, "xan_needed").to_string();
         return false;
       }
-      let steps = tab.flow.step_commands_with_vars(&tab.variables);
-      if steps.is_empty() {
+      let input_path = file.path.clone();
+      let delimiter = file.data.delimiter.clone();
+      let branch_ids = tab.flow.branches();
+      let branch_cmds = tab.flow.branch_commands_with_vars(&tab.variables);
+      let branch_labels: Vec<Vec<String>> = branch_ids
+        .iter()
+        .map(|ids| {
+          ids
+            .iter()
+            .filter_map(|id| {
+              tab
+                .flow
+                .nodes
+                .iter()
+                .find(|node| node.id == *id)
+                .map(|node| node.display_title())
+            })
+            .collect()
+        })
+        .collect();
+      if branch_cmds.is_empty() {
         tab.status = t(locale, "no_steps").to_string();
         return false;
       }
-      if let Some(step) = steps.iter().find(|step| !step.missing_required.is_empty()) {
-        tab.flow.open_panel(step.node_id);
-        tab.status = if step.command_id == "filter" {
+      if let Some(step) = branch_cmds
+        .iter()
+        .flatten()
+        .find(|step| !step.missing_required.is_empty())
+      {
+        let node_id = step.node_id;
+        let command_id = step.command_id.clone();
+        tab.flow.open_panel(node_id);
+        tab.status = if command_id == "filter" {
           t(locale, "filter_expr_required").to_string()
         } else {
           t(locale, "step_params_required").to_string()
         };
         return false;
       }
-      let commands: Vec<PipelineCommand> = steps.into_iter().map(|step| step.command).collect();
-      let input_path = file.path.clone();
-      let delimiter = file.data.delimiter.clone();
-      (tab.id.clone(), input_path, delimiter, commands)
+      let total = branch_cmds.len();
+      let mut selected: Vec<usize> = if tab.selected_branches.is_empty() {
+        (0..total).collect()
+      } else {
+        tab
+          .selected_branches
+          .iter()
+          .copied()
+          .filter(|index| *index < total)
+          .collect()
+      };
+      selected.sort_unstable();
+      selected.dedup();
+      if selected.is_empty() {
+        selected = (0..total).collect();
+      }
+      (tab_id, input_path, delimiter, branch_labels, branch_cmds, selected)
     };
+    let (tab_id, input_path, delimiter, branch_labels, branch_cmds, selected) = launch_param;
     let no_headers = self.no_headers_override.unwrap_or(false);
-    let run_id = self.next_run_id(&tab_id);
+    let base_run_id = self.next_run_id(&tab_id);
     let should_queue = self.should_queue();
-    let started_wall = now_local_string();
-    {
+    let (first_run_id, first_commands) = {
       let tab = &mut self.tabs[tab_idx];
+      let mut branch_runs = Vec::with_capacity(selected.len());
+      for (slot, plan_index) in selected.iter().enumerate() {
+        let run_id = if slot == 0 {
+          base_run_id.clone()
+        } else {
+          format!("{base_run_id}-b{}", plan_index + 1)
+        };
+        let commands: Vec<PipelineCommand> = branch_cmds[*plan_index]
+          .iter()
+          .map(|step| step.command.clone())
+          .collect();
+        branch_runs.push(BranchRun {
+          index: *plan_index,
+          run_id,
+          status: if slot == 0 && !should_queue {
+            BranchStatus::Running
+          } else {
+            BranchStatus::Queued
+          },
+          labels: branch_labels[*plan_index].clone(),
+          commands,
+          input_path: input_path.clone(),
+          delimiter: delimiter.clone(),
+          no_headers,
+          result: None,
+          error: None,
+          elapsed_ms: 0,
+          started_wall: now_local_string(),
+        });
+      }
+      let first_run_id = branch_runs[0].run_id.clone();
+      let first_commands = branch_runs[0].commands.clone();
+      tab.branches = branch_runs;
+      tab.active_branch = 0;
       tab.result = None;
       tab.run_error = None;
       tab.show_result = false;
       tab.run = Some(TabRun {
-        run_id: run_id.clone(),
+        run_id: first_run_id.clone(),
         phase: if should_queue {
           RunPhase::Queued
         } else {
           RunPhase::Running
         },
         started_at: Instant::now(),
-        started_wall,
+        started_wall: now_local_string(),
         cancelling: false,
       });
       if should_queue {
@@ -803,32 +970,39 @@ impl Workbench {
       } else {
         tab.status = format!("{}…", t(locale, "running"));
       }
-    }
+      (first_run_id, first_commands)
+    };
     if should_queue {
       self.queue.push_back(QueuedRun {
         tab_id,
-        run_id: run_id.clone(),
+        run_id: first_run_id.clone(),
         input_path,
         delimiter,
         no_headers,
-        commands,
+        commands: first_commands,
       });
       self.log(
         tasks,
         tab_idx,
         LogLevel::Warn,
-        format!("{} ({})", t(locale, "log_run_queued"), run_id),
-        Some(&run_id),
+        format!("{} ({})", t(locale, "log_run_queued"), first_run_id),
+        Some(&first_run_id),
       );
     } else {
       self.log(
         tasks,
         tab_idx,
         LogLevel::Info,
-        format!("{} ({})", t(locale, "log_run_started"), run_id),
-        Some(&run_id),
+        format!("{} ({})", t(locale, "log_run_started"), first_run_id),
+        Some(&first_run_id),
       );
-      tasks.run_commands(run_id, input_path, delimiter, no_headers, commands);
+      tasks.run_commands(
+        first_run_id,
+        input_path,
+        delimiter,
+        no_headers,
+        first_commands,
+      );
     }
     true
   }
@@ -848,6 +1022,10 @@ impl Workbench {
       run.phase = RunPhase::Running;
       run.started_at = Instant::now();
       run.started_wall = now_local_string();
+    }
+    if let Some(branch) = self.tabs[idx].branches.get_mut(0) {
+      branch.status = BranchStatus::Running;
+      branch.started_wall = now_local_string();
     }
     self.tabs[idx].status = format!("{}…", t(locale, "running"));
     self.log(
@@ -889,6 +1067,14 @@ impl Workbench {
         self.queue.retain(|job| job.tab_id != tab_id);
         if let Some(tab) = self.tabs.get_mut(tab_idx) {
           tab.run = None;
+          tab.result = None;
+          tab.run_error = None;
+          for branch in &mut tab.branches {
+            if matches!(branch.status, BranchStatus::Queued | BranchStatus::Running) {
+              branch.status = BranchStatus::Cancelled;
+              branch.error = Some(t(locale, "run_cancelled").to_string());
+            }
+          }
           tab.status = t(locale, "run_cancelled").to_string();
         }
         self.log(
@@ -933,147 +1119,364 @@ impl Workbench {
 
   #[allow(clippy::too_many_arguments)]
   pub fn handle_pipeline_finished(
-    &mut self,
-    tasks: &mut TaskEngine,
-    locale: Locale,
-    run_id: String,
-    result: Result<PipelineOutcome, String>,
-    elapsed_ms: u64,
-  ) {
-    let Some(idx) = self
-      .tabs
-      .iter()
-      .position(|tab| tab.run.as_ref().is_some_and(|run| run.run_id == run_id))
-    else {
-      // The tab may have been closed while its run was in flight; free slot for queue.
-      self.pump_queue(tasks, locale);
-      return;
-    };
-    let started_wall = self.tabs[idx]
-      .run
-      .as_ref()
-      .map(|run| run.started_wall.clone())
-      .unwrap_or_else(now_local_string);
-    let tab_id = self.tabs[idx].id.clone();
-    let tab_name = self.tabs[idx].display_title(locale);
-    let log_level;
-    let log_msg;
-    let history_status: &'static str;
-    let history_rows;
-    let history_summary;
-    let mut open_dock = false;
+      &mut self,
+      tasks: &mut TaskEngine,
+      locale: Locale,
+      run_id: String,
+      result: Result<PipelineOutcome, String>,
+      elapsed_ms: u64,
+    ) {
+      let found = self.tabs.iter().enumerate().find_map(|(index, tab)| {
+        let run = tab.run.as_ref()?;
+        if let Some(position) = tab
+          .branches
+          .iter()
+          .position(|branch| branch.run_id == run_id)
+        {
+          return Some((index, position));
+        }
+        if run.run_id == run_id {
+          return Some((index, usize::MAX));
+        }
+        None
+      });
+      let Some((idx, mut branch_idx)) = found else {
+        // The tab may have been closed while its run was in flight; free slot for queue.
+        self.pump_queue(tasks, locale);
+        return;
+      };
+      if branch_idx == usize::MAX {
+        // Legacy single-run state without branch records: synthesize branch 0.
+        let started = self.tabs[idx]
+          .run
+          .as_ref()
+          .map(|run| run.started_wall.clone())
+          .unwrap_or_else(now_local_string);
+        let tab = &mut self.tabs[idx];
+        tab.branches.push(BranchRun {
+          index: 0,
+          run_id: run_id.clone(),
+          status: BranchStatus::Running,
+          labels: Vec::new(),
+          commands: Vec::new(),
+          input_path: String::new(),
+          delimiter: String::new(),
+          no_headers: false,
+          result: None,
+          error: None,
+          elapsed_ms: 0,
+          started_wall: started,
+        });
+        branch_idx = tab.branches.len() - 1;
+      }
+      let is_active_tab = idx == self.active;
+      let tab_id = self.tabs[idx].id.clone();
+      let tab_name = self.tabs[idx].display_title(locale);
+      let mut launch_next: Option<(String, String, String, bool, Vec<PipelineCommand>)> = None;
+      let mut finalize = false;
+      {
+        let tab = &mut self.tabs[idx];
+        {
+          let branch = &mut tab.branches[branch_idx];
+          branch.elapsed_ms = elapsed_ms;
+          match result {
+            Ok(outcome) => {
+              if outcome.execution.cancelled {
+                branch.status = BranchStatus::Cancelled;
+                branch.error = Some(t(locale, "run_cancelled").to_string());
+                branch.result = None;
+              } else if !outcome.execution.success {
+                let summary = one_line(&outcome.execution.error);
+                branch.status = BranchStatus::Failed;
+                branch.error = Some(summary);
+                branch.result = Some(RunResult {
+                  execution: outcome.execution,
+                  table: outcome.table,
+                  parse_error: outcome.parse_error,
+                  elapsed_ms,
+                });
+              } else {
+                branch.status = BranchStatus::Done;
+                branch.error = None;
+                branch.result = Some(RunResult {
+                  execution: outcome.execution,
+                  table: outcome.table,
+                  parse_error: outcome.parse_error,
+                  elapsed_ms,
+                });
+              }
+            }
+            Err(error) => {
+              branch.status = BranchStatus::Failed;
+              branch.error = Some(one_line(&error));
+              branch.result = None;
+            }
+          }
+        }
+        let cancelled_branch = tab.branches[branch_idx].status == BranchStatus::Cancelled;
+        if cancelled_branch {
+          for branch in tab.branches.iter_mut().skip(branch_idx + 1) {
+            if branch.status == BranchStatus::Queued {
+              branch.status = BranchStatus::Cancelled;
+            }
+          }
+          finalize = true;
+        } else if let Some(next_idx) = tab
+          .branches
+          .iter()
+          .position(|branch| branch.status == BranchStatus::Queued)
+        {
+          let next = &mut tab.branches[next_idx];
+          next.status = BranchStatus::Running;
+          next.started_wall = now_local_string();
+          let info = (
+            next.run_id.clone(),
+            next.input_path.clone(),
+            next.delimiter.clone(),
+            next.no_headers,
+            next.commands.clone(),
+          );
+          let next_started_wall = next.started_wall.clone();
+          if let Some(run) = tab.run.as_mut() {
+            run.run_id = info.0.clone();
+            run.started_at = Instant::now();
+            run.started_wall = next_started_wall;
+          }
+          launch_next = Some(info);
+        } else {
+          finalize = true;
+        }
 
-    {
-      let tab = &mut self.tabs[idx];
-      tab.run = None;
-      match result {
-        Ok(outcome) => {
-          if outcome.execution.cancelled {
-            tab.result = None;
-            tab.show_result = false;
-            tab.status = t(locale, "run_cancelled").to_string();
-            log_level = LogLevel::Warn;
-            log_msg = t(locale, "run_cancelled").to_string();
-            history_status = "cancelled";
-            history_rows = 0;
-            history_summary = t(locale, "run_cancelled").to_string();
-          } else if !outcome.execution.success {
-            let summary = one_line(&outcome.execution.error);
-            tab.status = format!("{}: {}", t(locale, "run_failed"), summary);
-            tab.result = Some(RunResult {
-              execution: outcome.execution,
-              table: outcome.table,
-              parse_error: outcome.parse_error,
-              elapsed_ms,
-            });
-            tab.show_result = true;
-            tab.dock_tab = DockTab::Result;
-            open_dock = true;
-            log_level = LogLevel::Error;
-            log_msg = format!("{} ({run_id}): {}", t(locale, "log_run_failed"), summary);
-            history_status = "error";
-            history_rows = 0;
-            history_summary = summary;
+        if finalize {
+          let was_active = tab.active_branch;
+          if tab.active_branch >= tab.branches.len() {
+            tab.active_branch = 0;
+          }
+          let has_payload = |branch: &BranchRun| branch.result.is_some() || branch.error.is_some();
+          let active_has_payload = tab.active_branch < tab.branches.len()
+            && (has_payload(&tab.branches[tab.active_branch])
+              || (was_active == tab.active_branch
+                && (tab.result.is_some() || tab.run_error.is_some())));
+          if !active_has_payload {
+            if let Some(position) = tab.branches.iter().position(has_payload) {
+              tab.active_branch = position;
+            }
+          }
+          let switched = was_active != tab.active_branch;
+          if let Some(branch) = tab.branches.get_mut(tab.active_branch) {
+            if let Some(result) = branch.result.take() {
+              tab.result = Some(result);
+              tab.run_error = branch.error.clone();
+            } else if switched {
+              tab.result = None;
+              tab.run_error = branch.error.clone();
+            } else if branch.error.is_some() {
+              tab.run_error = branch.error.clone();
+            }
           } else {
-            let rows = outcome
-              .table
+            tab.result = None;
+            tab.run_error = None;
+          }
+          tab.run = None;
+          tab.show_result = true;
+          tab.dock_tab = DockTab::Result;
+          if !is_active_tab {
+            tab.result_unread = true;
+          }
+          let (done, total) = tab.branch_progress();
+          let failed = tab
+            .branches
+            .iter()
+            .filter(|branch| branch.status == BranchStatus::Failed)
+            .count();
+          let cancelled = tab
+            .branches
+            .iter()
+            .filter(|branch| branch.status == BranchStatus::Cancelled)
+            .count();
+          let rows = tab
+            .result
+            .as_ref()
+            .and_then(|result| result.table.as_ref())
+            .map(|table| table.total_rows as u64)
+            .unwrap_or(0);
+          let active_success = tab
+            .result
+            .as_ref()
+            .is_some_and(|result| result.execution.success);
+          let branch_note = if total > 1 {
+            format!(
+              "{} · ",
+              t(locale, "branch_progress")
+                .replace("{done}", &done.to_string())
+                .replace("{total}", &total.to_string())
+            )
+          } else {
+            String::new()
+          };
+          if cancelled > 0 && !active_success && failed == 0 {
+            tab.status = format!("{}{}", branch_note, t(locale, "run_cancelled"));
+          } else if active_success {
+            let parse_error = tab
+              .result
               .as_ref()
-              .map(|table| table.total_rows as u64)
-              .unwrap_or(0);
-            if let Some(error) = &outcome.parse_error {
+              .and_then(|result| result.parse_error.as_deref());
+            if let Some(error) = parse_error {
               tab.status = format!("{}: {}", t(locale, "parse_failed"), one_line(error));
-              log_level = LogLevel::Warn;
-              log_msg = format!("{}: {}", t(locale, "parse_failed"), one_line(error));
             } else {
-              log_level = LogLevel::Info;
               tab.status = format!(
-                "{} · {rows} {} · {:.1}ms",
+                "{} · {}{} {} · {:.1}ms",
                 t(locale, "run_ok"),
-                t(locale, "result_rows"),
-                elapsed_ms as f64
-              );
-              log_msg = format!(
-                "{} ({run_id}): {rows} {} · {:.1}ms",
-                t(locale, "log_run_ok"),
+                branch_note,
+                rows,
                 t(locale, "result_rows"),
                 elapsed_ms as f64
               );
             }
-            tab.result = Some(RunResult {
-              execution: outcome.execution,
-              table: outcome.table,
-              parse_error: outcome.parse_error,
-              elapsed_ms,
-            });
-            tab.show_result = true;
-            tab.dock_tab = DockTab::Result;
-            open_dock = true;
-            tab.result_unread = idx != self.active;
-            history_status = "success";
-            history_rows = rows;
-            history_summary = format!("{rows} {}", t(locale, "result_rows"));
+          } else if let Some(error) = &tab.run_error {
+            tab.status = format!("{}: {}", t(locale, "run_failed"), one_line(error));
+          } else if let Some(result) = &tab.result {
+            if !result.execution.error.is_empty() {
+              tab.status = format!(
+                "{}: {}",
+                t(locale, "run_failed"),
+                one_line(&result.execution.error)
+              );
+            }
+          } else if cancelled > 0 {
+            tab.status = format!("{}{}", branch_note, t(locale, "run_cancelled"));
           }
         }
-        Err(error) => {
-          let summary = one_line(&error);
-          tab.run_error = Some(error.clone());
-          tab.status = format!("{}: {}", t(locale, "run_failed"), summary);
-          tab.show_result = true;
-          tab.dock_tab = DockTab::Result;
-          open_dock = true;
-          tab.result_unread = idx != self.active;
-          log_level = LogLevel::Error;
-          log_msg = format!("{} ({run_id}): {}", t(locale, "log_run_failed"), summary);
-          history_status = "error";
-          history_rows = 0;
-          history_summary = summary;
+      }
+
+      if let Some((next_run_id, input_path, delimiter, no_headers, commands)) = launch_next {
+        self.log(
+          tasks,
+          idx,
+          LogLevel::Info,
+          format!("{} ({})", t(locale, "log_run_started"), next_run_id),
+          Some(&next_run_id),
+        );
+        tasks.run_commands(next_run_id, input_path, delimiter, no_headers, commands);
+        return;
+      }
+      if !finalize {
+        return;
+      }
+      self.dock_open = true;
+      let (history_status, history_rows, history_summary, log_level, log_msg, started_wall) = {
+        let tab = &self.tabs[idx];
+        let (done, total) = tab.branch_progress();
+        let failed = tab
+          .branches
+          .iter()
+          .filter(|branch| branch.status == BranchStatus::Failed)
+          .count();
+        let cancelled = tab
+          .branches
+          .iter()
+          .filter(|branch| branch.status == BranchStatus::Cancelled)
+          .count();
+        let rows = tab
+          .result
+          .as_ref()
+          .and_then(|result| result.table.as_ref())
+          .map(|table| table.total_rows as u64)
+          .unwrap_or(0);
+        let active_success = tab
+          .result
+          .as_ref()
+          .is_some_and(|result| result.execution.success);
+        let branch_note = if total > 1 {
+          format!(
+            "{} · ",
+            t(locale, "branch_progress")
+              .replace("{done}", &done.to_string())
+              .replace("{total}", &total.to_string())
+          )
+        } else {
+          String::new()
+        };
+        let history_status = if active_success {
+          "success"
+        } else if cancelled > 0 && failed == 0 {
+          "cancelled"
+        } else {
+          "error"
+        };
+        let history_rows = if active_success { rows } else { 0 };
+        let active_summary = if active_success {
+          format!("{rows} {}", t(locale, "result_rows"))
+        } else if let Some(error) = &tab.run_error {
+          one_line(error)
+        } else if let Some(result) = &tab.result {
+          if !result.execution.error.is_empty() {
+            one_line(&result.execution.error)
+          } else if let Some(error) = &result.parse_error {
+            one_line(error)
+          } else {
+            t(locale, "run_cancelled").to_string()
+          }
+        } else {
+          t(locale, "run_cancelled").to_string()
+        };
+        let history_summary = format!("{branch_note}{active_summary}");
+        let (log_level, log_msg) = if active_success {
+          (
+            LogLevel::Info,
+            format!(
+              "{} ({run_id}): {branch_note}{rows} {} · {:.1}ms",
+              t(locale, "log_run_ok"),
+              t(locale, "result_rows"),
+              elapsed_ms as f64
+            ),
+          )
+        } else if history_status == "cancelled" {
+          (
+            LogLevel::Warn,
+            format!("{} ({run_id})", t(locale, "run_cancelled")),
+          )
+        } else {
+          (
+            LogLevel::Error,
+            format!("{} ({run_id}): {active_summary}", t(locale, "log_run_failed")),
+          )
+        };
+        let started_wall = tab
+          .branches
+          .first()
+          .map(|branch| branch.started_wall.clone())
+          .unwrap_or_else(now_local_string);
+        (
+          history_status,
+          history_rows,
+          history_summary,
+          log_level,
+          log_msg,
+          started_wall,
+        )
+      };
+
+      {
+        let record = HistoryRecord {
+          id: None,
+          tab_id,
+          tab_name,
+          status: history_status.to_string(),
+          duration_ms: elapsed_ms,
+          rows: history_rows,
+          output_summary: history_summary,
+          started_at: started_wall,
+        };
+        tasks.save_history(record.to_json());
+        self.history.insert(0, record);
+        if self.history.len() > 100 {
+          self.history.truncate(100);
         }
       }
+      self.log(tasks, idx, log_level, log_msg, Some(&run_id));
+      self.pump_queue(tasks, locale);
     }
-    if open_dock {
-      self.dock_open = true;
-    }
-
-    {
-      let record = HistoryRecord {
-        id: None,
-        tab_id,
-        tab_name,
-        status: history_status.to_string(),
-        duration_ms: elapsed_ms,
-        rows: history_rows,
-        output_summary: history_summary,
-        started_at: started_wall,
-      };
-      tasks.save_history(record.to_json());
-      self.history.insert(0, record);
-      if self.history.len() > 100 {
-        self.history.truncate(100);
-      }
-    }
-    self.log(tasks, idx, log_level, log_msg, Some(&run_id));
-    self.pump_queue(tasks, locale);
-  }
 
   pub fn handle_exported(
     &mut self,
@@ -1109,9 +1512,7 @@ impl Workbench {
   pub fn invalidate_result(&mut self, tab_idx: usize) {
     if let Some(tab) = self.tabs.get_mut(tab_idx) {
       if tab.run.is_none() {
-        tab.result = None;
-        tab.run_error = None;
-        tab.show_result = false;
+        tab.clear_run_result();
       }
     }
   }
@@ -1299,6 +1700,167 @@ mod tests {
     });
     wb.invalidate_result(0);
     assert!(wb.tabs[0].result.is_some());
+  }
+
+  #[test]
+  fn branch_selection_swaps_result_without_cloning() {
+    let result_with_rows = |rows: u64| RunResult {
+      execution: ExecutionResult {
+        success: true,
+        output: format!("rows={rows}"),
+        error: String::new(),
+        cancelled: false,
+        step_errors: Default::default(),
+      },
+      table: None,
+      parse_error: None,
+      elapsed_ms: rows,
+    };
+    let mut wb = Workbench::new(4);
+    wb.tabs[0].branches = vec![
+      BranchRun {
+        index: 0,
+        run_id: "r-b0".into(),
+        status: BranchStatus::Done,
+        labels: vec!["filter".into()],
+        commands: Vec::new(),
+        input_path: "x.csv".into(),
+        delimiter: ",".into(),
+        no_headers: false,
+        result: None,
+        error: None,
+        elapsed_ms: 1,
+        started_wall: now_local_string(),
+      },
+      BranchRun {
+        index: 1,
+        run_id: "r-b1".into(),
+        status: BranchStatus::Done,
+        labels: vec!["sort".into()],
+        commands: Vec::new(),
+        input_path: "x.csv".into(),
+        delimiter: ",".into(),
+        no_headers: false,
+        result: Some(result_with_rows(3)),
+        error: None,
+        elapsed_ms: 3,
+        started_wall: now_local_string(),
+      },
+    ];
+    wb.tabs[0].active_branch = 0;
+    wb.tabs[0].result = Some(result_with_rows(2));
+    assert_eq!(wb.tabs[0].branch_progress(), (2, 2));
+    assert_eq!(wb.tabs[0].current_branch(), None);
+    wb.tabs[0].select_branch(1);
+    assert_eq!(wb.tabs[0].active_branch, 1);
+    assert_eq!(wb.tabs[0].result.as_ref().unwrap().elapsed_ms, 3);
+    assert_eq!(wb.tabs[0].branches[0].result.as_ref().unwrap().elapsed_ms, 2);
+    assert!(wb.tabs[0].branches[1].result.is_none());
+    wb.tabs[0].select_branch(0);
+    assert_eq!(wb.tabs[0].active_branch, 0);
+    assert_eq!(wb.tabs[0].result.as_ref().unwrap().elapsed_ms, 2);
+    assert_eq!(wb.tabs[0].branches[1].result.as_ref().unwrap().elapsed_ms, 3);
+    assert!(wb.tabs[0].branches[0].result.is_none());
+  }
+
+  #[test]
+  fn finishing_last_branch_finalizes_active_result_and_history() {
+    let mut tasks = TaskEngine::new();
+    let mut wb = Workbench::new(4);
+    let tab_id = wb.tabs[0].id.clone();
+    wb.tabs[0].run = Some(TabRun {
+      run_id: "r-b1".into(),
+      phase: RunPhase::Running,
+      started_at: Instant::now(),
+      started_wall: now_local_string(),
+      cancelling: false,
+    });
+    wb.tabs[0].branches = vec![
+      BranchRun {
+        index: 0,
+        run_id: "r-b0".into(),
+        status: BranchStatus::Done,
+        labels: vec!["filter".into()],
+        commands: Vec::new(),
+        input_path: "x.csv".into(),
+        delimiter: ",".into(),
+        no_headers: false,
+        result: None,
+        error: None,
+        elapsed_ms: 4,
+        started_wall: "2026-12-24 20:00:00".into(),
+      },
+      BranchRun {
+        index: 1,
+        run_id: "r-b1".into(),
+        status: BranchStatus::Running,
+        labels: vec!["sort".into()],
+        commands: Vec::new(),
+        input_path: "x.csv".into(),
+        delimiter: ",".into(),
+        no_headers: false,
+        result: None,
+        error: None,
+        elapsed_ms: 0,
+        started_wall: "2026-12-24 20:00:01".into(),
+      },
+    ];
+    wb.tabs[0].active_branch = 0;
+    wb.tabs[0].result = Some(RunResult {
+      execution: ExecutionResult {
+        success: true,
+        output: "a,b\n1,2\n".into(),
+        error: String::new(),
+        cancelled: false,
+        step_errors: Default::default(),
+      },
+      table: Some(ParsedTable {
+        headers: vec!["a".into(), "b".into()],
+        rows: vec![vec!["1".into(), "2".into()]],
+        truncated: false,
+        total_rows: 5,
+      }),
+      parse_error: None,
+      elapsed_ms: 4,
+    });
+    wb.handle_pipeline_finished(
+      &mut tasks,
+      Locale::En,
+      "r-b1".into(),
+      Ok(PipelineOutcome {
+        execution: ExecutionResult {
+          success: true,
+          output: "a,b\n3,4\n".into(),
+          error: String::new(),
+          cancelled: false,
+          step_errors: Default::default(),
+        },
+        table: Some(ParsedTable {
+          headers: vec!["a".into(), "b".into()],
+          rows: vec![vec!["3".into(), "4".into()]],
+          truncated: false,
+          total_rows: 1,
+        }),
+        parse_error: None,
+      }),
+      7,
+    );
+    assert!(wb.tabs[0].run.is_none());
+    assert_eq!(wb.tabs[0].branch_progress(), (2, 2));
+    assert_eq!(wb.tabs[0].active_branch, 0);
+    assert_eq!(wb.tabs[0].result.as_ref().unwrap().elapsed_ms, 4);
+    let second = wb.tabs[0].branches[1].result.as_ref().unwrap();
+    assert_eq!(second.elapsed_ms, 7);
+    assert_eq!(second.table.as_ref().unwrap().total_rows, 1);
+    assert!(wb.dock_open);
+    assert_eq!(wb.tabs[0].dock_tab, DockTab::Result);
+    assert_eq!(
+      wb.tabs[0].status,
+      "Run finished · Branch 2/2 · 5 result rows · 7.0ms"
+    );
+    let record = wb.history.first().expect("history record");
+    assert_eq!(record.tab_id, tab_id);
+    assert_eq!(record.status, "success");
   }
 
   #[test]

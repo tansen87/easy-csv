@@ -905,6 +905,127 @@ impl FlowState {
     self.step_commands_with_vars(&BTreeMap::new())
   }
 
+  /// Split step nodes into executable branches (input → leaf chains), matching
+/// React `buildExecutionBranches`:
+/// - no step-to-step edges → every step is its own single-step branch;
+/// - otherwise DFS from every step with no incoming step edge;
+/// - input-node edges are ignored; a cycle falls back to one branch in
+///   `step_order`.
+  pub fn branches(&self) -> Vec<Vec<NodeId>> {
+    let steps: Vec<NodeId> = self
+      .nodes
+      .iter()
+      .filter(|node| node.is_step())
+      .map(|node| node.id)
+      .collect();
+    if steps.is_empty() {
+      return Vec::new();
+    }
+    let ids: HashSet<NodeId> = steps.iter().copied().collect();
+    let step_edges: Vec<(NodeId, NodeId)> = self
+      .edges
+      .iter()
+      .filter(|edge| {
+        ids.contains(&edge.from) && ids.contains(&edge.to) && edge.from != edge.to
+      })
+      .map(|edge| (edge.from, edge.to))
+      .collect();
+    if step_edges.is_empty() {
+      return steps.into_iter().map(|id| vec![id]).collect();
+    }
+    let mut adjacency: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
+    let mut targets: HashSet<NodeId> = HashSet::new();
+    for (from, to) in &step_edges {
+      adjacency.entry(*from).or_default().push(*to);
+      targets.insert(*to);
+    }
+    let roots: Vec<NodeId> = steps
+      .iter()
+      .copied()
+      .filter(|id| !targets.contains(id))
+      .collect();
+    if roots.is_empty() {
+      return vec![self.step_order()];
+    }
+    fn dfs(
+      current: NodeId,
+      path: &mut Vec<NodeId>,
+      on_path: &mut HashSet<NodeId>,
+      adjacency: &HashMap<NodeId, Vec<NodeId>>,
+      branches: &mut Vec<Vec<NodeId>>,
+      cycle: &mut bool,
+    ) {
+      if *cycle {
+        return;
+      }
+      if !on_path.insert(current) {
+        *cycle = true;
+        return;
+      }
+      path.push(current);
+      match adjacency.get(&current) {
+        Some(nexts) if !nexts.is_empty() => {
+          for next in nexts {
+            dfs(*next, path, on_path, adjacency, branches, cycle);
+          }
+        }
+        _ => branches.push(path.clone()),
+      }
+      path.pop();
+      on_path.remove(&current);
+    }
+    let mut branches = Vec::new();
+    let mut cycle = false;
+    for root in roots {
+      let mut path = Vec::new();
+      let mut on_path = HashSet::new();
+      dfs(
+        root,
+        &mut path,
+        &mut on_path,
+        &adjacency,
+        &mut branches,
+        &mut cycle,
+      );
+    }
+    if cycle || branches.is_empty() {
+      return vec![self.step_order()];
+    }
+    branches
+  }
+
+  fn step_command_for(
+    &self,
+    node: &FlowNode,
+    index: usize,
+    vars: &BTreeMap<String, String>,
+  ) -> Option<StepCommand> {
+    let spec = commands::find_command(node.command_name())?;
+    let mut merged = spec.default_params();
+    if node.kind == NodeKind::Filter {
+      merged.insert(
+        "expression".to_string(),
+        resolve_placeholders(&node.expression, vars),
+      );
+    } else {
+      for (name, value) in &node.params {
+        merged.insert(name.clone(), resolve_placeholders(value, vars));
+      }
+    }
+    let missing_required = spec.missing_required(&merged);
+    let command = PipelineCommand {
+      name: spec.name.clone(),
+      id: Some(format!("step-{}-{}", index + 1, spec.name)),
+      parameters: serialize_command_params(spec, &merged),
+    };
+    Some(StepCommand {
+      node_id: node.id,
+      command_id: spec.id.clone(),
+      missing_required,
+      command,
+    })
+  }
+
   /// Serialize steps after resolving `{{variable}}` placeholders in parameter
   /// values and filter expressions. Unknown placeholders stay verbatim.
   pub fn step_commands_with_vars(&self, vars: &BTreeMap<String, String>) -> Vec<StepCommand> {
@@ -913,34 +1034,30 @@ impl FlowState {
       let Some(node) = self.node_by_id(id) else {
         continue;
       };
-      let Some(spec) = commands::find_command(node.command_name()) else {
-        continue;
-      };
-      let mut merged = spec.default_params();
-      if node.kind == NodeKind::Filter {
-        merged.insert(
-          "expression".to_string(),
-          resolve_placeholders(&node.expression, vars),
-        );
-      } else {
-        for (name, value) in &node.params {
-          merged.insert(name.clone(), resolve_placeholders(value, vars));
-        }
+      if let Some(step) = self.step_command_for(node, index, vars) {
+        out.push(step);
       }
-      let missing_required = spec.missing_required(&merged);
-      let command = PipelineCommand {
-        name: spec.name.clone(),
-        id: Some(format!("step-{}-{}", index + 1, spec.name)),
-        parameters: serialize_command_params(spec, &merged),
-      };
-      out.push(StepCommand {
-        node_id: id,
-        command_id: spec.id.clone(),
-        missing_required,
-        command,
-      });
     }
     out
+  }
+
+  /// Per-branch serialized commands, in `branches()` order.
+  pub fn branch_commands_with_vars(&self, vars: &BTreeMap<String, String>) -> Vec<Vec<StepCommand>> {
+    self
+      .branches()
+      .into_iter()
+      .map(|ids| {
+        ids
+          .into_iter()
+          .enumerate()
+          .filter_map(|(index, id)| {
+            self
+              .node_by_id(id)
+              .and_then(|node| self.step_command_for(node, index, vars))
+          })
+          .collect()
+      })
+      .collect()
   }
 
   /// Distinct variable references in pipeline order:
@@ -3781,5 +3898,75 @@ mod tests {
       "nodes": [{"id": 1, "kind": "mystery", "pos": [0.0, 0.0]}]
     });
     assert!(restored.load_graph_json(&bad_kind).is_err());
+  }
+
+  #[test]
+  fn branches_split_disconnected_steps_and_join_a_chain() {
+    let mut s = state_with_two_filters();
+    let ids: Vec<NodeId> = s
+      .nodes
+      .iter()
+      .filter(|node| node.kind == NodeKind::Filter)
+      .map(|node| node.id)
+      .collect();
+    let split = s.branches();
+    assert_eq!(split.len(), 2);
+    assert_eq!(split[0], vec![ids[0]]);
+    assert_eq!(split[1], vec![ids[1]]);
+
+    s.edges.push(FlowEdge {
+      from: ids[0],
+      to: ids[1],
+    });
+    let joined = s.branches();
+    assert_eq!(joined, vec![vec![ids[0], ids[1]]]);
+    assert_eq!(joined, vec![s.step_order()]);
+  }
+
+  #[test]
+  fn branches_fork_from_shared_root_and_fall_back_on_cycles() {
+    let mut s = FlowState::new();
+    s.add_filter_node();
+    s.add_filter_node();
+    s.add_filter_node();
+    let ids: Vec<NodeId> = s
+      .nodes
+      .iter()
+      .filter(|node| node.kind == NodeKind::Filter)
+      .map(|node| node.id)
+      .collect();
+    s.edges.push(FlowEdge {
+      from: ids[0],
+      to: ids[1],
+    });
+    s.edges.push(FlowEdge {
+      from: ids[0],
+      to: ids[2],
+    });
+    let forked = s.branches();
+    assert_eq!(forked.len(), 2);
+    assert_eq!(forked[0], vec![ids[0], ids[1]]);
+    assert_eq!(forked[1], vec![ids[0], ids[2]]);
+
+    let mut cyclic = FlowState::new();
+    cyclic.add_filter_node();
+    cyclic.add_filter_node();
+    let cycle_ids: Vec<NodeId> = cyclic
+      .nodes
+      .iter()
+      .filter(|node| node.kind == NodeKind::Filter)
+      .map(|node| node.id)
+      .collect();
+    cyclic.edges.push(FlowEdge {
+      from: cycle_ids[1],
+      to: cycle_ids[0],
+    });
+    cyclic.edges.push(FlowEdge {
+      from: cycle_ids[0],
+      to: cycle_ids[1],
+    });
+    let fallback = cyclic.branches();
+    assert_eq!(fallback.len(), 1);
+    assert_eq!(fallback[0].len(), cycle_ids.len());
   }
 }

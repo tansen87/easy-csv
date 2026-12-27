@@ -590,9 +590,7 @@ pub fn render_view_dock(
                 if let Some(entry) = tab.versions.get(index).cloned() {
                   match tab.flow.load_graph_json(&entry.graph) {
                     Ok(()) => {
-                      tab.result = None;
-                      tab.run_error = None;
-                      tab.show_result = false;
+                      tab.clear_run_result();
                       tab.versions_message = Some(t(locale, "versions_restored").to_string());
                       actions.graph_changed = true;
                     }

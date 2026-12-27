@@ -90,7 +90,7 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 3.4 | 未选中/hover | 透明底、muted-foreground；hover `bg-accent/50` + 前景色 | 透明底 muted；无 hover | ◐ 透明底 + muted-foreground；未选中 hover 使用 accent/10 底色近似 React `bg-accent/50`（CPUI 无 accent 语义色，hover 文字前景色未变） |
 | 3.5 | 运行徽标 | 标签内**药丸**：运行中 `bg-primary/10 text-primary` + 旋转点；排队 `bg-muted`；完成 `success-soft`；失败 `destructive/10`；无运行时不显示 | 标签文字后拼 `" · 运行中"` / `" · 排队中"` | ◐ 改为独立药丸（运行中 accent 10% + accent + **9px 旋转 Spinner**；排队 muted + muted-foreground）；运行结束后在标签内显示成功/失败状态圆点（success/danger + tooltip）；完成/失败态未做成药丸底色 |
 | 3.6 | 关闭按钮 | 14px X 图标，muted-foreground/50，hover 前景；单标签也在 | CPUI `ui.button("×").small().ghost()` 单独占位 | ◐ 移入标签容器内并改为 Close 图标 small ghost icon_only 按钮（带 tooltip）；仍仅多标签时显示，透明/尺寸细节未完全对齐 |
-| 3.7 | 重命名 / 新建 / 右侧读数 | 右键（或双击）标签进入 120px 输入框重命名；**无「+ 新建标签页」按钮**（走文件菜单 / Ctrl N）；标签条右侧只有运行读数（`分支 x/y`、状态药丸、计时、取消、另有 N 个运行中） | 无重命名；有「+ 新建标签页」ghost 按钮；另有 4 个面板快捷按钮（版/概/量/缘）；无运行读数 | ◐ 已移除「+ 新建标签页」与 4 个面板快捷按钮；标签条右侧已有运行计时/排队 + 取消；**新增双击标签进入 120px 内联输入重命名（Enter 提交、Esc 取消）**；分支 x/y 读数（原生单分支）⏳ |
+| 3.7 | 重命名 / 新建 / 右侧读数 | 右键（或双击）标签进入 120px 输入框重命名；**无「+ 新建标签页」按钮**（走文件菜单 / Ctrl N）；标签条右侧只有运行读数（`分支 x/y`、状态药丸、计时、取消、另有 N 个运行中） | 无重命名；有「+ 新建标签页」ghost 按钮；另有 4 个面板快捷按钮（版/概/量/缘）；无运行读数 | ◐ 已移除「+ 新建标签页」与 4 个面板快捷按钮；标签条右侧已有运行计时/排队 + 取消；**新增双击标签进入 120px 内联输入重命名（Enter 提交、Esc 取消）**；分支 x/y 读数 ✅（运行中标签药丸与右侧读数显示当前/总分支） |
 
 ---
 
@@ -146,8 +146,8 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 6.3 | 头部 | 32px 行 `px-2 gap-2`；左侧 Tab 药丸（`h-24 rounded-5 px-2 text-11.5`，选中 `.tab-selected` + count 等宽 9.5px）：日志、运行中分支、结果各占 tab；右侧 meta 槽 + 最大化按钮 + 关闭 X（ghost 28px 图标） | 上方独立一行：大号 `small/primary`/`outline` 按钮「日志 N / 结果 N / 运行 N」+ 右侧「收起/展开」文字按钮；卡片内部无头部 | ✅ 头部移入外壳：药丸 tab + count、选中态 wash/环/阴影、hover、右侧运行中 spinner 提示 + 关闭图标 ⏳ 最大化按钮未做 |
 | 6.4 | 高度与调高 | 默认 260，最小 160，顶部 5px 拖拽手柄（hover primary/15）；记住高度（`panelStates.logPanel`），可最大化到标题栏下 56px | 固定 232，不可拖拽/最大化/记忆 | ◐ 默认 260；顶部 5px 拖拽手柄（160..最大高度）、最大化/还原已实现；**高度/开关/最大化状态与 ViewDock 宽度由 `panel_state.rs` 持久化到 `data/panel-state.json`，启动恢复** |
 | 6.5 | 日志标签页 | `LogPanel embedded`：过滤控件**portaled 进头部 meta 槽**；级别/范围/搜索/清空/导出/打开日志目录/历史；级别色与 tab 徽标；行内时间/标签页/复制 | 日志内容区自己的工具栏：范围切换按钮 + 级别下拉 + 搜索框 230px + 「日志已持久化」提示；表格 4 列（72/56/116/620） | ◐ **范围切换 / 级别下拉 / 搜索框（150px）/ 复制 / 清空 / 导出（写入 `data/logs/export-*.log` 并 Toast 路径）/ 历史（切换到「运行」tab）/ 打开日志目录（FolderOpen 图标）已托管到停靠栏头部 meta 槽**；正文保留日志表，**级别列按 INFO 灰 / WARN accent / ERROR danger 着色并加粗告警与错误**；**双击（或表格聚焦时 Enter）日志行可把整行按制表符分隔复制到剪贴板**；行内标签页徽标复制 ⏳ |
-| 6.6 | 结果标签页 | 每个分支一个 tab（`result:i`），标签文字含分支与行数；头部 meta：分支序号徽标 + `01 › 02 › 03` 链 + `N 行 × M 列`（截断提示）+ **复制 CSV 按钮 + 格式下拉（CSV / Markdown）**；错误为 danger 描边卡片 | 单个「结果 N」tab；内容区顶部行数徽标 primary + 耗时 + 查看源/结果按钮；错误仅在正文显示 | ◐ 结果区新增 `01 step › 02 step` 步骤链、`N 行 × M 列 · 耗时` meta、截断提示、**复制按钮 + 下拉（CSV / Markdown，经 `ui.copy_text` 写入剪贴板，CSV 优先原始输出否则由表格序列化）**、**错误卡片（danger 7% 底 + 32% 描边 + 标题/错误正文/重跑提示；覆盖 run_error、执行失败、parse_error）**；分支多 tab ⏳ |
-| 6.7 | 运行标签页 | 头部 meta：分支数、未运行提示；`RunPanel` 分支时间线：每分支 状态/耗时/行数/打开结果/重跑/取消；底部可跑未选分支 | 只有一张执行历史表（时间/标签/状态/行数/耗时/摘要）+ 清空按钮 | ⏳ 运行面板（分支）与执行历史对话框分离未做 |
+| 6.6 | 结果标签页 | 每个分支一个 tab（`result:i`），标签文字含分支与行数；头部 meta：分支序号徽标 + `01 › 02 › 03` 链 + `N 行 × M 列`（截断提示）+ **复制 CSV 按钮 + 格式下拉（CSV / Markdown）**；错误为 danger 描边卡片 | 单个「结果 N」tab；内容区顶部行数徽标 primary + 耗时 + 查看源/结果按钮；错误仅在正文显示 | ◐ 结果区新增 `01 step › 02 step` 步骤链、`N 行 × M 列 · 耗时` meta、截断提示、**复制按钮 + 下拉（CSV / Markdown，经 `ui.copy_text` 写入剪贴板，CSV 优先原始输出否则由表格序列化）**、**错误卡片（danger 7% 底 + 32% 描边 + 标题/错误正文/重跑提示；覆盖 run_error、执行失败、parse_error）**；**分支多 tab ✅**（每分支一个页签，带 ✓/✗/–/◌ 状态，切换保留各自结果；元信息链取活动分支步骤标签） |
+| 6.7 | 运行标签页 | 头部 meta：分支数、未运行提示；`RunPanel` 分支时间线：每分支 状态/耗时/行数/打开结果/重跑/取消；底部可跑未选分支 | 只有一张执行历史表（时间/标签/状态/行数/耗时/摘要）+ 清空按钮 | ◐ 底层已有多分支运行记录（`BranchRun` 状态/耗时/行数/错误）可供时间线使用；分支时间线与独立执行历史对话框未做 |
 | 6.8 | 未读点 | 结果到达而当前不在结果 tab 时，该 tab 显示 4px 主色圆点 | 无 | ✅ `TabState.result_unread`：非当前标签页运行完成/失败时置位，标签内显示 accent 圆点；切换到该标签且停靠栏展示结果、或在停靠栏选中「结果」时清除 |
 | 6.9 | 内部线条 | 只有顶部主题线，头部/正文无额外分割线 | 卡片 border + header 行外露 | ◐ 卡片边框已去；正文元信息仍用 badge/按钮描边 ⏳ |
 | 6.10 | 日志筛选默认 | 仅当前标签页 / 全部 + 级别 + 搜索 | 已有同三项（按钮切换 scope + select + 输入） | ◐ 功能一致，样式未重排 |
@@ -664,9 +664,26 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 日志头部按钮 | 当前标签页日志为空时，头部「复制 / 清空 / 导出」按钮禁用（`disabled(!has_logs)`）；「历史」与打开日志目录保持可用。全量校验：app 71 tests、core 228 tests、`pnpm check:index` 248 paths 均通过。 |
 | 验证 | `cargo test --offline -p easycsv-app` **71 passed**；`cargo test --offline -p easycsv-core --lib` **228 passed**；`pnpm check:index` 通过。 |
 
+**第五十五轮（多分支数据结构、顺序执行与分支结果页签，2026-12-27 续）**
+
+| 范围 | 落地内容 |
+|---|---|
+| 分支规划 | FlowState::branches() 对齐 React uildExecutionBranches：无步骤间边时每个步骤独立分支；否则从无入边步骤 DFS 拆分；input 边忽略；环路/无根回退整条 step_order。新增 ranch_commands_with_vars() 抽出 step_command_for() 复用步骤序列化。 |
+| 运行数据模型 | 新增 BranchStatus { Queued, Running, Done, Failed, Cancelled } 与 BranchRun { index, run_id, status, labels, commands, input_path, delimiter, no_headers, result, error, elapsed_ms, started_wall }；TabState 新增 ranches / active_branch / selected_branches 及 ranch_progress() / current_branch() / select_branch() / clear_run_result()。非活动分支结果保存在 BranchRun.result，活动分支结果移入 TabState.result，切换分支时 move-swap 不克隆大表。 |
+| 执行与收尾 | start_run 按分支创建 BranchRun（支持 selected_branches 过滤/排序），先启动第 1 条；launch_job 同步首分支状态；handle_pipeline_finished 按分支 un_id 定位、保存分支结果/错误/取消并顺序启动下一条 Queued 分支；全部结束后选择活动分支（保留已有结果分支）镜像到 esult/run_error、写入一次汇总历史与日志、更新状态栏 分支 done/total；取消当前分支会将其余分支标 Cancelled 并收尾；打开新文件/恢复版本/应用模板/编辑管道等清理路径统一清空分支记录。 |
+| UI | 结果区多分支时显示分支页签（✓/✗/–/◌ 状态、运行中 loading、活动 primary），点击 select_branch 切换且保留各自结果；步骤链改用活动分支标签。运行「▾」菜单新增分支勾选列表（全部/单选切换，运行中禁用）；标签运行药丸与右侧运行读数显示 当前/总数；新增中英文 i18n key（ranch_progress/branch_tab/branch_steps/branch_all/branch_select）。 |
+| 验证 | cargo test --offline -p easycsv-app **75 passed**（新增分支拆分/分叉/环路回退、分支切换 move 保留、末分支收尾写历史 4 项单测）；实机两独立 filter 分支运行：底栏出现「✓ 分支 1 / ✓ 分支 2」，状态栏「运行完成 · 分支 2/2 · 219 结果行数」，点击「分支 2」切换为活动页签并显示其各自耗时与结果。 |
+
+**第五十六轮（移除原生底部状态栏，2026-12-27 续）**
+
+| 范围 | 落地内容 |
+|---|---|
+| 底部状态栏 | Tauri v0.8.10 前端没有底部状态栏（无文件路径/行数/xan 可用文本行）；原生 pp.rs 原先在窗口底部额外绘制一行 ctive_status + xan 可用，与 Tauri 不一致。移除整块状态栏渲染及 ctive_status 局部变量，主工作区/底部停靠栏直接延伸至窗口底边。xan_ready/xan_missing/xan_checking 文案 key 保留（运行校验仍在用 xan_needed 等提示）。 |
+| 验证 | cargo test --offline -p easycsv-app **75 passed**。 |
+
 **已知取舍 / 遗留（第五轮后，P2 剩余）**
 
-1. 多分支结果 tab / 分支选择器（原生目前单分支数据结构）、按标签页分组的运行菜单与并发提示、运行面板分支时间线；
+1. 多分支细节收尾：按标签页分组的运行菜单与并发提示、运行面板分支时间线与每分支重跑/取消、分支页签显示分支行数与小步骤链；
 2. 设置分组滚动联动等细节；
 3. 输入节点列头右键与改名；简易模式列右键操作；命令面板非连续子序列模糊命中高亮；手势提示键帽绘制；
 4. 视图面板内部（版本控制当前版本标记/标签/重命名/清空、数据概览排序/唯一值/示例统计）、管道变量添加/删除、AI 面板。

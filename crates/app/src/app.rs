@@ -1945,7 +1945,7 @@ impl App for NativeApp {
                 .unwrap_or(0);
               match self.wb.tabs[idx].flow.load_graph_json(&imported.graph) {
                 Ok(()) => {
-                  self.wb.tabs[idx].result = None;
+                  self.wb.tabs[idx].clear_run_result();
                   self.wb.tabs[idx].error = None;
                   self.notice = Some(t(locale, "workflow_imported").replace("{count}", &step_count.to_string()));
                   if let Some(input) = imported.input_file {
@@ -2149,8 +2149,7 @@ impl App for NativeApp {
     let active_loading =
       self.wb.tabs[active_idx].status_loading && self.wb.tabs[active_idx].file.is_none();
     let has_file = self.wb.tabs[active_idx].file.is_some();
-    let active_status = self.wb.tabs[active_idx].status.clone();
-    let simple_mode = self.wb.simple_mode;
+        let simple_mode = self.wb.simple_mode;
 
     let mut open_clicked = shortcut_hits.contains(&ShortcutAction::OpenFile);
     let mut sample_clicked = false;
@@ -2192,6 +2191,31 @@ impl App for NativeApp {
     let mut help_center_clicked = false;
     let mut report_issue_clicked = false;
     let mut about_clicked = false;
+    let mut branch_toggle: Option<usize> = None;
+    let branch_options: Vec<(usize, String)> = {
+      let tab = &self.wb.tabs[active_idx];
+      tab
+        .flow
+        .branches()
+        .iter()
+        .enumerate()
+        .map(|(plan_index, ids)| {
+          let names: Vec<String> = ids
+            .iter()
+            .filter_map(|id| {
+              tab
+                .flow
+                .nodes
+                .iter()
+                .find(|node| node.id == *id)
+                .map(|node| node.display_title())
+            })
+            .collect();
+          (plan_index, names.join(" › "))
+        })
+        .collect()
+    };
+    let selected_branches_now = self.wb.tabs[active_idx].selected_branches.clone();
 
     for action in &shortcut_hits {
       match action {
@@ -2528,6 +2552,41 @@ impl App for NativeApp {
                 {
                   cancel_clicked = true;
                 }
+                if branch_options.len() > 1 {
+                  ui.menu_separator();
+                  ui.menu_label(t(locale, "branch_select"));
+                  for (plan_index, label) in &branch_options {
+                    let checked = selected_branches_now.is_empty()
+                      || selected_branches_now.contains(plan_index);
+                    let item = format!(
+                      "{} {} · {}",
+                      if checked { "✓" } else { "　" },
+                      plan_index + 1,
+                      label
+                    );
+                    if ui
+                      .menu_item(item)
+                      .disabled(active_running)
+                      .clicked()
+                    {
+                      branch_toggle = Some(*plan_index);
+                    }
+                  }
+                  if !selected_branches_now.is_empty() {
+                    let all_label = format!(
+                      "　{}",
+                      t(locale, "branch_all")
+                        .replace("{total}", &branch_options.len().to_string())
+                    );
+                    if ui
+                      .menu_item(all_label)
+                      .disabled(active_running)
+                      .clicked()
+                    {
+                      branch_toggle = Some(usize::MAX);
+                    }
+                  }
+                }
               });
             });
 
@@ -2817,6 +2876,22 @@ impl App for NativeApp {
                     } else {
                       theme.muted_foreground
                     });
+                    if tab.branches.len() > 1 {
+                      let (done, total) = tab.branch_progress();
+                      let current = tab
+                        .current_branch()
+                        .map(|slot| tab.branches[slot].index + 1)
+                        .unwrap_or((done + 1).min(total));
+                      ui.text(format!(" {current}/{total}"))
+                        .mono()
+                        .tabular_nums(true)
+                        .text_size(10.0)
+                        .text_color(if running {
+                          theme.accent
+                        } else {
+                          theme.muted_foreground
+                        });
+                    }
                   });
                 }
                 }
@@ -2909,6 +2984,21 @@ impl App for NativeApp {
                 .tabular_nums(true)
                 .text_size(10.5)
                 .text_color(theme.muted_foreground);
+                let branch_count = self.wb.tabs[active_idx].branches.len();
+                if branch_count > 1 {
+                  let (done, total) = self.wb.tabs[active_idx].branch_progress();
+                  let current = self.wb.tabs[active_idx]
+                    .current_branch()
+                    .map(|slot| {
+                      self.wb.tabs[active_idx].branches[slot].index + 1
+                    })
+                    .unwrap_or((done + 1).min(total));
+                  ui.text(format!("· {current}/{total}"))
+                    .mono()
+                    .tabular_nums(true)
+                    .text_size(10.5)
+                    .text_color(theme.muted_foreground);
+                }
               } else {
                 ui.text(format!("{}…", t(locale, "run_queued")))
                   .text_size(10.5)
@@ -3221,23 +3311,7 @@ impl App for NativeApp {
           }
         });
 
-        // ---- status bar ----
-        ui.row()
-          .w_fill()
-          .p(10)
-          .gap(12)
-          .items_center()
-          .children(|ui| {
-            ui.text(&active_status).text_sm().muted();
-            ui.spacer();
-            let xan_text = match self.xan {
-              Some(true) => t(locale, "xan_ready"),
-              Some(false) => t(locale, "xan_missing"),
-              None => t(locale, "xan_checking"),
-            };
-            ui.text(xan_text).text_sm().muted();
-          });
-      });
+              });
 
       // Command palette overlay (Ctrl+F / menu-bar field), anchored under the
       // title bar and centred like the React shell's CommandPalette.
@@ -3469,9 +3543,7 @@ impl App for NativeApp {
           if !active_running {
             match self.wb.tabs[idx].flow.load_graph_json(&graph) {
               Ok(()) => {
-                self.wb.tabs[idx].result = None;
-                self.wb.tabs[idx].run_error = None;
-                self.wb.tabs[idx].show_result = false;
+                self.wb.tabs[idx].clear_run_result();
                 self.wb.invalidate_result(idx);
                 self.tools.templates.message = Some(t(locale, "templates_applied").to_string());
               }
@@ -3811,6 +3883,33 @@ impl App for NativeApp {
     if cancel_clicked {
       let idx = self.wb.active;
       self.wb.cancel_run(&mut self.tasks, idx, locale);
+    }
+    if let Some(plan_index) = branch_toggle {
+      let total = branch_options.len();
+      if total > 1 && active_idx < self.wb.tabs.len() {
+        let tab = &mut self.wb.tabs[active_idx];
+        if plan_index == usize::MAX {
+          tab.selected_branches.clear();
+        } else {
+          let mut selected: Vec<usize> = if tab.selected_branches.is_empty() {
+            (0..total).collect()
+          } else {
+            tab.selected_branches.clone()
+          };
+          if selected.contains(&plan_index) {
+            selected.retain(|index| *index != plan_index);
+          } else {
+            selected.push(plan_index);
+          }
+          selected.sort_unstable();
+          selected.dedup();
+          if selected.is_empty() || selected.len() == total {
+            tab.selected_branches.clear();
+          } else {
+            tab.selected_branches = selected;
+          }
+        }
+      }
     }
     if run_all_idle_clicked {
       let targets: Vec<usize> = self

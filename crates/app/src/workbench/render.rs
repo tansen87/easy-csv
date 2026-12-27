@@ -580,6 +580,45 @@ fn render_result(
 ) -> bool {
   let mut export_request = false;
   let theme = ui.theme();
+  // Branch tabs: only when the latest run executed more than one branch.
+  if tab.branches.len() > 1 {
+    let labels: Vec<(String, bool, bool)> = tab
+      .branches
+      .iter()
+      .enumerate()
+      .map(|(slot, branch)| {
+        let glyph = match branch.status {
+          crate::workbench::BranchStatus::Done => "✓",
+          crate::workbench::BranchStatus::Failed => "✗",
+          crate::workbench::BranchStatus::Cancelled => "–",
+          _ => "◌",
+        };
+        let title = t(locale, "branch_tab").replace("{n}", &(branch.index + 1).to_string());
+        (
+          format!("{glyph} {title}"),
+          slot == tab.active_branch,
+          branch.status == crate::workbench::BranchStatus::Running,
+        )
+      })
+      .collect();
+    let mut chosen = None;
+    ui.row().w_fill().gap(4).items_center().children(|ui| {
+      for (slot, (label, active, running)) in labels.into_iter().enumerate() {
+        let clicked = if active {
+          ui.button(label).small().primary().loading(running).clicked()
+        } else {
+          ui.button(label).small().outline().loading(running).clicked()
+        };
+        if clicked {
+          chosen = Some(slot);
+        }
+      }
+    });
+    if let Some(slot) = chosen {
+      tab.select_branch(slot);
+    }
+    ui.separator();
+  }
   if let Some(error) = &tab.run_error {
     result_error_card(
       ui,
@@ -589,29 +628,47 @@ fn render_result(
     );
     return false;
   }
-  // Result meta: numbered step chain (01 › 02 › 03), like the React result
-  // branch header. Native runs have a single branch, so no branch tabs yet.
-  let chain: String = tab
-    .flow
-    .step_order()
-    .into_iter()
-    .filter_map(|id| {
-      tab
-        .flow
-        .nodes
+  // Result meta: numbered step chain (01 › 02 › 03). Prefer the active
+  // branch's step labels; fall back to the whole graph's step order.
+  let active_chain = tab
+    .branches
+    .get(tab.active_branch)
+    .map(|branch| {
+      branch
+        .labels
         .iter()
-        .find(|node| node.id == id)
-        .map(|node| {
-          easycsv_core::commands::find_command(&node.command_id)
-            .map(|spec| spec.name.clone())
-            .unwrap_or_else(|| node.command_id.clone())
-        })
+        .take(6)
+        .enumerate()
+        .map(|(index, label)| format!("{:02} {}", index + 1, label))
+        .collect::<Vec<_>>()
+        .join(" › ")
     })
-    .take(6)
-    .enumerate()
-    .map(|(index, name)| format!("{:02} {}", index + 1, name))
-    .collect::<Vec<_>>()
-    .join(" › ");
+    .unwrap_or_default();
+  let chain: String = if active_chain.is_empty() {
+    tab
+      .flow
+      .step_order()
+      .into_iter()
+      .filter_map(|id| {
+        tab
+          .flow
+          .nodes
+          .iter()
+          .find(|node| node.id == id)
+          .map(|node| {
+            easycsv_core::commands::find_command(&node.command_id)
+              .map(|spec| spec.name.clone())
+              .unwrap_or_else(|| node.command_id.clone())
+          })
+      })
+      .take(6)
+      .enumerate()
+      .map(|(index, name)| format!("{:02} {}", index + 1, name))
+      .collect::<Vec<_>>()
+      .join(" › ")
+  } else {
+    active_chain
+  };
   if tab.show_result {
     if let Some(result) = &tab.result {
       if !result.execution.success {
