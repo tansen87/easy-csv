@@ -2939,8 +2939,19 @@ impl FlowState {
     }
 
     let pointer_local = pointer.map(|p| (p.0 - canvas_rect.x, p.1 - canvas_rect.y));
+    // The canvas sits underneath two floating chrome layers: the 36px tab strip
+    // at the top and the bottom dock (height = `bottom_inset`) at the bottom.
+    // React lets those DOM layers intercept wheel/pointer input, so the canvas
+    // must ignore pointers over them — otherwise scrolling the log drawer also
+    // zooms/pans the canvas behind it.
+    let canvas_interactive_h = (canvas_rect.h - self.bottom_inset).max(0.0);
     let inside_canvas = pointer_local
-      .map(|p| p.0 >= 0.0 && p.1 >= 0.0 && p.0 <= canvas_rect.w && p.1 <= canvas_rect.h)
+      .map(|p| {
+        p.0 >= 0.0
+          && p.1 >= 36.0
+          && p.0 <= canvas_rect.w
+          && p.1 <= canvas_interactive_h
+      })
       .unwrap_or(false);
     let pointer_on_control = pointer
       .map(|p| {

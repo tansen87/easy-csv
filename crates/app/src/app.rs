@@ -1132,6 +1132,311 @@ fn kbd_chip(ui: &mut Ui<'_>, theme: &Theme, label: &str) {
 
 /// React shell's EmptyState (design 032): copy + actions on the left, a paper
 /// sample table with its pipeline strip on the right, centred in the page.
+#[derive(Default)]
+struct TabStripActions {
+  switch_tab: Option<usize>,
+  close_tab: Option<usize>,
+  cancel_clicked: bool,
+}
+
+/// Floating document tab strip (React HomeView: absolute left-2 right-2 top-9
+/// h-9, i.e. overlaid on the canvas top edge — never a separate layout row).
+fn render_tab_strip(
+  ui: &mut Ui<'_>,
+  wb: &mut Workbench,
+  active_idx: usize,
+  locale: Locale,
+  active_running: bool,
+  rename_slot: &mut Option<(usize, String)>,
+) -> TabStripActions {
+  let mut actions = TabStripActions::default();
+  if active_idx >= wb.tabs.len() {
+    return actions;
+  }
+  let theme = ui.theme();
+  let dark = crate::theme::is_dark(&theme);
+  let mut rename_state = rename_slot.take();
+  ui.container(
+    Style::row()
+      .absolute()
+      .left(8.0)
+      .right(8.0)
+      .top(0.0)
+      .h(36.0)
+      .pl(6.0)
+      .pr(6.0)
+      .pt(4.0),
+  )
+  .children(|ui| {
+    ui.row()
+      .w_fill()
+      .h(24.0)
+      .gap(4.0)
+      .items_center()
+      .children(|ui| {
+        let mut rename_start: Option<(usize, String)> = None;
+        let mut rename_commit: Option<(usize, String)> = None;
+        for idx in 0..wb.tabs.len() {
+          let tab = &wb.tabs[idx];
+          let label = tab.display_title(locale);
+          let run_phase = tab.run.as_ref().map(|run| run.phase);
+          let active = idx == active_idx;
+          let mut tab_style = Style::row()
+            .h(24.0)
+            .max_w(220.0)
+            .pl(9.0)
+            .pr(4.0)
+            .gap(6.0)
+            .items_center()
+            .rounded(4.0)
+            .bg(if active {
+              theme.surface.mix(theme.accent, if dark { 0.14 } else { 0.12 })
+            } else {
+              theme.surface.alpha(0.0)
+            });
+          if active {
+            if dark {
+              tab_style = tab_style.ring(1.0, theme.accent.alpha(0.30));
+            } else {
+              tab_style = tab_style.shadow(2.0, 1.0, theme.foreground.alpha(0.08));
+            }
+          }
+          let renaming_this = rename_state
+            .as_ref()
+            .is_some_and(|(rename_idx, _)| *rename_idx == idx);
+          let mut close_clicked = false;
+          let ((), tab_resp) = ui
+            .container(tab_style)
+            .hover(|s| {
+              if active {
+                s
+              } else {
+                s.bg(theme.accent.alpha(0.10))
+              }
+            })
+            .children_with_response(|ui| {
+              if renaming_this {
+                if let Some((_, buffer)) = rename_state.as_mut() {
+                  let input_resp = ui
+                    .text_input(buffer)
+                    .w(120.0)
+                    .h(22.0)
+                    .response();
+                  if input_resp.submitted() {
+                    rename_commit = Some((idx, buffer.trim().to_string()));
+                  }
+                }
+              } else {
+                let mut text = ui
+                  .text(label.clone())
+                  .truncate()
+                  .text_size(12.0)
+                  .text_color(if active {
+                    theme.accent
+                  } else {
+                    theme.muted_foreground
+                  });
+                if active {
+                  text = text.font_medium();
+                }
+                drop(text);
+                if let Some(phase) = run_phase {
+                  let running = phase == RunPhase::Running;
+                  let badge_bg = if active {
+                    theme.background
+                  } else if running {
+                    theme.accent.alpha(0.10)
+                  } else {
+                    theme.muted
+                  };
+                  ui.container(
+                    Style::row()
+                      .h(16.0)
+                      .px(5.0)
+                      .items_center()
+                      .rounded(8.0)
+                      .bg(badge_bg),
+                  )
+                  .children(|ui| {
+                    if running {
+                      let _ = ui.spinner().size(9.0);
+                    }
+                    ui.text(match phase {
+                      RunPhase::Queued => t(locale, "run_queued"),
+                      RunPhase::Running => t(locale, "running"),
+                    })
+                    .text_size(10.0)
+                    .font_medium()
+                    .text_color(if running {
+                      theme.accent
+                    } else {
+                      theme.muted_foreground
+                    });
+                    if tab.branches.len() > 1 {
+                      let (done, total) = tab.branch_progress();
+                      let current = tab
+                        .current_branch()
+                        .map(|slot| tab.branches[slot].index + 1)
+                        .unwrap_or((done + 1).min(total));
+                      ui.text(format!(" {current}/{total}"))
+                        .mono()
+                        .tabular_nums(true)
+                        .text_size(10.0)
+                        .text_color(if running {
+                          theme.accent
+                        } else {
+                          theme.muted_foreground
+                        });
+                    }
+                  });
+                }
+              }
+              if !renaming_this && run_phase.is_none() {
+                // Completion / failure status dot (React tab run badge states).
+                if tab.run_error.is_some() || tab.error.is_some() {
+                  let ((), dot) = ui
+                    .container(
+                      Style::row()
+                        .w(6.0)
+                        .h(6.0)
+                        .rounded(3.0)
+                        .bg(theme.danger),
+                    )
+                    .children_with_response(|_| {});
+                  ui.tooltip(&dot, t(locale, "run_failed"));
+                } else if tab.result.is_some() {
+                  let ((), dot) = ui
+                    .container(
+                      Style::row()
+                        .w(6.0)
+                        .h(6.0)
+                        .rounded(3.0)
+                        .bg(theme.success),
+                    )
+                    .children_with_response(|_| {});
+                  ui.tooltip(&dot, t(locale, "run_ok"));
+                }
+                if tab.result_unread {
+                  let ((), dot) = ui
+                    .container(
+                      Style::row()
+                        .w(7.0)
+                        .h(7.0)
+                        .rounded(4.0)
+                        .bg(theme.accent),
+                    )
+                    .children_with_response(|_| {});
+                  ui.tooltip(&dot, t(locale, "dock_result"));
+                }
+              }
+              if !renaming_this {
+                // React always renders the close button, even for a single tab.
+                if ui
+                  .button("")
+                  .icon(IconName::Close)
+                  .small()
+                  .ghost()
+                  .icon_only()
+                  .tooltip(t(locale, "header_close"))
+                  .clicked()
+                {
+                  actions.close_tab = Some(idx);
+                  close_clicked = true;
+                }
+              }
+            });
+          if tab_resp.double_clicked() && !renaming_this {
+            rename_start = Some((idx, label.clone()));
+          }
+          if tab_resp.clicked() && !close_clicked {
+            actions.switch_tab = Some(idx);
+          }
+        }
+        if rename_state.is_some() && ui.input().keys.contains(&Key::Escape) {
+          rename_state = None;
+        }
+        if let Some((idx, title)) = rename_commit {
+          if idx < wb.tabs.len() && !title.is_empty() {
+            wb.tabs[idx].title = title;
+          }
+          rename_state = None;
+        }
+        if let Some((idx, label)) = rename_start {
+          rename_state = Some((idx, label));
+        }
+        // Run readout (design 086): branch elapsed time + cancel sit at the
+        // right end of the floating tab strip.
+        if active_running {
+          if let Some(run) = &wb.tabs[active_idx].run {
+            let cancelling = run.cancelling;
+            ui.spacer();
+            if run.phase == RunPhase::Running {
+              let _ = ui.spinner();
+              ui.text(format!(
+                "{} {:.1}s",
+                t(locale, "running"),
+                run.started_at.elapsed().as_secs_f32()
+              ))
+              .mono()
+              .tabular_nums(true)
+              .text_size(10.5)
+              .text_color(theme.muted_foreground);
+              let branch_count = wb.tabs[active_idx].branches.len();
+              if branch_count > 1 {
+                let (done, total) = wb.tabs[active_idx].branch_progress();
+                let current = wb.tabs[active_idx]
+                  .current_branch()
+                  .map(|slot| wb.tabs[active_idx].branches[slot].index + 1)
+                  .unwrap_or((done + 1).min(total));
+                ui.text(format!("· {current}/{total}"))
+                  .mono()
+                  .tabular_nums(true)
+                  .text_size(10.5)
+                  .text_color(theme.muted_foreground);
+              }
+            } else {
+              ui.text(format!("{}…", t(locale, "run_queued")))
+                .text_size(10.5)
+                .text_color(theme.muted_foreground);
+            }
+            let ((), cancel_resp) = ui
+              .container(
+                Style::row()
+                  .h(20.0)
+                  .px(6.0)
+                  .gap(4.0)
+                  .items_center()
+                  .rounded(4.0),
+              )
+              .hover(|s| s.bg(theme.danger.alpha(0.10)))
+              .children_with_response(|ui| {
+                ui.icon(IconName::Stop)
+                  .size(10.0)
+                  .text_color(if cancelling {
+                    theme.danger.alpha(0.45)
+                  } else {
+                    theme.danger
+                  });
+                ui.text(t(locale, "cancel"))
+                  .text_size(10.0)
+                  .font_medium()
+                  .text_color(if cancelling {
+                    theme.danger.alpha(0.45)
+                  } else {
+                    theme.danger
+                  });
+              });
+            if !cancelling && cancel_resp.clicked() {
+              actions.cancel_clicked = true;
+            }
+          }
+        }
+      });
+  });
+  *rename_slot = rename_state;
+  actions
+}
+
 fn render_empty_state(
   ui: &mut Ui<'_>,
   locale: Locale,
@@ -2772,274 +3077,6 @@ impl App for NativeApp {
         ui.container(Style::row().w_fill().h(1.0).bg(hairline))
           .children(|_| {});
 
-        // ---- tab strip ----
-        // File tabs (design 028): selected tab is an accent-washed raised card
-        // (12% brand over card + 1px shadow; dark: 14% + inset accent ring),
-        // unselected tabs are muted text with a muted hover wash.
-        ui.container(
-          Style::row()
-            .w_fill()
-            .h(32.0)
-            .px(8.0)
-            .gap(2.0)
-            .items_center(),
-        )
-        .children(|ui| {
-          let mut rename_state = self.tab_rename.take();
-          let mut rename_start: Option<(usize, String)> = None;
-          let mut rename_commit: Option<(usize, String)> = None;
-          for idx in 0..self.wb.tabs.len() {
-            let tab = &self.wb.tabs[idx];
-            let label = tab.display_title(locale);
-            let run_phase = tab.run.as_ref().map(|run| run.phase);
-            let active = idx == active_idx;
-            let dark = crate::theme::is_dark(&theme);
-            let mut tab_style = Style::row()
-              .h(24.0)
-              .pl(9.0)
-              .pr(4.0)
-              .gap(6.0)
-              .items_center()
-              .rounded(5.0)
-              .bg(if active {
-                theme.surface.mix(theme.accent, if dark { 0.14 } else { 0.12 })
-              } else {
-                theme.surface.alpha(0.0)
-              });
-            if active {
-              if dark {
-                tab_style = tab_style.ring(1.0, theme.accent.alpha(0.30));
-              } else {
-                tab_style = tab_style.shadow(2.0, 1.0, theme.foreground.alpha(0.08));
-              }
-            }
-            let renaming_this = rename_state
-              .as_ref()
-              .is_some_and(|(rename_idx, _)| *rename_idx == idx);
-            let ((), tab_resp) = ui
-              .container(tab_style)
-              .hover(|s| {
-                if active {
-                  s
-                } else {
-                  s.bg(theme.accent.alpha(0.10))
-                }
-              })
-              .children_with_response(|ui| {
-                if renaming_this {
-                  if let Some((_, buffer)) = rename_state.as_mut() {
-                    let input_resp = ui
-                      .text_input(buffer)
-                      .w(120.0)
-                      .h(22.0)
-                      .response();
-                    if input_resp.submitted() {
-                      rename_commit = Some((idx, buffer.trim().to_string()));
-                    }
-                  }
-                } else {
-                let mut text = ui.text(label.clone()).text_size(12.0).text_color(if active {
-                  theme.accent
-                } else {
-                  theme.muted_foreground
-                });
-                if active {
-                  text = text.font_medium();
-                }
-                drop(text);
-                if let Some(phase) = run_phase {
-                  let running = phase == RunPhase::Running;
-                  ui.container(
-                    Style::row()
-                      .h(16.0)
-                      .px(5.0)
-                      .items_center()
-                      .rounded(8.0)
-                      .bg(if running {
-                        theme.accent.alpha(0.10)
-                      } else {
-                        theme.muted
-                      }),
-                  )
-                  .children(|ui| {
-                    if running {
-                      let _ = ui.spinner().size(9.0);
-                    }
-                    ui.text(match phase {
-                      RunPhase::Queued => t(locale, "run_queued"),
-                      RunPhase::Running => t(locale, "running"),
-                    })
-                    .text_size(10.0)
-                    .font_medium()
-                    .text_color(if running {
-                      theme.accent
-                    } else {
-                      theme.muted_foreground
-                    });
-                    if tab.branches.len() > 1 {
-                      let (done, total) = tab.branch_progress();
-                      let current = tab
-                        .current_branch()
-                        .map(|slot| tab.branches[slot].index + 1)
-                        .unwrap_or((done + 1).min(total));
-                      ui.text(format!(" {current}/{total}"))
-                        .mono()
-                        .tabular_nums(true)
-                        .text_size(10.0)
-                        .text_color(if running {
-                          theme.accent
-                        } else {
-                          theme.muted_foreground
-                        });
-                    }
-                  });
-                }
-                }
-                if !renaming_this && run_phase.is_none() {
-                  // Completion / failure status dot (React tab run badge states).
-                  if tab.run_error.is_some() || tab.error.is_some() {
-                    let ((), dot) = ui
-                      .container(
-                        Style::row()
-                          .w(6.0)
-                          .h(6.0)
-                          .rounded(3.0)
-                          .bg(theme.danger),
-                      )
-                      .children_with_response(|_| {});
-                    ui.tooltip(&dot, t(locale, "run_failed"));
-                  } else if tab.result.is_some() {
-                    let ((), dot) = ui
-                      .container(
-                        Style::row()
-                          .w(6.0)
-                          .h(6.0)
-                          .rounded(3.0)
-                          .bg(theme.success),
-                      )
-                      .children_with_response(|_| {});
-                    ui.tooltip(&dot, t(locale, "run_ok"));
-                  }
-                  if tab.result_unread {
-                    let ((), dot) = ui
-                      .container(
-                        Style::row()
-                          .w(7.0)
-                          .h(7.0)
-                          .rounded(4.0)
-                          .bg(theme.accent),
-                      )
-                      .children_with_response(|_| {});
-                    ui.tooltip(&dot, t(locale, "dock_result"));
-                  }
-                }
-                if !renaming_this && self.wb.tabs.len() > 1 {
-                  if ui
-                    .button("")
-                    .icon(IconName::Close)
-                    .small()
-                    .ghost()
-                    .icon_only()
-                    .tooltip(t(locale, "header_close"))
-                    .clicked()
-                  {
-                    close_tab = Some(idx);
-                  }
-                }
-              });
-            if tab_resp.double_clicked() && !renaming_this {
-              rename_start = Some((idx, label.clone()));
-            }
-            if tab_resp.clicked() {
-              switch_tab = Some(idx);
-            }
-          }
-          if rename_state.is_some() && ui.input().keys.contains(&Key::Escape) {
-            rename_state = None;
-          }
-          if let Some((idx, title)) = rename_commit {
-            if idx < self.wb.tabs.len() && !title.is_empty() {
-              self.wb.tabs[idx].title = title;
-            }
-            rename_state = None;
-          }
-          if let Some((idx, label)) = rename_start {
-            rename_state = Some((idx, label));
-          }
-          self.tab_rename = rename_state;
-          // Run readout (design 086): branch elapsed time + cancel sit at the
-          // right end of the tab strip instead of in a canvas toolbar.
-          if active_running {
-            if let Some(run) = &self.wb.tabs[active_idx].run {
-              let cancelling = run.cancelling;
-              ui.spacer();
-              if run.phase == RunPhase::Running {
-                let _ = ui.spinner();
-                ui.text(format!(
-                  "{} {:.1}s",
-                  t(locale, "running"),
-                  run.started_at.elapsed().as_secs_f32()
-                ))
-                .mono()
-                .tabular_nums(true)
-                .text_size(10.5)
-                .text_color(theme.muted_foreground);
-                let branch_count = self.wb.tabs[active_idx].branches.len();
-                if branch_count > 1 {
-                  let (done, total) = self.wb.tabs[active_idx].branch_progress();
-                  let current = self.wb.tabs[active_idx]
-                    .current_branch()
-                    .map(|slot| {
-                      self.wb.tabs[active_idx].branches[slot].index + 1
-                    })
-                    .unwrap_or((done + 1).min(total));
-                  ui.text(format!("· {current}/{total}"))
-                    .mono()
-                    .tabular_nums(true)
-                    .text_size(10.5)
-                    .text_color(theme.muted_foreground);
-                }
-              } else {
-                ui.text(format!("{}…", t(locale, "run_queued")))
-                  .text_size(10.5)
-                  .text_color(theme.muted_foreground);
-              }
-              let ((), cancel_resp) = ui
-                .container(
-                  Style::row()
-                    .h(20.0)
-                    .px(6.0)
-                    .gap(4.0)
-                    .items_center()
-                    .rounded(4.0),
-                )
-                .hover(|s| s.bg(theme.danger.alpha(0.10)))
-                .children_with_response(|ui| {
-                  ui.icon(IconName::Stop)
-                    .size(10.0)
-                    .text_color(if cancelling {
-                      theme.danger.alpha(0.45)
-                    } else {
-                      theme.danger
-                    });
-                  ui.text(t(locale, "cancel"))
-                    .text_size(10.0)
-                    .font_medium()
-                    .text_color(if cancelling {
-                      theme.danger.alpha(0.45)
-                    } else {
-                      theme.danger
-                    });
-                });
-              if !cancelling && cancel_resp.clicked() {
-                cancel_clicked = true;
-              }
-            }
-          }
-          // React v0.8.10 has no "+ new tab" button and no view-panel shortcuts
-          // in the tab strip: new tabs come from 文件 → 新建标签页 / Ctrl N,
-          // and view panels from the sidebar icon + right rail (Alt 1–4).
-        });
         if let Some(panel) = view_toggle {
           self.wb.toggle_view_panel(panel);
         }
@@ -3065,14 +3102,33 @@ impl App for NativeApp {
               });
             } else if has_file {
               if simple_mode {
-                flow_changed = render_simple(
-                  ui,
-                  &mut self.wb,
-                  active_idx,
-                  locale,
-                  active_running,
-                  &mut simple_actions,
-                );
+                ui.stack().w_fill().fill().children(|ui| {
+                  flow_changed = render_simple(
+                    ui,
+                    &mut self.wb,
+                    active_idx,
+                    locale,
+                    active_running,
+                    &mut simple_actions,
+                  );
+                  let strip = render_tab_strip(
+                    ui,
+                    &mut self.wb,
+                    active_idx,
+                    locale,
+                    active_running,
+                    &mut self.tab_rename,
+                  );
+                  if let Some(index) = strip.switch_tab {
+                    switch_tab = Some(index);
+                  }
+                  if let Some(index) = strip.close_tab {
+                    close_tab = Some(index);
+                  }
+                  if strip.cancel_clicked {
+                    cancel_clicked = true;
+                  }
+                });
               } else {
                 // Canvas workspace: no external toolbar. The whole column is a
                 // stack — full-bleed canvas, floating tools rail at the left,
@@ -3089,8 +3145,10 @@ impl App for NativeApp {
                   })
                 };
                 let window_h = ui.window_size().1;
-                // title bar 36 + tab strip 32 + status bar ~38
-                let dock_max_h = (window_h - 106.0).max(160.0);
+                // The canvas starts right below the 36px title bar + 1px hairline;
+                // a maximized dock fills the remaining window height (React
+                // BottomDock: top 36, height calc(100vh - 36px)).
+                let dock_max_h = (window_h - 37.0).max(160.0);
                 let dock_inset = if self.wb.dock_open {
                   if self.wb.dock_maximized {
                     dock_max_h
@@ -3275,6 +3333,26 @@ impl App for NativeApp {
                         dock_max_h,
                       );
                     });
+                  }
+
+                  // Tab strip floats over the canvas top edge (React HomeView
+                  // absolute left-2 right-2 top-9 h-9), not a separate row.
+                  let strip = render_tab_strip(
+                    ui,
+                    &mut self.wb,
+                    active_idx,
+                    locale,
+                    active_running,
+                    &mut self.tab_rename,
+                  );
+                  if let Some(index) = strip.switch_tab {
+                    switch_tab = Some(index);
+                  }
+                  if let Some(index) = strip.close_tab {
+                    close_tab = Some(index);
+                  }
+                  if strip.cancel_clicked {
+                    cancel_clicked = true;
                   }
                 });
                 if dock_actions.clear_history {

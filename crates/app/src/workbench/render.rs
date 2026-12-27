@@ -863,7 +863,10 @@ pub fn render_simple(
           .w_fill()
           .fill()
           .px(12.0)
-          .pt(8.0)
+          // React SimpleWorkspace leaves room for the floating tab strip
+          // (title bar 36 + tab strip 36 + 6px breathing room = 78 from window
+          // top; the native workspace already starts below the 36px title bar).
+          .pt(42.0)
           .gap(0.0),
       )
       .children(|ui| {
