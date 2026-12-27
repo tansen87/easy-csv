@@ -434,6 +434,24 @@ impl FlowState {
     self.graph_changed = true;
   }
 
+  /// Duplicate a single step node (offset copy, selected after paste).
+  pub fn duplicate_node(&mut self, id: NodeId) {
+    let previous = self.selected.clone();
+    self.selected.clear();
+    self.selected.insert(id);
+    self.copy_selection();
+    self.selected = previous;
+    self.paste_clipboard();
+    self.graph_changed = true;
+  }
+
+  /// Delete one step node and its incident edges.
+  pub fn delete_node(&mut self, id: NodeId) {
+    self.select_only(id);
+    self.delete_selection();
+    self.graph_changed = true;
+  }
+
   fn delete_selection(&mut self) {
     let ids: Vec<NodeId> = self
       .nodes
@@ -1372,6 +1390,8 @@ impl FlowState {
     let mut run_submitted = false;
     let mut back_double_clicked = false;
     let mut requested_panel: Option<NodeId> = None;
+    let mut duplicate_node: Option<NodeId> = None;
+    let mut delete_node: Option<NodeId> = None;
     let mut panel_close = false;
     let mut param_edits: Vec<(NodeId, String, String)> = Vec::new();
     let mut panel_edit_request: Option<String> = None;
@@ -1749,6 +1769,38 @@ impl FlowState {
                     if pop_resp.clicked() {
                       requested_panel = Some(id);
                     }
+                    // Step node overflow menu (React PipelineStepNode `…`):
+                    // duplicate / delete without leaving the canvas.
+                    let ((), more_resp) = ui
+                      .container(
+                        Style::row()
+                          .absolute()
+                          .right(34.0)
+                          .top(-29.0)
+                          .w(30.0)
+                          .h(26.0)
+                          .items_center()
+                          .justify_center()
+                          .rounded(6.0)
+                          .bg(theme.surface)
+                          .border(1.0, theme.border),
+                      )
+                      .hover(|s| s.bg(theme.accent.alpha(0.10)))
+                      .children_with_response(|ui| {
+                        ui.icon(IconName::More)
+                          .size(14.0)
+                          .text_color(theme.muted_foreground);
+                      });
+                    control_rects.push(more_resp.rect());
+                    ui.dropdown_menu(&more_resp).children(|ui| {
+                      if ui.menu_item(t(locale, "node_duplicate")).clicked() {
+                        duplicate_node = Some(id);
+                      }
+                      ui.menu_separator();
+                      if ui.menu_item(t(locale, "node_delete")).clicked() {
+                        delete_node = Some(id);
+                      }
+                    });
                   }
                 }
               });
@@ -2309,6 +2361,14 @@ impl FlowState {
 
     if let Some(id) = requested_panel {
       self.open_panel(id);
+      changed = true;
+    }
+    if let Some(id) = duplicate_node {
+      self.duplicate_node(id);
+      changed = true;
+    }
+    if let Some(id) = delete_node {
+      self.delete_node(id);
       changed = true;
     }
     if panel_close {

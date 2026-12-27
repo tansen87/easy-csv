@@ -23,6 +23,7 @@ pub const SETTINGS_WRITE_DEBOUNCE: Duration = Duration::from_millis(300);
 pub enum SettingsGroup {
   General,
   Data,
+  Window,
   Shortcuts,
   Run,
   Logs,
@@ -30,9 +31,10 @@ pub enum SettingsGroup {
 }
 
 impl SettingsGroup {
-  pub const ALL: [SettingsGroup; 6] = [
+  pub const ALL: [SettingsGroup; 7] = [
     SettingsGroup::General,
     SettingsGroup::Data,
+    SettingsGroup::Window,
     SettingsGroup::Shortcuts,
     SettingsGroup::Run,
     SettingsGroup::Logs,
@@ -43,6 +45,7 @@ impl SettingsGroup {
     match self {
       SettingsGroup::General => "settings_group_general",
       SettingsGroup::Data => "settings_group_data",
+      SettingsGroup::Window => "settings_group_window",
       SettingsGroup::Shortcuts => "settings_group_shortcuts",
       SettingsGroup::Run => "settings_group_run",
       SettingsGroup::Logs => "settings_group_logs",
@@ -61,6 +64,7 @@ pub struct SettingsValues {
   pub log_retention_days: u32,
   pub auto_show_log_panel: bool,
   pub show_execution_notification: bool,
+  pub minimize_to_tray: bool,
   pub update_source: String,
   pub auto_check_update: bool,
   pub shortcuts: ShortcutMap,
@@ -89,6 +93,7 @@ impl SettingsValues {
       log_retention_days: config.log_retention_days.unwrap_or(7).min(365),
       auto_show_log_panel: config.auto_show_log_panel.unwrap_or(false),
       show_execution_notification: config.show_execution_notification.unwrap_or(true),
+      minimize_to_tray: config.minimize_to_tray.unwrap_or(false),
       update_source: match config.update_source.as_deref() {
         Some("gitee") => "gitee".to_string(),
         _ => "github".to_string(),
@@ -129,6 +134,7 @@ impl SettingsValues {
     config.log_retention_days = Some(self.log_retention_days.min(365));
     config.auto_show_log_panel = Some(self.auto_show_log_panel);
     config.show_execution_notification = Some(self.show_execution_notification);
+    config.minimize_to_tray = Some(self.minimize_to_tray);
     config.update_source = Some(self.update_source.clone());
     config.auto_check_update = Some(self.auto_check_update);
     config.shortcuts = Some(self.shortcuts.to_json());
@@ -304,6 +310,7 @@ impl SettingsState {
       "log_retention_days",
       "auto_show_log_panel",
       "show_execution_notification",
+      "minimize_to_tray",
       "update_source",
       "auto_check_update",
       "appearance",
@@ -884,6 +891,24 @@ fn render_groups(
               .changed()
             {
               state.mark("double_click_fit_view");
+            }
+          });
+        }
+        }
+      SettingsGroup::Window => {
+        let title = t(locale, "settings_minimize_to_tray");
+        let desc = t(locale, "settings_minimize_to_tray_desc");
+        if state.matches(group, title, desc, "tray minimize close window 托盘 最小化 关闭 窗口") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .checkbox(&mut state.values.minimize_to_tray, "")
+              .changed()
+            {
+              state.mark("minimize_to_tray");
             }
           });
         }
