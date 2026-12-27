@@ -27,11 +27,13 @@ pub enum SimpleTool {
   CsvDiff,
   Clean,
   GroupEnum,
+  BatchSearch,
+  CatCsv,
 }
 
 impl SimpleTool {
   #[allow(dead_code)]
-  pub const ALL: [SimpleTool; 7] = [
+  pub const ALL: [SimpleTool; 9] = [
     SimpleTool::MergeExcel,
     SimpleTool::Separate,
     SimpleTool::SplitLines,
@@ -39,6 +41,8 @@ impl SimpleTool {
     SimpleTool::CsvDiff,
     SimpleTool::Clean,
     SimpleTool::GroupEnum,
+    SimpleTool::BatchSearch,
+    SimpleTool::CatCsv,
   ];
 
   pub fn id(self) -> &'static str {
@@ -50,6 +54,8 @@ impl SimpleTool {
       SimpleTool::CsvDiff => "csv-diff",
       SimpleTool::Clean => "clean-chars",
       SimpleTool::GroupEnum => "group-enum",
+      SimpleTool::BatchSearch => "batch-search",
+      SimpleTool::CatCsv => "cat-csv",
     }
   }
 
@@ -62,6 +68,8 @@ impl SimpleTool {
       SimpleTool::CsvDiff => "tool_csv_diff",
       SimpleTool::Clean => "tool_clean_chars",
       SimpleTool::GroupEnum => "tool_group_enum",
+      SimpleTool::BatchSearch => "tool_batch_search",
+      SimpleTool::CatCsv => "tool_cat_csv",
     }
   }
 
@@ -74,6 +82,8 @@ impl SimpleTool {
       SimpleTool::CsvDiff => "tool_csv_diff_sub",
       SimpleTool::Clean => "tool_clean_chars_sub",
       SimpleTool::GroupEnum => "tool_group_enum_sub",
+      SimpleTool::BatchSearch => "tool_batch_search_sub",
+      SimpleTool::CatCsv => "tool_cat_csv_sub",
     }
   }
 
@@ -122,6 +132,17 @@ pub struct SimpleToolsState {
   pub sheet_filter: String,
   pub align: String,
   pub output_format: String,
+  // Batch filter (批量筛选)
+  pub batch_column: String,
+  pub batch_filter_type: String,
+  pub batch_text_operator: String,
+  pub batch_number_operator: String,
+  pub batch_value_mode: String,
+  pub batch_manual_values: String,
+  pub batch_extract_column: String,
+  pub batch_case_insensitive: bool,
+  // Concatenate CSV (合并 CSV)
+  pub cat_union: bool,
   pub running: bool,
   pub started_at: Option<Instant>,
   pub result: Option<Result<String, String>>,
@@ -161,6 +182,15 @@ impl Default for SimpleToolsState {
       sheet_filter: String::new(),
       align: "union".to_string(),
       output_format: "xlsx".to_string(),
+      batch_column: String::new(),
+      batch_filter_type: "text".to_string(),
+      batch_text_operator: "equals".to_string(),
+      batch_number_operator: "equals".to_string(),
+      batch_value_mode: "manual".to_string(),
+      batch_manual_values: String::new(),
+      batch_extract_column: String::new(),
+      batch_case_insensitive: false,
+      cat_union: true,
       running: false,
       started_at: None,
       result: None,
@@ -309,6 +339,35 @@ impl SimpleToolsState {
         "csv",
       ),
       SimpleTool::Clean => default_sibling(&self.input_a, "_cleaned", "csv"),
+      SimpleTool::BatchSearch => {
+        let parent = Path::new(self.input_a.trim())
+          .parent()
+          .map(|parent| parent.display().to_string())
+          .unwrap_or_default();
+        if parent.is_empty() {
+          ".".to_string()
+        } else {
+          parent
+        }
+      }
+      SimpleTool::CatCsv => {
+        let first = self
+          .roots
+          .iter()
+          .find(|root| Path::new(root).extension().is_some())
+          .cloned()
+          .unwrap_or_else(|| self.roots.first().cloned().unwrap_or_default());
+        if first.is_empty() {
+          String::new()
+        } else {
+          let base = if Path::new(&first).is_dir() {
+            Path::new(&first).join("merged")
+          } else {
+            Path::new(&first).to_path_buf()
+          };
+          default_sibling(&base.display().to_string(), "_cat", "csv")
+        }
+      }
       _ => String::new(),
     }
   }
@@ -546,6 +605,53 @@ impl SimpleToolsState {
             } else {
               Some(self.out_path.trim().to_string())
             },
+          },
+        ))
+      }
+      SimpleTool::BatchSearch => {
+        if input_a.is_empty() {
+          return Err(t(locale, "tool_error_need_file").to_string());
+        }
+        if self.batch_column.trim().is_empty() {
+          return Err(t(locale, "batch_error_column").to_string());
+        }
+        if self.batch_value_mode == "manual" && self.batch_manual_values.trim().is_empty() {
+          return Err(t(locale, "batch_error_values").to_string());
+        }
+        let config = crate::tools::batch_cat::BatchFilterConfig {
+          input_file: input_a,
+          output_dir: self.out_path.trim().to_string(),
+          delimiter: if self.delimiter.trim().is_empty() {
+            ",".to_string()
+          } else {
+            self.delimiter.trim().to_string()
+          },
+          column: self.batch_column.trim().to_string(),
+          filter_type: self.batch_filter_type.clone(),
+          text_operator: self.batch_text_operator.clone(),
+          number_operator: self.batch_number_operator.clone(),
+          value_mode: self.batch_value_mode.clone(),
+          manual_values: self.batch_manual_values.clone(),
+          extract_column: self.batch_extract_column.trim().to_string(),
+          case_insensitive: self.batch_case_insensitive,
+        };
+        Ok((tool.id().to_string(), SimpleToolJob::BatchSearch(config)))
+      }
+      SimpleTool::CatCsv => {
+        if self.roots.is_empty() {
+          return Err(t(locale, "tool_error_need_sources").to_string());
+        }
+        let output = self.output_or_suggested();
+        if output.trim().is_empty() {
+          return Err(t(locale, "tool_error_need_output").to_string());
+        }
+        Ok((
+          tool.id().to_string(),
+          SimpleToolJob::CatCsv {
+            roots: self.roots.clone(),
+            recursive: self.recursive,
+            output_path: output,
+            union: self.cat_union,
           },
         ))
       }
@@ -1098,6 +1204,234 @@ pub fn render_simple_dialog(
                 );
                 checkbox_field(ui, &mut state.sorted, t(locale, "group_sorted"), disabled);
               }
+              SimpleTool::BatchSearch => {
+                let mut file = state.input_a.clone();
+                pick_field(
+                  ui,
+                  locale,
+                  "tool_input_file",
+                  &mut file,
+                  PickTarget::InputA,
+                  &mut pick,
+                  disabled,
+                );
+                state.input_a = file;
+                text_field(ui, locale, "tool_delimiter", &mut state.delimiter, disabled);
+                text_field(ui, locale, "batch_column", &mut state.batch_column, disabled);
+                let zh = locale == Locale::Zh;
+                let type_options = vec![
+                  (
+                    "text".to_string(),
+                    if zh { "文本匹配".into() } else { "Text match".to_string() },
+                  ),
+                  (
+                    "number".to_string(),
+                    if zh { "数值比较".into() } else { "Number compare".to_string() },
+                  ),
+                ];
+                select_field(
+                  ui,
+                  locale,
+                  "batch_filter_type",
+                  &mut state.batch_filter_type,
+                  &type_options,
+                  disabled,
+                );
+                if state.batch_filter_type == "number" {
+                  let options = vec![
+                    ("equals".to_string(), "=".to_string()),
+                    ("not_equals".to_string(), "≠".to_string()),
+                    ("greater_than".to_string(), ">".to_string()),
+                    ("greater_or_equal".to_string(), "≥".to_string()),
+                    ("less_than".to_string(), "<".to_string()),
+                    ("less_or_equal".to_string(), "≤".to_string()),
+                  ];
+                  select_field(
+                    ui,
+                    locale,
+                    "batch_number_operator",
+                    &mut state.batch_number_operator,
+                    &options,
+                    disabled,
+                  );
+                } else {
+                  let options: Vec<(String, String)> = [
+                    ("equals", "等于", "Equals"),
+                    ("not_equals", "不等于", "Not equals"),
+                    ("contains", "包含", "Contains"),
+                    ("not_contains", "不包含", "Not contains"),
+                    ("starts_with", "以…开头", "Starts with"),
+                    ("not_starts_with", "不以…开头", "Not starts with"),
+                    ("ends_with", "以…结尾", "Ends with"),
+                    ("not_ends_with", "不以…结尾", "Not ends with"),
+                    ("regex", "正则", "Regex"),
+                    ("is_null", "为空", "Is empty"),
+                    ("is_not_null", "不为空", "Is not empty"),
+                  ]
+                  .into_iter()
+                  .map(|(id, zh_label, en_label)| {
+                    (id.to_string(), if zh { zh_label } else { en_label }.to_string())
+                  })
+                  .collect();
+                  select_field(
+                    ui,
+                    locale,
+                    "batch_text_operator",
+                    &mut state.batch_text_operator,
+                    &options,
+                    disabled,
+                  );
+                  checkbox_field(
+                    ui,
+                    &mut state.batch_case_insensitive,
+                    if zh { "忽略大小写" } else { "Case insensitive" },
+                    disabled,
+                  );
+                }
+                let value_options = vec![
+                  (
+                    "manual".to_string(),
+                    if zh { "手动输入".into() } else { "Manual values".to_string() },
+                  ),
+                  (
+                    "column".to_string(),
+                    if zh { "从列提取唯一值".into() } else { "From column".to_string() },
+                  ),
+                ];
+                select_field(
+                  ui,
+                  locale,
+                  "batch_value_mode",
+                  &mut state.batch_value_mode,
+                  &value_options,
+                  disabled,
+                );
+                if state.batch_value_mode == "column" {
+                  text_field(
+                    ui,
+                    locale,
+                    "batch_extract_column",
+                    &mut state.batch_extract_column,
+                    disabled,
+                  );
+                } else if state.batch_text_operator != "is_null"
+                  && state.batch_text_operator != "is_not_null"
+                {
+                  field_label(ui, locale, "batch_values_label");
+                  ui.text_input(&mut state.batch_manual_values)
+                    .placeholder(t(locale, "batch_values_placeholder"))
+                    .multiline(4)
+                    .w_fill()
+                    .disabled(disabled)
+                    .response();
+                }
+                let mut out = state.out_path.clone();
+                field_label(ui, locale, "batch_output_dir");
+                ui.row().w_fill().gap(6).items_center().children(|ui| {
+                  ui.text_input(&mut out)
+                    .placeholder(state.suggested_output())
+                    .w_fill()
+                    .disabled(disabled)
+                    .response();
+                  if ui
+                    .button(t(locale, "tool_pick"))
+                    .small()
+                    .outline()
+                    .disabled(disabled)
+                    .clicked()
+                  {
+                    pick = Some(PickTarget::OutDir);
+                  }
+                });
+                state.out_path = out;
+              }
+              SimpleTool::CatCsv => {
+                field_label(ui, locale, "tool_merge_sources");
+                ui.row().w_fill().gap(6).items_center().children(|ui| {
+                  if ui
+                    .button(t(locale, "convert_add_files"))
+                    .small()
+                    .outline()
+                    .disabled(disabled)
+                    .clicked()
+                  {
+                    pick = Some(PickTarget::RootsFiles);
+                  }
+                  if ui
+                    .button(t(locale, "convert_add_folder"))
+                    .small()
+                    .outline()
+                    .disabled(disabled)
+                    .clicked()
+                  {
+                    pick = Some(PickTarget::RootsFolder);
+                  }
+                  checkbox_field(
+                    ui,
+                    &mut state.recursive,
+                    t(locale, "convert_recursive"),
+                    disabled,
+                  );
+                  ui.spacer();
+                  if !state.roots.is_empty()
+                    && !disabled
+                    && ui
+                      .button(t(locale, "convert_clear"))
+                      .small()
+                      .outline()
+                      .clicked()
+                  {
+                    clear_roots = true;
+                  }
+                });
+                if state.roots.is_empty() {
+                  ui.text(t(locale, "merge_no_sources")).text_sm().muted();
+                } else {
+                  ui.scroll()
+                    .w_fill()
+                    .h(96.0)
+                    .p(4)
+                    .gap(2)
+                    .rounded(8)
+                    .border(1.0, theme.border)
+                    .children(|ui| {
+                      for (index, root) in state.roots.iter().enumerate() {
+                        ui.row().w_fill().gap(6).items_center().children(|ui| {
+                          ui.text(root.clone()).text_sm();
+                          ui.spacer();
+                          if !disabled && ui.button("×").small().outline().clicked() {
+                            remove_root = Some(index);
+                          }
+                        });
+                      }
+                    });
+                }
+                let mut out = state.out_path.clone();
+                field_label(ui, locale, "tool_output_file");
+                ui.row().w_fill().gap(6).items_center().children(|ui| {
+                  ui.text_input(&mut out)
+                    .placeholder(state.suggested_output())
+                    .w_fill()
+                    .disabled(disabled)
+                    .response();
+                  if ui
+                    .button(t(locale, "tool_pick"))
+                    .small()
+                    .outline()
+                    .disabled(disabled)
+                    .clicked()
+                  {
+                    pick = Some(PickTarget::OutPath);
+                  }
+                });
+                state.out_path = out;
+                checkbox_field(
+                  ui,
+                  &mut state.cat_union,
+                  t(locale, "tool_cat_union"),
+                  disabled,
+                );
+              }
             }
 
             if state.running {
@@ -1191,11 +1525,19 @@ pub fn render_simple_dialog(
         );
       }
       PickTarget::RootsFiles => {
+        let is_cat = tool == SimpleTool::CatCsv;
         ui.show_file_dialog(
           PICK_ROOTS_FILES_KEY,
           FileDialog::open_files()
-            .title(t(locale, "tool_merge_sources"))
-            .filter("Excel", &["xlsx", "xls", "xlsm", "xlsb", "ods"]),
+            .title(t(locale, if is_cat { "tool_cat_csv" } else { "tool_merge_sources" }))
+            .filter(
+              if is_cat { "CSV" } else { "Excel" },
+              if is_cat {
+                &["csv"][..]
+              } else {
+                &["xlsx", "xls", "xlsm", "xlsb", "ods"][..]
+              },
+            ),
         );
       }
       PickTarget::RootsFolder | PickTarget::OutDir => {

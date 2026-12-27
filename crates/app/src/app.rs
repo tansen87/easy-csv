@@ -752,6 +752,9 @@ fn render_empty_state(
   fallback_delimiter: &str,
   sample_clicked: &mut bool,
   open_clicked: &mut bool,
+  recent_files: &[crate::recent::RecentFile],
+  recent_open: &mut Option<String>,
+  import_clicked: &mut bool,
 ) {
   let _ = fallback_delimiter;
   const ROWS: [(&str, &str, &str, &str); 8] = [
@@ -776,7 +779,23 @@ fn render_empty_state(
       .children(|ui| {
         // max-w-[928px] grid-cols-[412px_452px] gap-16
         ui.row().gap(64.0).items_center().children(|ui| {
-          ui.column().w(412.0).items_start().children(|ui| {
+          // CPUI Box containers do not grow their hit/centering rect from
+          // children, so the left column's height must include the optional
+          // recent-files block; otherwise the rows paint but cannot be clicked.
+          let recent_count = recent_files
+            .len()
+            .min(crate::recent::MAX_VISIBLE_RECENT);
+          let left_height = 208.0
+            + if recent_count == 0 {
+              0.0
+            } else {
+              59.0 + recent_count as f32 * 46.0
+            };
+          ui.column()
+            .w(412.0)
+            .h(left_height)
+            .items_start()
+            .children(|ui| {
             ui.text(t(locale, "empty_formats"))
               .text_size(12.0)
               .text_color(theme.muted_foreground);
@@ -815,6 +834,16 @@ fn render_empty_state(
             });
             ui.container(Style::row().h(16.0)).children(|_| {});
             ui.row().gap(8.0).items_center().children(|ui| {
+              if ui
+                .button(t(locale, "menu_import_workflow"))
+                .small()
+                .link()
+                .clicked()
+              {
+                *import_clicked = true;
+              }
+              ui.container(Style::row().w(1.0).h(12.0).bg(theme.border))
+                .children(|_| {});
               kbd_chip(ui, theme, "Ctrl F");
               ui.text(t(locale, "empty_add_step_short"))
                 .text_size(12.0)
@@ -826,6 +855,45 @@ fn render_empty_state(
                 .text_size(12.0)
                 .text_color(theme.muted_foreground);
             });
+            // Recent files (React EmptyState): border-top + up to 5 rows
+            // (index / name + path / short opened time), click opens the file.
+            if !recent_files.is_empty() {
+              ui.container(Style::row().h(28.0)).children(|_| {});
+              ui.container(
+                Style::row()
+                  .w_fill()
+                  .h(1.0)
+                  .bg(theme.border),
+              )
+              .children(|_| {});
+              ui.container(Style::row().h(8.0)).children(|_| {});
+              ui.text(t(locale, "recent_files"))
+                .text_size(12.0)
+                .text_color(theme.muted_foreground);
+              ui.container(Style::row().h(6.0)).children(|_| {});
+              for (index, file) in recent_files
+                .iter()
+                .take(crate::recent::MAX_VISIBLE_RECENT)
+                .enumerate()
+              {
+                ui.column().w_fill().gap(0.0).children(|ui| {
+                  let label = format!(
+                    "{}   {}   ·   {}",
+                    index + 1,
+                    file.name,
+                    crate::recent::short_time(&file.opened_at)
+                  );
+                  if ui.button(label).ghost().w_fill().clicked() {
+                    *recent_open = Some(file.path.clone());
+                  }
+                  ui.text(file.path.clone())
+                    .w_fill()
+                    .truncate()
+                    .text_size(11.0)
+                    .text_color(theme.muted_foreground);
+                });
+              }
+            }
           });
 
           // Right column: sample table + caption.
@@ -1048,6 +1116,7 @@ pub struct NativeApp {
   duckdb_sql: DuckdbSqlEditorState,
   pending_update_toast: Option<(String, String, bool)>,
   notice: Option<String>,
+  recent_files: Vec<crate::recent::RecentFile>,
   about_open: bool,
   help_open: bool,
   export_dialog_tab: Option<String>,
@@ -1108,6 +1177,7 @@ impl NativeApp {
       duckdb_sql: DuckdbSqlEditorState::default(),
       pending_update_toast: None,
       notice: None,
+      recent_files: crate::recent::load(),
       about_open: false,
       help_open: false,
       export_dialog_tab: None,
@@ -1418,11 +1488,13 @@ impl App for NativeApp {
       match outcome {
         FileDialogOutcome::Chosen(paths) => {
           if let Some(path) = paths.first() {
+            let path_text = path.display().to_string();
+            let _ = crate::recent::remember(&mut self.recent_files, &path_text);
             let idx = self.wb.ensure_open_target();
             self.wb.begin_open(
               &mut self.tasks,
               idx,
-              path.display().to_string(),
+              path_text,
               self.fallback_delimiter.clone(),
               self.force_delimiter,
               locale,
@@ -1441,12 +1513,14 @@ impl App for NativeApp {
     if let Some(outcome) = ui.file_dialog_outcome("open-csv-new-tab") {
       if let FileDialogOutcome::Chosen(paths) = outcome {
         if let Some(path) = paths.first() {
+          let path_text = path.display().to_string();
+          let _ = crate::recent::remember(&mut self.recent_files, &path_text);
           let idx = self.wb.push_empty_tab();
           self.wb.active = idx;
           self.wb.begin_open(
             &mut self.tasks,
             idx,
-            path.display().to_string(),
+            path_text,
             self.fallback_delimiter.clone(),
             self.force_delimiter,
             locale,
@@ -1476,6 +1550,7 @@ impl App for NativeApp {
                   self.notice = Some(t(locale, "workflow_imported").replace("{count}", &step_count.to_string()));
                   if let Some(input) = imported.input_file {
                     if std::path::Path::new(&input).exists() {
+                      let _ = crate::recent::remember(&mut self.recent_files, &input);
                       self.wb.begin_open(
                         &mut self.tasks,
                         idx,
@@ -1706,6 +1781,7 @@ impl App for NativeApp {
     let mut toggle_logs_clicked = false;
     let mut toggle_panel_clicked = false;
     let mut open_new_tab_file_clicked = shortcut_hits.contains(&ShortcutAction::OpenNewTab);
+    let mut recent_open: Option<String> = None;
     let mut save_workflow_clicked = false;
     let mut import_workflow_clicked = false;
     let mut export_workflow_clicked = false;
@@ -1892,6 +1968,7 @@ impl App for NativeApp {
                   SimpleTool::Separate,
                   SimpleTool::Clean,
                   SimpleTool::SplitLines,
+                  SimpleTool::BatchSearch,
                   SimpleTool::GroupEnum,
                 ] {
                   let mut label = t(locale, tool.title_key()).to_string();
@@ -1905,6 +1982,17 @@ impl App for NativeApp {
                   }
                 }
                 ui.menu_separator();
+                let mut cat_label = t(locale, "tool_cat_csv").to_string();
+                if self.tools.simple.active == Some(SimpleTool::CatCsv)
+                  && self.tools.simple.running
+                {
+                  if let Some(started) = self.tools.simple.started_at {
+                    cat_label = format!("{cat_label}  ● {:.1}s", started.elapsed().as_secs_f32());
+                  }
+                }
+                if ui.menu_item(cat_label).clicked() {
+                  open_simple_tool = Some(SimpleTool::CatCsv);
+                }
                 let convert_label = if self.tools.convert.running {
                   format!(
                     "{}  ● {:.1}s",
@@ -2445,6 +2533,9 @@ impl App for NativeApp {
                 self.fallback_delimiter.as_str(),
                 &mut sample_clicked,
                 &mut open_clicked,
+                &self.recent_files,
+                &mut recent_open,
+                &mut import_workflow_clicked,
               );
             }
           });
@@ -2982,6 +3073,23 @@ impl App for NativeApp {
     }
     if let Some(tab_id) = export_clicked_tab {
       self.show_export_dialog(ui, &tab_id, locale);
+    }
+    if let Some(path) = recent_open {
+      if std::path::Path::new(&path).exists() {
+        let _ = crate::recent::remember(&mut self.recent_files, &path);
+        let idx = self.wb.ensure_open_target();
+        self.wb.begin_open(
+          &mut self.tasks,
+          idx,
+          path,
+          self.fallback_delimiter.clone(),
+          self.force_delimiter,
+          locale,
+        );
+      } else {
+        crate::recent::remove(&mut self.recent_files, &path);
+        self.notice = Some(t(locale, "recent_missing").to_string());
+      }
     }
     if open_clicked {
       ui.show_file_dialog(

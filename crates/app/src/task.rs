@@ -136,6 +136,13 @@ pub enum SimpleToolJob {
     delimiter: Option<String>,
     out_dir: Option<String>,
   },
+  BatchSearch(crate::tools::batch_cat::BatchFilterConfig),
+  CatCsv {
+    roots: Vec<String>,
+    recursive: bool,
+    output_path: String,
+    union: bool,
+  },
 }
 
 struct ConvertSink {
@@ -733,6 +740,48 @@ impl TaskEngine {
             result.elapsed_ms as f32 / 1000.0
           )
         }),
+        SimpleToolJob::BatchSearch(config) => {
+          let zh = locale == crate::i18n::Locale::Zh;
+          let text = crate::tools::batch_cat::BatchText {
+            need_file: t(locale, "tool_error_need_file"),
+            need_column: t(locale, "batch_error_column"),
+            no_values: t(locale, "batch_error_values"),
+            output_dir: t(locale, "batch_output_dir"),
+            values: t(locale, "batch_result_values"),
+            generated: t(locale, "batch_result_generated"),
+            failed: t(locale, "batch_result_failed"),
+            elapsed: t(locale, "tool_result_elapsed"),
+            last_error: if zh { "错误" } else { "Error" },
+          };
+          crate::tools::batch_cat::run_batch_filter(config, &text).await
+        }
+        SimpleToolJob::CatCsv {
+          roots,
+          recursive,
+          output_path,
+          union,
+        } => crate::tools::batch_cat::run_cat_csv(roots, recursive, output_path, union)
+          .await
+          .map(|(output, files, elapsed)| {
+            format!(
+              "{}: {}\n{}: {}\n{}: {:.2}s",
+              t(locale, "tool_result_output"),
+              output,
+              t(locale, "tool_result_sources"),
+              files,
+              t(locale, "tool_result_elapsed"),
+              elapsed
+            )
+          })
+          .map_err(|error| {
+            if error == "no_csv_files" {
+              t(locale, "tool_error_need_sources").to_string()
+            } else if error == "missing_output" {
+              t(locale, "tool_error_need_output").to_string()
+            } else {
+              error
+            }
+          }),
       };
       let _ = tx.send(AppEvent::SimpleToolFinished { tool_id, result });
     });

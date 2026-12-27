@@ -1,5 +1,6 @@
 //! M4 batch file tools. First slice: unified format conversion (design 093).
 
+pub mod batch_cat;
 pub mod convert;
 pub mod duckdb;
 pub mod simple;
