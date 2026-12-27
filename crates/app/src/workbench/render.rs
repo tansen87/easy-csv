@@ -482,6 +482,37 @@ pub fn table_to_markdown(headers: &[String], rows: &[Vec<String>]) -> String {
   lines.join("\n")
 }
 
+/// Destructive-tinted inline card for failed runs / parse errors (React
+/// ResultsPanel error card: `border-destructive/30 bg-destructive/5`).
+fn result_error_card(ui: &mut Ui<'_>, title: &str, message: &str, locale: Locale) {
+  let theme = ui.theme();
+  ui.column().w_fill().gap(8.0).children(|ui| {
+    ui.container(
+      Style::column()
+        .w_fill()
+        .p(12.0)
+        .gap(6.0)
+        .rounded(8.0)
+        .bg(theme.danger.alpha(0.07))
+        .border(1.0, theme.danger.alpha(0.32)),
+    )
+    .children(|ui| {
+      ui.text(title)
+        .text_size(12.5)
+        .font_medium()
+        .text_color(theme.danger);
+      ui.text(message)
+        .text_size(12.0)
+        .text_color(theme.foreground);
+      ui.row().gap(6.0).items_center().children(|ui| {
+        ui.text(t(locale, "result_error_hint"))
+          .text_size(11.0)
+          .text_color(theme.muted_foreground);
+      });
+    });
+  });
+}
+
 fn render_result(
   ui: &mut Ui<'_>,
   tab: &mut crate::workbench::TabState,
@@ -490,8 +521,12 @@ fn render_result(
   let mut export_request = false;
   let theme = ui.theme();
   if let Some(error) = &tab.run_error {
-    ui.heading(format_args!("{}:", t(locale, "run_failed")));
-    ui.text(error).muted();
+    result_error_card(
+      ui,
+      &format!("{}:", t(locale, "run_failed")),
+      error,
+      locale,
+    );
     return false;
   }
   // Result meta: numbered step chain (01 › 02 › 03), like the React result
@@ -520,8 +555,12 @@ fn render_result(
   if tab.show_result {
     if let Some(result) = &tab.result {
       if !result.execution.success {
-        ui.heading(format_args!("{}:", t(locale, "run_failed")));
-        ui.text(&result.execution.error).muted();
+        result_error_card(
+          ui,
+          &format!("{}:", t(locale, "run_failed")),
+          &result.execution.error,
+          locale,
+        );
       } else if let Some(table) = &result.table {
         let meta = format!(
           "{} × {} · {} {}",
@@ -584,8 +623,12 @@ fn render_result(
         });
         render_table(ui, &table.headers, &table.rows, locale);
       } else if let Some(error) = &result.parse_error {
-        ui.heading(format_args!("{}:", t(locale, "parse_failed")));
-        ui.text(error).muted();
+        result_error_card(
+          ui,
+          &format!("{}:", t(locale, "parse_failed")),
+          error,
+          locale,
+        );
       }
     }
   } else if let Some(file) = &tab.file {

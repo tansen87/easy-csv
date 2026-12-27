@@ -466,6 +466,66 @@ fn palette_keycap(ui: &mut Ui<'_>, label: &str, theme: &Theme) {
 /// menu-bar field, a directory grouped by the 14 command categories when the
 /// query is empty, followed by 当前管道 / 最近文件 / 标签页, a ranked result list
 /// while searching, hover-follow selection and a keycap footer.
+/// Render a palette row label with the query match highlighted in accent.
+/// Falls back to a single text run when the query is empty or not a literal
+/// substring of the label.
+fn palette_label(
+  ui: &mut Ui<'_>,
+  label: &str,
+  query: &str,
+  theme: &Theme,
+  runnable: bool,
+) {
+  let base_color = if runnable {
+    theme.foreground
+  } else {
+    theme.muted_foreground
+  };
+  let chars: Vec<char> = label.chars().collect();
+  let lower: Vec<char> = chars
+    .iter()
+    .map(|c| c.to_lowercase().next().unwrap_or(*c))
+    .collect();
+  let needle: Vec<char> = query
+    .trim()
+    .chars()
+    .map(|c| c.to_lowercase().next().unwrap_or(c))
+    .collect();
+  let match_start = if needle.is_empty() || needle.len() > lower.len() {
+    None
+  } else {
+    (0..=lower.len() - needle.len())
+      .find(|&start| lower[start..start + needle.len()] == needle[..])
+  };
+  let Some(start) = match_start else {
+    ui.text(label)
+      .mono()
+      .text_size(12.5)
+      .text_color(base_color);
+    return;
+  };
+  let end = start + needle.len();
+  ui.row().gap(0.0).items_center().children(|ui| {
+    if start > 0 {
+      let prefix: String = chars[..start].iter().collect();
+      ui.text(prefix).mono().text_size(12.5).text_color(base_color);
+    }
+    let hit: String = chars[start..end].iter().collect();
+    ui.text(hit)
+      .mono()
+      .text_size(12.5)
+      .font_medium()
+      .text_color(theme.accent);
+    if end < chars.len() {
+      let suffix: String = chars[end..].iter().collect();
+      ui.text(suffix)
+        .mono()
+        .text_size(12.5)
+        .text_color(base_color);
+    }
+  });
+}
+
 fn render_command_palette(
   ui: &mut Ui<'_>,
   locale: Locale,
@@ -912,13 +972,7 @@ fn render_command_palette(
                             ))
                             .children(|_| {});
                             ui.container(Style::row().w(148.0)).children(|ui| {
-                              ui.text(label.clone()).mono().text_size(12.5).text_color(
-                                if runnable {
-                                  theme.foreground
-                                } else {
-                                  theme.muted_foreground
-                                },
-                              );
+                              palette_label(ui, &label, &query, &theme, runnable);
                             });
                             ui.text(desc.clone())
                               .text_size(11.5)
