@@ -1,6 +1,6 @@
 ﻿# AI 命令使用指南
 
-> 本文件由 docs/AI_usage/ 目录下 58 个命令文档合并生成。
+> 本文件由 src/docs/AI_usage/ 目录下 58 个命令文档合并生成.
 
 ---
 
@@ -16,55 +16,6 @@ Parameters:
 
 Examples:
 - Sum all sales: agg 'sales.sum()'
-
----
-
-# batch-search
-
-Purpose: search for multiple values and output separate files
-
-Parameters:
-- column: Column to filter on (required)
-- filter-type: Filter type: text or number [text|number] (required)
-- text-operator: Text filter operator [equals|not_equals|starts_with|not_starts_with|ends_with|not_ends_with|contains|not_contains|regex|is_null|is_not_null]
-- number-operator: Number filter operator [equals|not_equals|greater_than|less_than|greater_or_equal|less_or_equal]
-- value-mode: Value source: manual input or extract from column [manual|column] (required)
-- manual-values: Newline-separated values for manual mode
-- extract-column: Column to extract unique values from (column mode)
-- case-insensitive: Case insensitive matching
-- output-dir: Custom output directory (empty = same as source file)
-
-Examples:
-- Split file into multiple files by city column values: batch-search --column city
-
----
-
-# batch-from
-
-Purpose: select multiple source files or folders and input format
-
-Parameters:
-- source-path: Source folder or file path (required)
-- format: Input format (auto-inferred if not given) [csv|ods|xls|xlsb|xlsx|json|jsonl|ndjson|txt|npy|tar|md|markdown]
-- pattern: File pattern filter (e.g. *.xlsx)
-- recursive: Search subdirectories
-- sheet-name: Name of the sheet to convert (Excel/OpenOffice)
-- column: Name of the column to create (text lines)
-
----
-
-# batch-to
-
-Purpose: select output format and output directory
-
-Parameters:
-- format: Output format [csv|html|json|jsonl|md|ndjson|npy|txt|xlsx] (required)
-- output-dir: Output directory (empty = same as source file)
-- nulls: Convert empty string to null value (JSON)
-- omit: Ignore empty values (JSON)
-- strings: Force selected columns as raw strings (JSON)
-- select: Column to emit as text (txt) or numerical columns for NPY
-- limit: Maximum number of rows to emit (Markdown)
 
 ---
 
