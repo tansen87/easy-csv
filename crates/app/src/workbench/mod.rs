@@ -303,6 +303,10 @@ pub struct TabState {
   /// View dock: profile CSV stats (`None` = not loaded yet).
   pub profile: Option<Result<Vec<Vec<String>>, String>>,
   pub profile_loading: bool,
+  /// Column names whose profile detail is expanded (React DataProfileRow).
+  pub profile_expanded: std::collections::BTreeSet<String>,
+  /// Column search query in the profile panel.
+  pub profile_search: String,
   /// View dock: saved pipeline versions for this tab's file.
   pub versions: Vec<VersionEntry>,
   pub versions_loaded: bool,
@@ -381,6 +385,8 @@ fn new_tab(id: String) -> TabState {
     dock_tab: DockTab::Logs,
     profile: None,
     profile_loading: false,
+    profile_expanded: std::collections::BTreeSet::new(),
+    profile_search: String::new(),
     versions: Vec::new(),
     versions_loaded: false,
     versions_loading: false,
@@ -652,6 +658,8 @@ impl Workbench {
       tab.result = None;
       tab.profile = None;
       tab.profile_loading = false;
+      tab.profile_expanded.clear();
+      tab.profile_search.clear();
       tab.versions.clear();
       tab.versions_loaded = false;
       tab.versions_loading = false;

@@ -2163,6 +2163,8 @@ impl App for NativeApp {
     let mut run_requested =
       shortcut_hits.contains(&ShortcutAction::Execute) && has_file && !active_running;
     let mut run_clicked = false;
+    let mut run_and_export_clicked = false;
+    let mut run_all_idle_clicked = false;
     let mut cancel_clicked = false;
     let mut export_clicked_tab: Option<String> = None;
     let mut simple_actions = SimpleActions::default();
@@ -2485,6 +2487,48 @@ impl App for NativeApp {
               if run_enabled && run_resp.clicked() {
                 run_clicked = true;
               }
+              // Run menu (React per-tab run menu, simplified for the single
+              // native branch): current branch, run & export, cancel.
+              let run_caret = ui
+                .button("")
+                .icon(IconName::ChevronDown)
+                .small()
+                .ghost()
+                .icon_only()
+                .tooltip(t(locale, "run_menu_tooltip"))
+                .disabled(!has_file)
+                .response();
+              ui.dropdown_menu(&run_caret).children(|ui| {
+                if ui
+                  .menu_item(t(locale, "run_current"))
+                  .disabled(!run_enabled)
+                  .clicked()
+                {
+                  run_clicked = true;
+                }
+                if ui
+                  .menu_item(t(locale, "run_and_export"))
+                  .disabled(!run_enabled)
+                  .clicked()
+                {
+                  run_and_export_clicked = true;
+                }
+                if ui
+                  .menu_item(t(locale, "run_all_idle"))
+                  .disabled(!has_file)
+                  .clicked()
+                {
+                  run_all_idle_clicked = true;
+                }
+                ui.menu_separator();
+                if ui
+                  .menu_item(t(locale, "run_cancel"))
+                  .disabled(!active_running)
+                  .clicked()
+                {
+                  cancel_clicked = true;
+                }
+              });
             });
 
           // Centre: the command field, horizontally centred in the title bar.
@@ -2757,6 +2801,9 @@ impl App for NativeApp {
                       }),
                   )
                   .children(|ui| {
+                    if running {
+                      let _ = ui.spinner().size(9.0);
+                    }
                     ui.text(match phase {
                       RunPhase::Queued => t(locale, "run_queued"),
                       RunPhase::Running => t(locale, "running"),
@@ -3762,6 +3809,26 @@ impl App for NativeApp {
     if cancel_clicked {
       let idx = self.wb.active;
       self.wb.cancel_run(&mut self.tasks, idx, locale);
+    }
+    if run_all_idle_clicked {
+      let targets: Vec<usize> = self
+        .wb
+        .tabs
+        .iter()
+        .enumerate()
+        .filter(|(_, tab)| tab.file.is_some() && tab.run.is_none() && tab.error.is_none())
+        .map(|(index, _)| index)
+        .collect();
+      for idx in targets {
+        self.wb.start_run(&mut self.tasks, idx, locale, self.xan);
+      }
+    }
+    if run_and_export_clicked && !active_running {
+      let idx = self.wb.active;
+      let tab_id = self.wb.tabs[idx].id.clone();
+      if self.wb.start_run(&mut self.tasks, idx, locale, self.xan) {
+        self.auto_export_tab = Some(tab_id);
+      }
     }
     if (run_clicked || run_requested) && !active_running {
       let idx = self.wb.active;

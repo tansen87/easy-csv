@@ -25,20 +25,22 @@ pub enum SettingsGroup {
   Data,
   Window,
   Shortcuts,
+  Plugins,
+  Ai,
   Run,
-  Logs,
   Update,
   Maintenance,
 }
 
 impl SettingsGroup {
-  pub const ALL: [SettingsGroup; 8] = [
+  pub const ALL: [SettingsGroup; 9] = [
     SettingsGroup::General,
     SettingsGroup::Data,
     SettingsGroup::Window,
-    SettingsGroup::Shortcuts,
     SettingsGroup::Run,
-    SettingsGroup::Logs,
+    SettingsGroup::Shortcuts,
+    SettingsGroup::Plugins,
+    SettingsGroup::Ai,
     SettingsGroup::Update,
     SettingsGroup::Maintenance,
   ];
@@ -49,8 +51,9 @@ impl SettingsGroup {
       SettingsGroup::Data => "settings_group_data",
       SettingsGroup::Window => "settings_group_window",
       SettingsGroup::Shortcuts => "settings_group_shortcuts",
+      SettingsGroup::Plugins => "settings_group_plugins",
+      SettingsGroup::Ai => "settings_group_ai",
       SettingsGroup::Run => "settings_group_run",
-      SettingsGroup::Logs => "settings_group_logs",
       SettingsGroup::Update => "settings_group_update",
       SettingsGroup::Maintenance => "settings_group_maintenance",
     }
@@ -68,6 +71,7 @@ pub struct SettingsValues {
   pub auto_show_log_panel: bool,
   pub show_execution_notification: bool,
   pub minimize_to_tray: bool,
+  pub plugin_download_prefix: String,
   pub update_source: String,
   pub auto_check_update: bool,
   pub shortcuts: ShortcutMap,
@@ -97,6 +101,7 @@ impl SettingsValues {
       auto_show_log_panel: config.auto_show_log_panel.unwrap_or(false),
       show_execution_notification: config.show_execution_notification.unwrap_or(true),
       minimize_to_tray: config.minimize_to_tray.unwrap_or(false),
+      plugin_download_prefix: config.plugin_download_prefix.clone().unwrap_or_default(),
       update_source: match config.update_source.as_deref() {
         Some("gitee") => "gitee".to_string(),
         _ => "github".to_string(),
@@ -138,6 +143,12 @@ impl SettingsValues {
     config.auto_show_log_panel = Some(self.auto_show_log_panel);
     config.show_execution_notification = Some(self.show_execution_notification);
     config.minimize_to_tray = Some(self.minimize_to_tray);
+    let prefix = self.plugin_download_prefix.trim();
+    config.plugin_download_prefix = if prefix.is_empty() {
+      None
+    } else {
+      Some(prefix.to_string())
+    };
     config.update_source = Some(self.update_source.clone());
     config.auto_check_update = Some(self.auto_check_update);
     config.shortcuts = Some(self.shortcuts.to_json());
@@ -225,6 +236,17 @@ pub struct SettingsState {
   pub update_error: Option<String>,
   pub recording: Option<ShortcutAction>,
   pub shortcut_error: Option<String>,
+  /// AI provider config loaded from / saved to the `ai_config` table.
+  pub ai_provider: String,
+  pub ai_model: String,
+  pub ai_base_url: String,
+  pub ai_name: String,
+  pub ai_models: String,
+  pub ai_error: Option<String>,
+  /// First click on "restore defaults" arms this; second click resets.
+  pub confirm_reset: bool,
+  /// Armed destructive maintenance action (first click only asks for confirm).
+  pub confirm_maintenance: Option<&'static str>,
   /// Groups that produced at least one search hit in the last rendered frame
   /// (used to dim unmatched entries in the directory while searching).
   matched_groups: std::collections::BTreeSet<SettingsGroup>,
@@ -248,6 +270,14 @@ impl Default for SettingsState {
       update_error: None,
       recording: None,
       shortcut_error: None,
+      ai_provider: "deepseek".to_string(),
+      ai_model: "deepseek-v4-flash".to_string(),
+      ai_base_url: String::new(),
+      ai_name: String::new(),
+      ai_models: "[]".to_string(),
+      ai_error: None,
+      confirm_reset: false,
+      confirm_maintenance: None,
       matched_groups: std::collections::BTreeSet::new(),
     }
   }
@@ -267,6 +297,18 @@ impl SettingsState {
         self.values = SettingsValues::from_config(&config);
         self.base = config;
         self.error = None;
+        if let Ok((provider, model, base_url, name, models)) =
+          easycsv_core::config::load_ai_config()
+        {
+          self.ai_provider = provider;
+          self.ai_model = model;
+          self.ai_base_url = base_url;
+          self.ai_name = name;
+          self.ai_models = models;
+        }
+        self.ai_error = None;
+        self.confirm_reset = false;
+        self.confirm_maintenance = None;
       }
       Err(error) => {
         self.error = Some(error);
@@ -321,6 +363,7 @@ impl SettingsState {
       "auto_show_log_panel",
       "show_execution_notification",
       "minimize_to_tray",
+      "plugin_download_prefix",
       "update_source",
       "auto_check_update",
       "appearance",
@@ -475,10 +518,6 @@ pub fn render_settings_dialog(
           ui.text(t(locale, "settings_loading")).muted();
         });
       }
-      ui.text_input(&mut state.search)
-        .placeholder(t(locale, "settings_search_placeholder"))
-        .w_fill()
-        .response();
       let query_empty = state.search.trim().is_empty();
       ui.row().w_fill().fill().gap(14).children(|ui| {
         ui.column().w(176.0).fill().gap(2.0).children(|ui| {
@@ -534,7 +573,13 @@ pub fn render_settings_dialog(
             }
           }
         });
-        ui.column().fill().children(|ui| {
+        ui.column().fill().gap(8.0).children(|ui| {
+          // React layout: directory on the left, search + scrolling content
+          // in the right column.
+          ui.text_input(&mut state.search)
+            .placeholder(t(locale, "settings_search_placeholder"))
+            .w_fill()
+            .response();
           ui.scroll().w_fill().fill().gap(10.0).children(|ui| {
             render_groups(
               ui,
@@ -588,14 +633,25 @@ pub fn render_settings_dialog(
           }
         }
         ui.spacer();
-        if ui
+        if state.confirm_reset {
+          if ui
+            .button(t(locale, "settings_reset_confirm"))
+            .small()
+            .danger()
+            .disabled(state.loading || state.saving || active_tool_running)
+            .clicked()
+          {
+            state.confirm_reset = false;
+            reset_clicked = true;
+          }
+        } else if ui
           .button(t(locale, "settings_reset_defaults"))
           .small()
           .outline()
           .disabled(state.loading || state.saving || active_tool_running)
           .clicked()
         {
-          reset_clicked = true;
+          state.confirm_reset = true;
         }
         if ui
           .button(t(locale, "convert_close"))
@@ -878,6 +934,19 @@ fn render_groups(
             }
           });
         }
+        let title = t(locale, "settings_double_click_fit");
+        let desc = t(locale, "settings_double_click_fit_desc");
+        if state.matches(group, title, desc, "double click fit zoom 双击 适应 画布") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if setting_switch(ui, &mut state.values.double_click_fit_view) {
+              state.mark("double_click_fit_view");
+            }
+          });
+        }
       }
       SettingsGroup::Shortcuts => {
         let theme = ui.theme();
@@ -942,6 +1011,148 @@ fn render_groups(
           }
         }
       }
+      SettingsGroup::Plugins => {
+        let title = t(locale, "settings_plugin_prefix");
+        let desc = t(locale, "settings_plugin_prefix_desc");
+        if state.matches(group, title, desc, "plugin prefix download mirror 插件 下载 前缀 镜像") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .text_input(&mut state.values.plugin_download_prefix)
+              .placeholder("https://")
+              .w(280.0)
+              .response()
+              .changed()
+            {
+              state.mark("plugin_download_prefix");
+            }
+          });
+        }
+        let title = t(locale, "settings_plugin_dir");
+        let desc = t(locale, "settings_plugin_dir_desc");
+        if state.matches(group, title, desc, "plugin directory folder path 插件 目录 路径") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            ui.text(easycsv_core::plugins::get_plugin_dir().display().to_string())
+              .mono()
+              .text_size(11.0)
+              .text_color(theme.muted_foreground);
+          });
+        }
+        if query_empty {
+          ui.container(Style::row().w_fill().px(8.0).py(8.0))
+            .children(|ui| {
+              ui.text(t(locale, "settings_plugin_note")).text_sm().muted();
+            });
+        }
+      }
+      SettingsGroup::Ai => {
+        let mut ai_changed = false;
+        let title = t(locale, "settings_ai_provider");
+        let desc = t(locale, "settings_ai_provider_desc");
+        if state.matches(group, title, desc, "ai provider deepseek openai 服务商 供应商") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .text_input(&mut state.ai_provider)
+              .w(220.0)
+              .response()
+              .changed()
+            {
+              ai_changed = true;
+            }
+          });
+        }
+        let title = t(locale, "settings_ai_model");
+        let desc = t(locale, "settings_ai_model_desc");
+        if state.matches(group, title, desc, "ai model 模型") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .text_input(&mut state.ai_model)
+              .w(220.0)
+              .response()
+              .changed()
+            {
+              ai_changed = true;
+            }
+          });
+        }
+        let title = t(locale, "settings_ai_base_url");
+        let desc = t(locale, "settings_ai_base_url_desc");
+        if state.matches(group, title, desc, "ai base url endpoint 接口 地址") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .text_input(&mut state.ai_base_url)
+              .w(260.0)
+              .response()
+              .changed()
+            {
+              ai_changed = true;
+            }
+          });
+        }
+        let title = t(locale, "settings_ai_name");
+        let desc = t(locale, "settings_ai_name_desc");
+        if state.matches(group, title, desc, "ai name display 名称 显示") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if ui
+              .text_input(&mut state.ai_name)
+              .w(220.0)
+              .response()
+              .changed()
+            {
+              ai_changed = true;
+            }
+          });
+        }
+        if ai_changed {
+          let result = easycsv_core::config::save_ai_config(
+            state.ai_provider.trim(),
+            state.ai_model.trim(),
+            state.ai_base_url.trim(),
+            state.ai_name.trim(),
+            &state.ai_models,
+          );
+          state.ai_error = result.err();
+        }
+        if let Some(error) = &state.ai_error {
+          ui.text(format!("{}: {}", t(locale, "settings_save_failed"), error))
+            .text_sm()
+            .text_color(theme.danger);
+        }
+        if query_empty {
+          ui.container(
+            Style::row()
+              .w_fill()
+              .px(8.0)
+              .py(8.0),
+          )
+          .children(|ui| {
+            ui.text(t(locale, "settings_ai_note")).text_sm().muted();
+          });
+        }
+      }
       SettingsGroup::Run => {
         let title = t(locale, "settings_max_concurrent");
         let desc = t(locale, "settings_max_concurrent_desc");
@@ -961,49 +1172,6 @@ fn render_groups(
             }
           });
         }
-        let title = t(locale, "settings_double_click_fit");
-        let desc = t(locale, "settings_double_click_fit_desc");
-        if state.matches(group, title, desc, "double click fit zoom 双击 适应 画布") {
-          if !shown {
-            state_marker(ui, locale, group_title);
-            shown = true;
-          }
-          setting_row(ui, title, desc, |ui| {
-            if setting_switch(ui, &mut state.values.double_click_fit_view) {
-              state.mark("double_click_fit_view");
-            }
-          });
-        }
-        }
-      SettingsGroup::Window => {
-        let title = t(locale, "settings_minimize_to_tray");
-        let desc = t(locale, "settings_minimize_to_tray_desc");
-        if state.matches(group, title, desc, "tray minimize close window 托盘 最小化 关闭 窗口") {
-          if !shown {
-            state_marker(ui, locale, group_title);
-            shown = true;
-          }
-          setting_row(ui, title, desc, |ui| {
-            if setting_switch(ui, &mut state.values.minimize_to_tray) {
-              state.mark("minimize_to_tray");
-            }
-          });
-        }
-        let title = t(locale, "settings_notifications");
-        let desc = t(locale, "settings_notifications_desc");
-        if state.matches(group, title, desc, "notification toast 通知 提示") {
-          if !shown {
-            state_marker(ui, locale, group_title);
-            shown = true;
-          }
-          setting_row(ui, title, desc, |ui| {
-            if setting_switch(ui, &mut state.values.show_execution_notification) {
-              state.mark("show_execution_notification");
-            }
-          });
-        }
-      }
-      SettingsGroup::Logs => {
         let title = t(locale, "settings_log_retention");
         let desc = t(locale, "settings_log_retention_desc");
         if state.matches(group, title, desc, "log retention days 日志 保留 天") {
@@ -1032,6 +1200,34 @@ fn render_groups(
           setting_row(ui, title, desc, |ui| {
             if setting_switch(ui, &mut state.values.auto_show_log_panel) {
               state.mark("auto_show_log_panel");
+            }
+          });
+        }
+      }
+      SettingsGroup::Window => {
+        let title = t(locale, "settings_minimize_to_tray");
+        let desc = t(locale, "settings_minimize_to_tray_desc");
+        if state.matches(group, title, desc, "tray minimize close window 托盘 最小化 关闭 窗口") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if setting_switch(ui, &mut state.values.minimize_to_tray) {
+              state.mark("minimize_to_tray");
+            }
+          });
+        }
+        let title = t(locale, "settings_notifications");
+        let desc = t(locale, "settings_notifications_desc");
+        if state.matches(group, title, desc, "notification toast 通知 提示") {
+          if !shown {
+            state_marker(ui, locale, group_title);
+            shown = true;
+          }
+          setting_row(ui, title, desc, |ui| {
+            if setting_switch(ui, &mut state.values.show_execution_notification) {
+              state.mark("show_execution_notification");
             }
           });
         }
@@ -1102,13 +1298,23 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
+            let armed = state.confirm_maintenance == Some("history");
             if ui
-              .button(t(locale, "maintenance_clear"))
+              .button(if armed {
+                t(locale, "maintenance_confirm")
+              } else {
+                t(locale, "maintenance_clear")
+              })
               .small()
               .danger()
               .clicked()
             {
-              *clear_history_clicked = true;
+              if armed {
+                state.confirm_maintenance = None;
+                *clear_history_clicked = true;
+              } else {
+                state.confirm_maintenance = Some("history");
+              }
             }
           });
         }
@@ -1138,13 +1344,23 @@ fn render_groups(
             shown = true;
           }
           setting_row(ui, title, desc, |ui| {
+            let armed = state.confirm_maintenance == Some("recent");
             if ui
-              .button(t(locale, "maintenance_clear"))
+              .button(if armed {
+                t(locale, "maintenance_confirm")
+              } else {
+                t(locale, "maintenance_clear")
+              })
               .small()
               .danger()
               .clicked()
             {
-              *clear_recent_clicked = true;
+              if armed {
+                state.confirm_maintenance = None;
+                *clear_recent_clicked = true;
+              } else {
+                state.confirm_maintenance = Some("recent");
+              }
             }
           });
         }

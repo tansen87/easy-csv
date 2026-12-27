@@ -356,6 +356,16 @@ pub fn render_view_dock(
                     } else {
                       let headers = &rows[0];
                       let col = |name: &str| headers.iter().position(|h| h == name);
+                      let search_resp = ui
+                        .text_input(&mut tab.profile_search)
+                        .placeholder(t(locale, "profile_search_placeholder"))
+                        .w_fill()
+                        .response();
+                      if search_resp.focused() {
+                        actions.text_focused = true;
+                      }
+                      let needle = tab.profile_search.trim().to_lowercase();
+                      let mut shown_fields = 0usize;
                       for row in &rows[1..] {
                         let cell = |name: &str| {
                           col(name)
@@ -364,6 +374,10 @@ pub fn render_view_dock(
                             .unwrap_or("")
                         };
                         let field = cell("field");
+                        if !needle.is_empty() && !field.to_lowercase().contains(&needle) {
+                          continue;
+                        }
+                        shown_fields += 1;
                         let count = cell("count");
                         let empty = cell("count_empty");
                         let kind = cell("type");
@@ -373,14 +387,20 @@ pub fn render_view_dock(
                         let max = cell("max");
                         let lex_first = cell("lex_first");
                         let lex_last = cell("lex_last");
-                        ui.column()
+                        let is_open = tab.profile_expanded.contains(field);
+                        let ((), card_resp) = ui
+                          .column()
                           .w_fill()
                           .gap(2)
                           .p(8)
                           .rounded(8)
                           .border(1.0, theme.border)
-                          .children(|ui| {
+                          .hover(|s| s.border(1.0, theme.border.mix(theme.foreground, 0.25)))
+                          .children_with_response(|ui| {
                             ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                              ui.text(if is_open { "▾" } else { "▸" })
+                                .text_size(10.0)
+                                .text_color(theme.muted_foreground);
                               ui.text(field.to_string())
                                 .font_medium()
                                 .text_color(theme.foreground);
@@ -398,19 +418,33 @@ pub fn render_view_dock(
                             ))
                             .text_sm()
                             .muted();
-                            let stats = if !sum.is_empty() && !mean.is_empty() {
-                              format!("sum {} · mean {}", short_number(sum), short_number(mean))
-                            } else if !min.is_empty() || !max.is_empty() {
-                              format!("min {} · max {}", min, max)
-                            } else if !lex_first.is_empty() {
-                              format!("{} ~ {}", lex_first, lex_last)
-                            } else {
-                              String::new()
-                            };
-                            if !stats.is_empty() {
-                              ui.text(stats).text_sm().muted();
+                            if is_open {
+                              let stats = if !sum.is_empty() && !mean.is_empty() {
+                                format!("sum {} · mean {}", short_number(sum), short_number(mean))
+                              } else if !min.is_empty() || !max.is_empty() {
+                                format!("min {} · max {}", min, max)
+                              } else if !lex_first.is_empty() {
+                                format!("{} ~ {}", lex_first, lex_last)
+                              } else {
+                                String::new()
+                              };
+                              if !stats.is_empty() {
+                                ui.text(stats).text_sm().muted();
+                              }
                             }
                           });
+                        if card_resp.clicked() {
+                          if is_open {
+                            tab.profile_expanded.remove(field);
+                          } else {
+                            tab.profile_expanded.insert(field.to_string());
+                          }
+                        }
+                      }
+                      if shown_fields == 0 && !needle.is_empty() {
+                        ui.text(t(locale, "profile_no_match"))
+                          .text_sm()
+                          .muted();
                       }
                     }
                   }
@@ -492,45 +526,64 @@ pub fn render_view_dock(
                   ui.text(t(locale, "versions_empty")).text_sm().muted();
                 }
                 for (index, entry) in tab.versions.iter().enumerate() {
-                  ui.column()
-                    .w_fill()
-                    .gap(2)
-                    .p(8)
-                    .rounded(8)
-                    .border(1.0, theme.border)
-                    .children(|ui| {
-                      ui.text(entry.name.clone())
-                        .font_medium()
-                        .text_color(theme.foreground);
-                      ui.text(format!(
-                        "{} · {} {}",
-                        entry.created_at,
-                        entry.steps,
-                        t(locale, "versions_step_count")
-                      ))
-                      .text_sm()
-                      .muted();
-                      ui.row().w_fill().gap(6.0).items_center().children(|ui| {
-                        if ui
-                          .button(t(locale, "versions_restore"))
-                          .small()
-                          .outline()
-                          .disabled(active_running)
-                          .clicked()
-                        {
-                          restore_idx = Some(index);
-                        }
-                        if ui
-                          .button(t(locale, "versions_delete"))
-                          .small()
-                          .outline()
-                          .disabled(active_running)
-                          .clicked()
-                        {
-                          delete_idx = Some(index);
-                        }
+                  // Timeline rail: accent dot for the newest saved version,
+                  // muted dots for older entries.
+                  ui.row().w_fill().gap(7.0).items_start().children(|ui| {
+                    ui.container(Style::row().w(10.0).pt(11.0).justify_center())
+                      .children(|ui| {
+                        ui.container(
+                          Style::row()
+                            .w(8.0)
+                            .h(8.0)
+                            .rounded(4.0)
+                            .bg(if index == 0 {
+                              theme.accent
+                            } else {
+                              theme.border
+                            }),
+                        )
+                        .children(|_| {});
                       });
-                    });
+                    ui.column()
+                      .fill()
+                      .gap(2)
+                      .p(8)
+                      .rounded(8)
+                      .border(1.0, theme.border)
+                      .children(|ui| {
+                        ui.text(entry.name.clone())
+                          .font_medium()
+                          .text_color(theme.foreground);
+                        ui.text(format!(
+                          "{} · {} {}",
+                          entry.created_at,
+                          entry.steps,
+                          t(locale, "versions_step_count")
+                        ))
+                        .text_sm()
+                        .muted();
+                        ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                          if ui
+                            .button(t(locale, "versions_restore"))
+                            .small()
+                            .outline()
+                            .disabled(active_running)
+                            .clicked()
+                          {
+                            restore_idx = Some(index);
+                          }
+                          if ui
+                            .button(t(locale, "versions_delete"))
+                            .small()
+                            .outline()
+                            .disabled(active_running)
+                            .clicked()
+                          {
+                            delete_idx = Some(index);
+                          }
+                        });
+                      });
+                  });
                 }
               });
               if let Some(index) = restore_idx {

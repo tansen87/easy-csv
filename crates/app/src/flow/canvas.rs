@@ -3468,7 +3468,15 @@ impl FlowState {
         Rect::new(12.0 + steps_w + 8.0, status_y, 1.0, 12.0),
         theme.muted_foreground.alpha(0.35),
       );
-      let hint = t(locale, "flow_hint");
+      let hint = if self.canvas_locked {
+        t(locale, "flow_hint_locked")
+      } else if self.swap_mouse_buttons {
+        t(locale, "flow_hint_swapped")
+      } else if self.tool == Tool::Marquee {
+        t(locale, "flow_hint_marquee")
+      } else {
+        t(locale, "flow_hint")
+      };
       p.text(
         hint_font,
         (12.0 + steps_w + 17.0, status_y),

@@ -463,7 +463,8 @@ fn render_logs(
   let theme = ui.theme().clone();
   let error_label = t(locale, "log_level_error");
   let warn_label = t(locale, "log_level_warn");
-  ui.table(&columns, rows.len())
+  let table_resp = ui
+    .table(&columns, rows.len())
     .row_height(24.0)
     .h_fill()
     .show(|row, index| {
@@ -483,6 +484,13 @@ fn render_logs(
         }
       }
     });
+  // Double-click (or Enter on a focused table) copies the whole log row as
+  // tab-separated text to the clipboard (React LogPanel row copy).
+  if let Some(index) = table_resp.activated() {
+    if let Some(cells) = rows.get(index) {
+      ui.copy_text(cells.join("\t"));
+    }
+  }
 }
 
 /// Escape one CSV cell for clipboard export.
