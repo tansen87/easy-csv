@@ -101,6 +101,21 @@ pub fn render_bottom_dock(
   let mut pick_tab: Option<DockTab> = None;
   let mut close_dock = false;
   let mut toggle_maximize = false;
+  let mut clear_logs = false;
+  let log_copy_text = tabs[tab_idx]
+    .logs
+    .iter()
+    .map(|entry| {
+      format!(
+        "{} {} {} {}",
+        entry.time,
+        log_level_style(locale, entry.level),
+        entry.tab_name,
+        entry.message
+      )
+    })
+    .collect::<Vec<_>>()
+    .join("\n");
 
   ui.container(Style::column().w_fill().h(height).bg(canvas))
     .children(|ui| {
@@ -200,6 +215,47 @@ pub fn render_bottom_dock(
             }
           }
         });
+        // Active-tab meta slot in the dock header (LogPanel filter controls
+        // live here instead of inside the log body).
+        if dock_kind == DockTab::Logs {
+          let scope_label = if *log_scope_all {
+            t(locale, "log_scope_all")
+          } else {
+            t(locale, "log_scope_current")
+          };
+          if ui.button(scope_label).small().outline().clicked() {
+            *log_scope_all = !*log_scope_all;
+          }
+          let options = [
+            (LogFilter::All, t(locale, "log_level_all")),
+            (LogFilter::Info, t(locale, "log_level_info")),
+            (LogFilter::Warn, t(locale, "log_level_warn")),
+            (LogFilter::Error, t(locale, "log_level_error")),
+          ];
+          let _ = ui.select(log_filter, &options);
+          let _ = ui
+            .text_input(log_search)
+            .placeholder(t(locale, "log_search_placeholder"))
+            .w(150.0);
+          if ui
+            .button(t(locale, "log_copy"))
+            .small()
+            .outline()
+            .tooltip(t(locale, "log_copy_tip"))
+            .clicked()
+          {
+            ui.copy_text(&log_copy_text);
+          }
+          if ui
+            .button(t(locale, "log_clear"))
+            .small()
+            .outline()
+            .tooltip(t(locale, "log_clear_tip"))
+            .clicked()
+          {
+            clear_logs = true;
+          }
+        }
         ui.spacer();
         if active_running {
           let _ = ui.spinner();
@@ -242,6 +298,12 @@ pub fn render_bottom_dock(
 
       if let Some(kind) = pick_tab {
         tabs[tab_idx].dock_tab = kind;
+        if kind == DockTab::Result {
+          tabs[tab_idx].result_unread = false;
+        }
+      }
+      if clear_logs {
+        tabs[tab_idx].logs.clear();
       }
       if toggle_maximize {
         *dock_maximized = !*dock_maximized;
@@ -298,30 +360,6 @@ fn render_logs(
   scope_all: &mut bool,
   search: &mut String,
 ) {
-  ui.row().w_fill().gap(8).items_center().children(|ui| {
-    let scope_label = if *scope_all {
-      t(locale, "log_scope_all")
-    } else {
-      t(locale, "log_scope_current")
-    };
-    if ui.button(scope_label).small().outline().clicked() {
-      *scope_all = !*scope_all;
-    }
-    let options = [
-      (LogFilter::All, t(locale, "log_level_all")),
-      (LogFilter::Info, t(locale, "log_level_info")),
-      (LogFilter::Warn, t(locale, "log_level_warn")),
-      (LogFilter::Error, t(locale, "log_level_error")),
-    ];
-    let _ = ui.select(level_filter, &options);
-    let _ = ui
-      .text_input(search)
-      .placeholder(t(locale, "log_search_placeholder"))
-      .w(230.0);
-    ui.spacer();
-    ui.text(t(locale, "log_hint_persisted")).text_sm().muted();
-  });
-
   let needle = search.trim().to_lowercase();
   let mut rows: Vec<[String; 4]> = Vec::new();
   let mut visit = |tab: &crate::workbench::TabState| {

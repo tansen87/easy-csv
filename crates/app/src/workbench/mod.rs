@@ -294,6 +294,8 @@ pub struct TabState {
   pub run: Option<TabRun>,
   pub result: Option<RunResult>,
   pub run_error: Option<String>,
+  /// New result waiting for the user to look at the Result dock tab.
+  pub result_unread: bool,
   pub show_result: bool,
   pub exporting: bool,
   pub logs: Vec<LogEntry>,
@@ -368,6 +370,7 @@ fn new_tab(id: String) -> TabState {
     run: None,
     result: None,
     run_error: None,
+    result_unread: false,
     show_result: false,
     exporting: false,
     logs: Vec::new(),
@@ -1011,6 +1014,7 @@ impl Workbench {
             tab.show_result = true;
             tab.dock_tab = DockTab::Result;
             open_dock = true;
+            tab.result_unread = idx != self.active;
             history_status = "success";
             history_rows = rows;
             history_summary = format!("{rows} {}", t(locale, "result_rows"));
@@ -1023,6 +1027,7 @@ impl Workbench {
           tab.show_result = true;
           tab.dock_tab = DockTab::Result;
           open_dock = true;
+          tab.result_unread = idx != self.active;
           log_level = LogLevel::Error;
           log_msg = format!("{} ({run_id}): {}", t(locale, "log_run_failed"), summary);
           history_status = "error";

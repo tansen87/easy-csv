@@ -89,6 +89,7 @@ fn title_icon_button(
   tooltip: &str,
   active: bool,
   enabled: bool,
+  badge: bool,
 ) -> bool {
   let ((), resp) = ui
     .container(
@@ -112,11 +113,39 @@ fn title_icon_button(
       }
     })
     .children_with_response(|ui| {
-      ui.icon(icon).size(16.0).text_color(if enabled {
-        theme.accent
+      if enabled {
+        ui.icon(icon).size(16.0).text_color(theme.accent);
       } else {
-        theme.foreground.alpha(0.35)
-      });
+        ui.icon(icon)
+          .size(16.0)
+          .text_color(theme.foreground.alpha(0.35));
+      }
+      if badge {
+        ui.container(
+          Style::row()
+            .absolute()
+            .right(4.0)
+            .top(4.0)
+            .w(6.0)
+            .h(6.0)
+            .rounded(3.0)
+            .bg(theme.danger),
+        )
+        .children(|_| {});
+      }
+      if active {
+        ui.container(
+          Style::row()
+            .absolute()
+            .left(8.0)
+            .bottom(2.0)
+            .w(12.0)
+            .h(2.0)
+            .rounded(1.0)
+            .bg(theme.accent),
+        )
+        .children(|_| {});
+      }
     });
   ui.tooltip(&resp, tooltip);
   enabled && resp.clicked()
@@ -2418,10 +2447,16 @@ impl App for NativeApp {
                   t(locale, "header_command_tooltip"),
                   false,
                   true,
+                  false,
                 ) {
                   add_step_palette = true;
                 }
               }
+              let has_log_error = self
+                .wb
+                .tabs
+                .iter()
+                .any(|tab| tab.logs.iter().any(|entry| entry.level == LogLevel::Error));
               if title_icon_button(
                 ui,
                 &theme,
@@ -2429,6 +2464,7 @@ impl App for NativeApp {
                 t(locale, "header_bottom_dock"),
                 dock_shown,
                 true,
+                has_log_error,
               ) {
                 toggle_logs_clicked = true;
               }
@@ -2439,6 +2475,7 @@ impl App for NativeApp {
                 t(locale, "header_panel"),
                 view_shown,
                 palette_enabled,
+                false,
               ) {
                 toggle_panel_clicked = true;
               }
@@ -2449,6 +2486,7 @@ impl App for NativeApp {
                 t(locale, "menu_settings"),
                 settings_shown,
                 true,
+                false,
               ) {
                 open_settings = true;
               }
@@ -2610,6 +2648,44 @@ impl App for NativeApp {
                     });
                   });
                 }
+                }
+                if !renaming_this && run_phase.is_none() {
+                  // Completion / failure status dot (React tab run badge states).
+                  if tab.run_error.is_some() || tab.error.is_some() {
+                    let ((), dot) = ui
+                      .container(
+                        Style::row()
+                          .w(6.0)
+                          .h(6.0)
+                          .rounded(3.0)
+                          .bg(theme.danger),
+                      )
+                      .children_with_response(|_| {});
+                    ui.tooltip(&dot, t(locale, "run_failed"));
+                  } else if tab.result.is_some() {
+                    let ((), dot) = ui
+                      .container(
+                        Style::row()
+                          .w(6.0)
+                          .h(6.0)
+                          .rounded(3.0)
+                          .bg(theme.success),
+                      )
+                      .children_with_response(|_| {});
+                    ui.tooltip(&dot, t(locale, "run_ok"));
+                  }
+                  if tab.result_unread {
+                    let ((), dot) = ui
+                      .container(
+                        Style::row()
+                          .w(7.0)
+                          .h(7.0)
+                          .rounded(4.0)
+                          .bg(theme.accent),
+                      )
+                      .children_with_response(|_| {});
+                    ui.tooltip(&dot, t(locale, "dock_result"));
+                  }
                 }
                 if !renaming_this && self.wb.tabs.len() > 1 {
                   if ui
@@ -3380,6 +3456,9 @@ impl App for NativeApp {
     if let Some(idx) = switch_tab {
       if idx < self.wb.tabs.len() {
         self.wb.active = idx;
+        if self.wb.dock_open && self.wb.tabs[idx].dock_tab == DockTab::Result {
+          self.wb.tabs[idx].result_unread = false;
+        }
       }
     }
     if undo_clicked {
