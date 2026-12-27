@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use cpui::{Style, Ui};
+use cpui::{CursorIcon, Style, Ui};
 
 use crate::flow::FlowState;
 use crate::i18n::{Locale, t};
@@ -223,6 +223,19 @@ pub fn render_view_dock(
   let Some(panel) = wb.view_panel else {
     return actions;
   };
+  let pointer_x = ui.input().pointer.map(|p| p.0);
+  if let Some((start_x, start_w)) = wb.view_drag_start {
+    if ui.input().down {
+      if let Some(px) = pointer_x {
+        wb.view_width = (start_w + (start_x - px)).clamp(280.0, 420.0);
+        ui.set_cursor(CursorIcon::ResizeHorizontal);
+      }
+    } else {
+      wb.view_drag_start = None;
+    }
+  }
+  wb.view_width = wb.view_width.clamp(280.0, 420.0);
+  let panel_width = wb.view_width;
   let theme = ui.theme();
   let mut close_panel = false;
   let mut pick_panel: Option<ViewPanel> = None;
@@ -237,8 +250,21 @@ pub fn render_view_dock(
           .bg(theme.foreground.alpha(0.08)),
       )
       .children(|_| {});
+      // 4px resize grip on the dock's left edge (drag 280..420px).
+      let ((), grip) = ui
+        .container(Style::column().w(4.0).h_fill().bg(theme.foreground.alpha(0.0)))
+        .hover(|s| s.bg(theme.accent.alpha(0.22)))
+        .children_with_response(|_| {});
+      if grip.hovered() || grip.pressed() {
+        ui.set_cursor(CursorIcon::ResizeHorizontal);
+      }
+      if grip.pressed() {
+        if let Some(px) = pointer_x {
+          wb.view_drag_start = Some((px, panel_width));
+        }
+      }
       ui.column()
-        .w(320.0)
+        .w(panel_width)
         .h_fill()
         .p(12)
         .gap(8)

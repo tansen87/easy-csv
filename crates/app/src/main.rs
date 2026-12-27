@@ -2,6 +2,7 @@ mod app;
 mod expression;
 mod flow;
 mod i18n;
+mod panel_state;
 mod recent;
 mod settings;
 mod shortcuts;

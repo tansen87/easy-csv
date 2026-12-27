@@ -144,7 +144,7 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 6.1 | 外壳形态 | **fixed 视口级浮层**：`left:0; right: rightInset; bottom:0; height`，`bg-canvas-bg`，`border-x`，无圆角，`shadow-lg`；`rightInset` 避开右侧 ViewDock | 画布下方列内的一张圆角 10 描边卡片（`surface` 底，高 232，`p(10)` 内边距） | ◐ 改为贴底 `canvas-bg`、260px 高、无圆角描边；仍是**列内**而非视口浮层（位于右侧 ViewDock 左侧，视觉等价于 rightInset 内） |
 | 6.2 | 顶部强调线 | 2px `bg-primary/40` 贯穿全宽 | 无 | ✅ 2px `accent.alpha(0.40)` |
 | 6.3 | 头部 | 32px 行 `px-2 gap-2`；左侧 Tab 药丸（`h-24 rounded-5 px-2 text-11.5`，选中 `.tab-selected` + count 等宽 9.5px）：日志、运行中分支、结果各占 tab；右侧 meta 槽 + 最大化按钮 + 关闭 X（ghost 28px 图标） | 上方独立一行：大号 `small/primary`/`outline` 按钮「日志 N / 结果 N / 运行 N」+ 右侧「收起/展开」文字按钮；卡片内部无头部 | ✅ 头部移入外壳：药丸 tab + count、选中态 wash/环/阴影、hover、右侧运行中 spinner 提示 + 关闭图标 ⏳ 最大化按钮未做 |
-| 6.4 | 高度与调高 | 默认 260，最小 160，顶部 5px 拖拽手柄（hover primary/15）；记住高度（`panelStates.logPanel`），可最大化到标题栏下 56px | 固定 232，不可拖拽/最大化/记忆 | ◐ 默认改 260；拖拽/最大化/持久化 ⏳ |
+| 6.4 | 高度与调高 | 默认 260，最小 160，顶部 5px 拖拽手柄（hover primary/15）；记住高度（`panelStates.logPanel`），可最大化到标题栏下 56px | 固定 232，不可拖拽/最大化/记忆 | ◐ 默认 260；顶部 5px 拖拽手柄（160..最大高度）、最大化/还原已实现；**高度/开关/最大化状态与 ViewDock 宽度由 `panel_state.rs` 持久化到 `data/panel-state.json`，启动恢复** |
 | 6.5 | 日志标签页 | `LogPanel embedded`：过滤控件**portaled 进头部 meta 槽**；级别/范围/搜索/清空/导出/打开日志目录/历史；级别色与 tab 徽标；行内时间/标签页/复制 | 日志内容区自己的工具栏：范围切换按钮 + 级别下拉 + 搜索框 230px + 「日志已持久化」提示；表格 4 列（72/56/116/620） | ◐ **范围切换 / 级别下拉 / 搜索框（150px）/ 复制 / 清空 已托管到停靠栏头部 meta 槽**，正文只保留日志表（清空直接清当前标签页日志，复制全部日志到剪贴板）；导出/打开日志目录/级别色与行内复制仍 ⏳ |
 | 6.6 | 结果标签页 | 每个分支一个 tab（`result:i`），标签文字含分支与行数；头部 meta：分支序号徽标 + `01 › 02 › 03` 链 + `N 行 × M 列`（截断提示）+ **复制 CSV 按钮 + 格式下拉（CSV / Markdown）**；错误为 danger 描边卡片 | 单个「结果 N」tab；内容区顶部行数徽标 primary + 耗时 + 查看源/结果按钮；错误仅在正文显示 | ◐ 结果区新增 `01 step › 02 step` 步骤链、`N 行 × M 列 · 耗时` meta、截断提示、**复制按钮 + 下拉（CSV / Markdown，经 `ui.copy_text` 写入剪贴板，CSV 优先原始输出否则由表格序列化）**；分支多 tab、错误 danger 描边卡片 ⏳ |
 | 6.7 | 运行标签页 | 头部 meta：分支数、未运行提示；`RunPanel` 分支时间线：每分支 状态/耗时/行数/打开结果/重跑/取消；底部可跑未选分支 | 只有一张执行历史表（时间/标签/状态/行数/耗时/摘要）+ 清空按钮 | ⏳ 运行面板（分支）与执行历史对话框分离未做 |
@@ -162,7 +162,7 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | # | 项 | Tauri v0.8.10 | CPUI 修改前 | 状态 / 本轮处置 |
 |---|---|---|---|---|
 | 7.1 | 面板顺序 / 快捷键 | `版本控制(Alt1) / 数据概览(Alt2) / 管道变量(Alt3) / AI(Alt4)` | `概览 / 版本 / 血缘 / 变量` | ✅ 改为 `版本 / 概览 / 变量 / 血缘`（前三项与 React 一致；AI 未迁移，血缘为原生额外项排末位） |
-| 7.2 | 外壳 | 贴右整列：`mt-9 h-[calc(100%-2.25rem)] border-l border-border-soft`，无圆角/无卡片描边；宽度默认 320（280–420 可拖） | 两张独立圆角 12 描边卡片：320 面板 + 40 竖栏，gap 6 | ◐ 去掉圆角描边、贴右无 gap、加 1px 柔边（前景 8%）；拖拽调宽 ⏳ |
+| 7.2 | 外壳 | 贴右整列：`mt-9 h-[calc(100%-2.25rem)] border-l border-border-soft`，无圆角/无卡片描边；宽度默认 320（280–420 可拖） | 两张独立圆角 12 描边卡片：320 面板 + 40 竖栏，gap 6 | ◐ 去掉圆角描边、贴右无 gap、加 1px 柔边（前景 8%）；**左侧 4px 拖拽条可调宽 280–420（默认 320），宽度持久化到 `data/panel-state.json`**；面板内部头部对齐 ⏳ |
 | 7.3 | 竖栏 | 40px 宽，`bg-muted/40 border-l border-border-soft py-1.5 gap-0.5`；每项 28×28 圆角 6 **图标**（History / Table2 / Braces / Bot），选中 `bg-primary/12 text-primary`，未选中 muted-foreground hover accent/foreground；左侧 Tooltip | 40px 圆角卡片，文字按钮（单字「概/版/缘/量」），选中 primary 实底 | ✅ 40px `bg-muted/40` 栏；28×28 图标按钮（History / Table / Braces / GitBranch），选中 accent 12% 洗涤 + accent 图标，hover muted，左侧 Tooltip |
 | 7.4 | 面板头部 | 各面板自带标题栏（如版本控制有保存版本按钮 + 关闭、概览含刷新等），不是统一的 heading+× | 统一 `heading + × outline` 行 | ⏳ 面板内部头部未逐一对齐 |
 | 7.5 | 版本控制面板 | 时间线（当前版本标记、保存版本主按钮、恢复/删除/标签/重命名/清空） | 版本列表卡片（恢复/删除等基础操作） | ⏳ 结构差异见后续 |
@@ -322,12 +322,20 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 设置新分组 | `SettingsGroup` 从 6 组扩为 7 组，新增「窗口与通知」：关闭时最小化到托盘（`SettingsValues.minimize_to_tray`，读写 `AppConfig.minimize_to_tray`）与执行完成通知（从「运行」组移入）；恢复默认同步包含该字段。 |
 | 验证 | `cargo build --offline -p easycsv-app` 通过；`cargo test --offline -p easycsv-app` **69 passed**。 |
 
+**第七轮（停靠状态持久化与 ViewDock 调宽，2026-12-27 续）**
+
+| 范围 | 落地内容 |
+|---|---|
+| 面板状态持久化 | 新增 `panel_state.rs`：读写 `data/panel-state.json`（`bottomDock.open/height/maximized`、`viewDock.panel/width`）；`NativeApp::new` 启动恢复，`NativeApp::ui` 结束时检测变化（拖拽中不写盘）并自动保存；2 个单测（往返解析 + 非法 JSON 回退默认）。 |
+| ViewDock 拖拽调宽 | `Workbench` 新增 `view_width`（默认 320）与 `view_drag_start`；`render_view_dock` 左侧新增 4px 拖拽条（hover accent/22，水平缩放光标），拖动调整宽度 280..420 并实时重排右侧面板。 |
+| 验证 | `cargo build --offline -p easycsv-app` 通过；`cargo test --offline -p easycsv-app` **71 passed**；`pnpm check:index` 通过。 |
+
 **已知取舍 / 遗留（第五轮后，P2 剩余）**
 
 1. 多分支结果 tab / 分支选择器（原生目前单分支数据结构）、日志导出/打开日志目录/历史入口、结果错误 danger 卡片、运行面板分支时间线；
 2. 设置分组卡片（外层组容器）、左侧搜索/滚动联动、剩余缺失分组（插件/AI/维护与数据）与控件形态统一；
 3. 命令面板匹配字符高亮；画布交换鼠标键/锁定/整理/右键菜单；步骤节点重命名与执行状态描边；输入节点列头右键与改名；简易模式列右键操作；
-4. 视图面板内部头部（版本控制时间线、数据概览卡片化）、AI 面板；停靠栏高度/开关持久化。
+4. 视图面板内部头部（版本控制时间线、数据概览卡片化）、AI 面板。
 
 ---
 

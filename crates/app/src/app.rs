@@ -1400,6 +1400,7 @@ pub struct NativeApp {
   help_open: bool,
   export_dialog_tab: Option<String>,
   auto_export_tab: Option<String>,
+  panel_state: crate::panel_state::PanelState,
 }
 
 impl NativeApp {
@@ -1412,6 +1413,14 @@ impl NativeApp {
       .max_concurrent_runs
       .unwrap_or(crate::workbench::DEFAULT_MAX_CONCURRENT as u32) as usize;
     let mut wb = Workbench::new(max_concurrent);
+    // Restore the remembered dock layout (bottom dock open/height/maximized
+    // and the active right-side view panel) from `data/panel-state.json`.
+    let initial_panel = crate::panel_state::load();
+    wb.dock_open = initial_panel.dock_open;
+    wb.dock_height = initial_panel.dock_height;
+    wb.dock_maximized = initial_panel.dock_maximized;
+    wb.view_panel = initial_panel.view_panel;
+    wb.view_width = initial_panel.view_width;
     wb.set_no_headers(no_headers);
     let last_convert = easycsv_core::config::get_convert_last_record()
       .and_then(|json| LastConvertRecord::from_json(&json));
@@ -1462,6 +1471,7 @@ impl NativeApp {
       help_open: false,
       export_dialog_tab: None,
       auto_export_tab: None,
+      panel_state: initial_panel,
     }
   }
 
@@ -3656,6 +3666,21 @@ impl App for NativeApp {
     if let Some(tab_id) = auto_export_ready {
       self.auto_export_tab = None;
       self.show_export_dialog(ui, &tab_id, locale);
+    }
+
+    let current_panel = crate::panel_state::PanelState {
+      dock_open: self.wb.dock_open,
+      dock_height: self.wb.dock_height,
+      dock_maximized: self.wb.dock_maximized,
+      view_panel: self.wb.view_panel,
+      view_width: self.wb.view_width,
+    };
+    if current_panel != self.panel_state
+      && self.wb.dock_drag_start.is_none()
+      && self.wb.view_drag_start.is_none()
+    {
+      self.panel_state = current_panel.clone();
+      crate::panel_state::save(&current_panel);
     }
 
     // Keep polling while background tasks or any tab run is active.

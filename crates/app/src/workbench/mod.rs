@@ -352,6 +352,10 @@ pub struct Workbench {
   pub dock_drag_start: Option<(f32, f32)>,
   pub simple_mode: bool,
   pub view_panel: Option<ViewPanel>,
+  /// ViewDock width (default 320, drag range 280..420).
+  pub view_width: f32,
+  /// Active ViewDock resize drag: `(pointer_x_at_press, width_at_press)`.
+  pub view_drag_start: Option<(f32, f32)>,
   pub view_text_focused: bool,
   next_tab_id: u64,
   next_run_seq: u64,
@@ -459,6 +463,8 @@ impl Workbench {
       dock_drag_start: None,
       simple_mode: false,
       view_panel: None,
+      view_width: 320.0,
+      view_drag_start: None,
       view_text_focused: false,
       next_tab_id: 1,
       next_run_seq: 1,
