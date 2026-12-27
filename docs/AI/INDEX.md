@@ -91,7 +91,7 @@ Easy CSV 是一个基于 **Tauri v2** 的桌面应用,提供可视化界面来�
 | `crates/app/src/theme.rs` / `i18n.rs` | 暖色纸面亮暗主题 token / 原生壳中英文表（含 M1/M2 画布与 M3 工作台/ViewDock 文案） |
 | `src-tauri/src/lib.rs` | 旧版 Tauri 壳：Batch B（ai/ai_memory/plugin_install/update）仍在 `src-tauri/src/`；其余模块 `pub use easycsv_core::*` |
 | `src-tauri/src/commands/sink.rs` | `TauriSink`：把 `CoreEvent` 按原事件名与 JSON payload 发给旧版前端 |
-| `.github/workflows/native.yml` | Native CI：core 单测 + 原生 app check（三平台）+ 旧 Tauri 壳测试/check |
+| `.github/workflows/native.yml` | Native CI (仅推送 tag 或手动触发, 普通提交不编译): core 单测 + 原生 app check（三平台）+ 旧 Tauri 壳测试/check |
 
 ### CLI 插件 (`plugins/`)
 

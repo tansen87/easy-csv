@@ -1,26 +1,11 @@
 name: Native
 
 on:
+  # Tag pushes only: regular branch commits must not trigger a build.
+  # Use "Run workflow" from the Actions tab for a manual check.
   push:
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rustfmt.toml"
-      - "crates/**"
-      - "src-tauri/src/**"
-      - "src-tauri/Cargo.toml"
-      - "src-tauri/Cargo.lock"
-      - ".github/workflows/native.yml"
-  pull_request:
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rustfmt.toml"
-      - "crates/**"
-      - "src-tauri/src/**"
-      - "src-tauri/Cargo.toml"
-      - "src-tauri/Cargo.lock"
-      - ".github/workflows/native.yml"
+    tags:
+      - "*"
   workflow_dispatch:
 
 jobs:
