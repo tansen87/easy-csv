@@ -47,7 +47,7 @@ pub fn render_table(ui: &mut Ui<'_>, headers: &[String], rows: &[Vec<String>], l
     .show(|row, index| {
       if let Some(cells) = rows.get(index) {
         for cell in cells {
-          row.text(cell);
+          row.text(cell).text_size(12.5);
         }
       }
     });
@@ -269,10 +269,12 @@ pub fn render_bottom_dock(
             .text_input(log_search)
             .placeholder(t(locale, "log_search_placeholder"))
             .w(150.0);
+          let has_logs = !tabs[tab_idx].logs.is_empty();
           if ui
             .button(t(locale, "log_copy"))
             .small()
             .outline()
+            .disabled(!has_logs)
             .tooltip(t(locale, "log_copy_tip"))
             .clicked()
           {
@@ -282,6 +284,7 @@ pub fn render_bottom_dock(
             .button(t(locale, "log_clear"))
             .small()
             .outline()
+            .disabled(!has_logs)
             .tooltip(t(locale, "log_clear_tip"))
             .clicked()
           {
@@ -291,6 +294,7 @@ pub fn render_bottom_dock(
             .button(t(locale, "log_export"))
             .small()
             .outline()
+            .disabled(!has_logs)
             .tooltip(t(locale, "log_export_tip"))
             .clicked()
           {

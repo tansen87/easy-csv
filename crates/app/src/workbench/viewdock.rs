@@ -687,10 +687,22 @@ pub fn render_view_dock(
                     .rounded(8)
                     .border(1.0, theme.border)
                     .children(|ui| {
-                      ui.row().w_fill().items_center().children(|ui| {
-                        ui.text(format_args!("{{{{{}}}}}", name))
-                          .font_medium()
-                          .text_color(theme.foreground);
+                      ui.row().w_fill().items_center().gap(6.0).children(|ui| {
+                        ui.container(
+                          Style::row()
+                            .h(20.0)
+                            .px(5.0)
+                            .items_center()
+                            .rounded(4.0)
+                            .bg(theme.muted.alpha(0.60)),
+                        )
+                        .children(|ui| {
+                          ui.text(format_args!("{{{{{}}}}}", name))
+                            .mono()
+                            .text_size(11.5)
+                            .font_medium()
+                            .text_color(theme.foreground);
+                        });
                         ui.spacer();
                         ui.text(format!("{} · {}", command, param))
                           .text_sm()

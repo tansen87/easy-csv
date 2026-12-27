@@ -2620,6 +2620,27 @@ impl FlowState {
         }
       }
 
+      // 2px run progress rail along the top edge (React canvas run progress
+      // bar): accent while running, success on completion, danger on failure.
+      let run_rail = match self.run_state {
+        RunVisualState::Running => Some(theme.accent.alpha(0.75)),
+        RunVisualState::Success => Some(theme.success),
+        RunVisualState::Error => Some(theme.danger),
+        RunVisualState::Idle => None,
+      };
+      if let Some(color) = run_rail {
+        ui.container(
+          Style::row()
+            .absolute()
+            .left(0.0)
+            .right(0.0)
+            .top(0.0)
+            .h(2.0)
+            .bg(color),
+        )
+        .children(|_| {});
+      }
+
       // Right-click context menu (canvas or step node), drawn above all
       // overlays. Clicks inside its rect are excluded from canvas gestures.
       if let Some(menu) = self.context_menu.clone() {

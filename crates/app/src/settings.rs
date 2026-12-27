@@ -576,10 +576,15 @@ pub fn render_settings_dialog(
         ui.column().fill().gap(8.0).children(|ui| {
           // React layout: directory on the left, search + scrolling content
           // in the right column.
-          ui.text_input(&mut state.search)
+          let mut search_input = ui
+            .text_input(&mut state.search)
             .placeholder(t(locale, "settings_search_placeholder"))
-            .w_fill()
-            .response();
+            .w_fill();
+          // React SettingsDialog focuses the search box when opened.
+          if state.recording.is_none() {
+            search_input = search_input.autofocus();
+          }
+          let _ = search_input.response();
           ui.scroll().w_fill().fill().gap(10.0).children(|ui| {
             render_groups(
               ui,

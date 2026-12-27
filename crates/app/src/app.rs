@@ -2541,19 +2541,21 @@ impl App for NativeApp {
             } else {
               theme.foreground.alpha(0.12)
             };
+            let mut bar_style = Style::row()
+              .w(search_w)
+              .h(26.0)
+              .pl(10.0)
+              .pr(6.0)
+              .gap(8.0)
+              .items_center()
+              .rounded(7.0)
+              .bg(theme.background)
+              .border(1.0, border);
+            if palette_open_now {
+              bar_style = bar_style.ring(2.0, theme.accent.alpha(0.12));
+            }
             let mut field_resp: Option<Response> = None;
-            ui.container(
-              Style::row()
-                .w(search_w)
-                .h(26.0)
-                .pl(10.0)
-                .pr(6.0)
-                .gap(8.0)
-                .items_center()
-                .rounded(7.0)
-                .bg(theme.background)
-                .border(1.0, border),
-            )
+            ui.container(bar_style)
             .children(|ui| {
               ui.text("›").mono().text_size(13.0).text_color(theme.accent);
               let resp = ui
@@ -2761,7 +2763,7 @@ impl App for NativeApp {
                 if active {
                   s
                 } else {
-                  s.bg(theme.muted.alpha(0.60))
+                  s.bg(theme.accent.alpha(0.10))
                 }
               })
               .children_with_response(|ui| {
