@@ -2057,6 +2057,8 @@ impl App for NativeApp {
     let mut export_clicked_tab: Option<String> = None;
     let mut simple_actions = SimpleActions::default();
     let mut clear_history = false;
+    let mut export_logs_text: Option<String> = None;
+    let mut open_logs_dir_clicked = false;
     let mut view_toggle: Option<ViewPanel> = None;
     let mut view_actions = ViewDockActions::default();
     let mut open_convert_menu = false;
@@ -3006,6 +3008,12 @@ impl App for NativeApp {
                 if dock_actions.export_request {
                   export_clicked_tab = Some(self.wb.tabs[active_idx].id.clone());
                 }
+                if dock_actions.export_logs {
+                  export_logs_text = Some(dock_actions.export_log_text.clone());
+                }
+                if dock_actions.open_logs_dir {
+                  open_logs_dir_clicked = true;
+                }
               }
             } else {
               render_empty_state(
@@ -3625,6 +3633,41 @@ impl App for NativeApp {
     }
     if clear_history {
       self.tasks.clear_history();
+    }
+    if let Some(text) = export_logs_text {
+      let dir = easycsv_core::config::get_resources_dir()
+        .join("data")
+        .join("logs");
+      let stamp = crate::workbench::now_local_string()
+        .replace([':', ' '], "-");
+      let path = dir.join(format!("export-{stamp}.log"));
+      let saved = std::fs::create_dir_all(&dir)
+        .and_then(|_| std::fs::write(&path, text))
+        .is_ok();
+      let message = if saved {
+        format!("{}: {}", t(locale, "log_exported"), path.display())
+      } else {
+        t(locale, "log_export_failed").to_string()
+      };
+      self.notice = Some(message);
+    }
+    if open_logs_dir_clicked {
+      let dir = easycsv_core::config::get_resources_dir()
+        .join("data")
+        .join("logs");
+      let _ = std::fs::create_dir_all(&dir);
+      #[cfg(target_os = "windows")]
+      {
+        let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+      }
+      #[cfg(target_os = "macos")]
+      {
+        let _ = std::process::Command::new("open").arg(&dir).spawn();
+      }
+      #[cfg(all(unix, not(target_os = "macos")))]
+      {
+        let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+      }
     }
     if let Some((tab_id, path, delimiter)) = view_actions.load_profile {
       self.tasks.load_profile(tab_id, path, delimiter);

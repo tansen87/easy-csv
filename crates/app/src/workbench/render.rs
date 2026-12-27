@@ -44,6 +44,12 @@ pub struct DockActions {
   pub clear_history: bool,
   /// Export CSV requested from the result tab's header meta.
   pub export_request: bool,
+  /// Save the current log text to `data/logs/export-*.log`.
+  pub export_logs: bool,
+  /// Text captured when `export_logs` was requested.
+  pub export_log_text: String,
+  /// Open the `data/logs` directory in the system file manager.
+  pub open_logs_dir: bool,
 }
 
 pub fn render_bottom_dock(
@@ -254,6 +260,27 @@ pub fn render_bottom_dock(
             .clicked()
           {
             clear_logs = true;
+          }
+          if ui
+            .button(t(locale, "log_export"))
+            .small()
+            .outline()
+            .tooltip(t(locale, "log_export_tip"))
+            .clicked()
+          {
+            actions.export_logs = true;
+            actions.export_log_text = log_copy_text.clone();
+          }
+          if ui
+            .button("")
+            .icon(IconName::FolderOpen)
+            .small()
+            .ghost()
+            .icon_only()
+            .tooltip(t(locale, "log_open_dir_tip"))
+            .clicked()
+          {
+            actions.open_logs_dir = true;
           }
         }
         ui.spacer();
