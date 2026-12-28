@@ -1,6 +1,8 @@
+mod ai_parse;
 mod app;
 mod expression;
 mod flow;
+mod history_dialog;
 mod i18n;
 mod panel_state;
 mod recent;

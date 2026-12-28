@@ -696,12 +696,31 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 滚轮穿透修复 | 画布 stack 下方的 low/canvas.rs 原先以整个 canvas rect 判断 inside_canvas，而底部停靠栏（日志/结果/运行）是覆盖在画布上的浮层，导致在日志列表滚动滚轮时全局 ui.input().scroll 仍触发画布缩放。现将画布可交互区域限制为 y ∈ [36, canvas_h - bottom_inset]：顶部排除 36px 悬浮标签条，底部排除当前停靠栏高度（含拖高/最大化后的高度），与 Tauri DOM 浮层拦截指针/滚轮事件一致；画布本身滚轮缩放、节点拖拽与手势不受影响。 |
 | 验证 | cargo test --offline -p easycsv-app **75 passed**；实机在日志区滚动滚轮后画布缩放保持 100%，在画布空白处滚轮缩放正常变化到 67%。 |
 
+**第五十九轮（命令面板鼠标悬停高亮，2026-12-27 续）**
+
+| 范围 | 落地内容 |
+|---|---|
+| 悬停命中 | 修复两个问题：① CPUI 滚动区域会捕获 hit-test 热区，列表行 ow_resp.hovered() 在 ui.scroll() 内恒为 false，改为用上一帧行矩形 + 面板列表视口矩形（扣除标题/输入头部 35/79px）手动做指针命中；② 原先悬停写入 palette_selected 后又被键盘计算的局部 selected 覆盖，改为先合并悬停结果再统一写回。 |
+| 交互语义 | 对齐 React CommandPalette：只有指针真实移动时才跟随悬停切换高亮行；FlowState.palette_pointer 记录上次有效指针（键盘帧 CPUI 可能不回报指针，保持旧值不视为移动），方向键导航后静止光标不会抢回选中；打开/关闭/清空查询时重置指针；悬停切换后 equest_repaint() 刷新 accent 浅底 + 左侧 2px 指示条。 |
+| 验证 | cargo test --offline -p easycsv-app **75 passed**；实机打开命令面板将鼠标移到 hist 行，高亮与左侧指示条跟随到 hist；保持光标不动按 ↓，高亮移动到 plot 且不被静止光标抢回。 |
+
+**第六十轮（完整功能迁移：AI 面板 + API Key、插件清单/安装/卸载、执行历史，2026-12-28）**
+
+| 范围 | 落地内容 |
+|---|---|
+| AI 对话面板 | 新增 `crates/app/src/ai_parse.rs`（```json 对象/数组、编号多对象、带 `suggestion`/`commands`/`clarification` 响应解析，5 个单测）；`AiPanelState` 扩展会话标题、时间线、反馈/纠正、澄清、滚动标记、输入聚焦等状态；`Workbench` 增加 `sync_ai_config`/`start_ai_send`/`apply_ai_delta`/`apply_ai_finished`/`apply_ai_commands`/`apply_ai_sessions`/`apply_ai_session_loaded`/`new_ai_session` 等；`viewdock.rs` AI 分支全量重写：40px 头部（Cpu 图标、标题/已用 tokens、会话列表、清空、关闭）、欢迎态、用户右/助手左气泡与头像、时间线、复制/赞/踩、负反馈纠正模态、澄清选项、无 Key 提示+打开设置、有 Key 时 72px textarea + Send 按钮；左侧 160px 会话覆盖层（今天/昨天/更早分组、新建、重命名、删除确认、加载历史）；响应命令可写入画布节点并填参；i18n 按 v0.8.10 补齐。实机验证无 Key 态、会话列表、配置 Key 后发送（错误气泡正常显示）、自动生成标题「删除重复行」、会话列表出现「今天 · 删除重复行 · 14:02 · 2」。 |
+| 设置 · AI 与 API Key | `settings.rs` AI 分组按 v0.8.10 重写：服务提供商/模型 select（200px，内置 DeepSeek/Qwen/GLM 模型表），切换服务商重置模型/接口并异步加载对应 Key；自定义提供商折叠面板（名称/Base URL/模型列表增删，写回 `ai_models`）；API Key 密码输入（可显隐）+ 保存/清除显式按钮 + 状态行（加载/有未保存更改/API Key 已保存/尚未配置）+ 内置服务商「获取API令牌」「查询余额」外链；保存/清除/配置变更后刷新 Workbench AI 缓存。 |
+| 设置 · 插件清单 / 安装 / 卸载 | 插件分组重写：标题行显示 installed/total、打开插件目录、刷新；首次进入自动加载清单；错误横幅（重试/取消）、stale 提示、加载/空态；动态插件行（已安装/未安装、版本、大小、下载/取消/更新/打开主页/打开目录/卸载按钮，下载进度与取消状态）；下载加速前缀 200px 输入 + 保存 + 清除；卸载确认改为外层 absolute overlay 模态（380/400 宽、取消/ danger 确认）。实机验证插件清单加载为 1/3（xan 已安装 · 17.6 MB；DuckDB 未安装 · v1.5.6 · 35.3 MB；pinyin 未安装 · v0.1.0 · 1.2 MB），下载按钮与前缀输入/还原正常。 |
+| 执行历史对话框 | `crates/app/src/history_dialog.rs` 重写：可拖动头部（搜索框与右侧按钮区排除，窗口内保留 80px 可见）、672×80vh 面板、搜索过滤（tabName/tabId/versionId/statusLabel/startedAt）、56px 行、选中展开（accent 左边条 + 耗时/版本/列数/行数/大小五列 + 输出预览）；`HistoryRecord` 新增 `pipeline_snapshot_hash`/`version_id`，`OutputSummary` 记录 columns/rows/bytes/preview，运行结束时从分支结果汇总并写入历史；`TabState.current_version_id` 随保存/恢复/删除版本维护；旧版纯文本记录回退显示。实机运行 dedup 生成第 3 条记录：摘要 217 行，展开显示 162 ms / 列 5 / 行 217 / 7.6 KB / 输出预览前 3 行；旧记录仍回退显示。 |
+| 修复 | ① 设置对话框为 drawn-out absolute overlay，CPUI 会按帧清理 dialog key 导致打开约 2 帧后消失（表现为 AI 面板「打开设置」按钮无响应）；改为每帧刷新 `ui.open_dialog(SETTINGS_DIALOG_KEY)`，并把 AI 面板的打开设置延迟到下一帧设置渲染前执行。② `settings.rs` 左侧目录误用 `.fill()` 横向拉伸到 345px 挤压右列（API Key 说明竖排换行）；改为固定 176px + `h_fill()`。③ AI 会话覆盖层 `muted/30` 半透明透出底部标题，改为不透明 `muted`。 |
+| 验证 | `cargo test --offline -p easycsv-app` **82 passed**；实机全流程验收：AI 面板无 Key/有 Key 发送与会话列表、设置 AI 布局与 API Key 未保存/保存状态、插件清单与下载前缀、执行历史搜索外展开/新记录预览/旧记录回退、关闭设置再打开正常。测试结束后已恢复 `target/debug/data/config.db` 备份并确认 `ai_api_keys` 为空。 |
+
 **已知取舍 / 遗留（第五轮后，P2 剩余）**
 
 1. 多分支细节收尾：按标签页分组的运行菜单与并发提示、运行面板分支时间线与每分支重跑/取消、分支页签显示分支行数与小步骤链；
 2. 设置分组滚动联动等细节；
 3. 输入节点列头右键与改名；简易模式列右键操作；命令面板非连续子序列模糊命中高亮；手势提示键帽绘制；
-4. 视图面板内部（版本控制当前版本标记/标签/重命名/清空、数据概览排序/唯一值/示例统计）、管道变量添加/删除、AI 面板。
+4. 视图面板内部（版本控制当前版本标记/标签/重命名/清空、数据概览排序/唯一值/示例统计）、管道变量添加/删除；AI 面板已在第六十轮完成，但真实联网对话/命令执行与插件实际安装下载仍待有网环境实机复验。
 
 ---
 

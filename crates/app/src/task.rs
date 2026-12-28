@@ -83,6 +83,33 @@ pub enum AppEvent {
     manual: bool,
     result: Result<UpdateInfo, String>,
   },
+  PluginCatalogLoaded(Result<easycsv_core::plugin_catalog::CatalogView, String>),
+  PluginProgress(easycsv_core::plugin_install::PluginProgress),
+  PluginInstallFinished {
+    name: String,
+    result: Result<easycsv_core::plugins::PluginStatus, String>,
+  },
+  PluginUninstalled {
+    name: String,
+    result: Result<(), String>,
+  },
+  AiKeyLoaded {
+    provider: String,
+    result: Result<String, String>,
+  },
+  AiStreamDelta {
+    request_id: u64,
+    delta: String,
+  },
+  AiChatFinished {
+    request_id: u64,
+    result: Result<easycsv_core::ai::AIResponse, String>,
+  },
+  AiSessionsLoaded(Result<String, String>),
+  AiSessionLoaded {
+    session_id: String,
+    result: Result<String, String>,
+  },
 }
 
 /// Single-shot file tool jobs (M4 remaining tools) executed off the UI thread.
@@ -480,6 +507,185 @@ impl TaskEngine {
   }
 
   /// Manual check ignores the daily limit but still records today's date.
+  pub fn load_plugin_catalog(&mut self, refresh: bool) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::plugin_catalog::get_plugin_catalog(if refresh {
+        Some(true)
+      } else {
+        None
+      })
+      .await;
+      let _ = tx.send(AppEvent::PluginCatalogLoaded(result));
+    });
+  }
+
+  pub fn install_plugin(&mut self, name: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let progress_tx = tx.clone();
+      let result =
+        easycsv_core::plugin_install::install_plugin(&name, move |progress| {
+          let _ = progress_tx.send(AppEvent::PluginProgress(progress));
+        })
+        .await;
+      let _ = tx.send(AppEvent::PluginInstallFinished { name, result });
+    });
+  }
+
+  pub fn cancel_plugin_install(&mut self, name: String) {
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::plugin_install::cancel_plugin_install(&name).await;
+    });
+  }
+
+  pub fn uninstall_plugin(&mut self, name: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::plugin_install::uninstall_plugin(&name).await;
+      let _ = tx.send(AppEvent::PluginUninstalled { name, result });
+    });
+  }
+
+  /// Load the saved (encrypted) API key for one AI provider.
+  pub fn load_ai_key(&mut self, provider: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result =
+        easycsv_core::config::load_api_key(provider.clone()).await;
+      let _ = tx.send(AppEvent::AiKeyLoaded { provider, result });
+    });
+  }
+
+  pub fn save_ai_key(&mut self, provider: String, api_key: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let saved = easycsv_core::config::save_api_key(
+        provider.clone(),
+        api_key.clone(),
+      )
+      .await;
+      let result = match saved {
+        Ok(()) => Ok(api_key),
+        Err(error) => Err(error),
+      };
+      let _ = tx.send(AppEvent::AiKeyLoaded { provider, result });
+    });
+  }
+
+  pub fn delete_ai_key(&mut self, provider: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let deleted = easycsv_core::config::delete_api_key(provider.clone()).await;
+      let result = match deleted {
+        Ok(()) => Ok(String::new()),
+        Err(error) => Err(error),
+      };
+      let _ = tx.send(AppEvent::AiKeyLoaded { provider, result });
+    });
+  }
+
+  pub fn ai_chat(
+    &mut self,
+    request_id: u64,
+    request: easycsv_core::ai::AIRequest,
+  ) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let delta_tx = tx.clone();
+      let callback = move |event: &easycsv_core::ai::AIStreamEvent| {
+        if let Some(delta) = &event.delta {
+          if !delta.is_empty() {
+            let _ = delta_tx.send(AppEvent::AiStreamDelta {
+              request_id,
+              delta: delta.clone(),
+            });
+          }
+        }
+      };
+      let result = easycsv_core::ai::call_ai(&request, Some(Box::new(callback))).await;
+      let _ = tx.send(AppEvent::AiChatFinished { request_id, result });
+    });
+  }
+
+  pub fn list_ai_sessions(&mut self) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let result = easycsv_core::ai_memory::list_ai_sessions(Some(40)).await;
+      let _ = tx.send(AppEvent::AiSessionsLoaded(result));
+    });
+  }
+
+  pub fn load_ai_session(&mut self, session_id: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let id = session_id.clone();
+      let result = easycsv_core::ai_memory::load_ai_session(session_id).await;
+      let _ = tx.send(AppEvent::AiSessionLoaded {
+        session_id: id,
+        result,
+      });
+    });
+  }
+
+  pub fn save_ai_session(
+    &mut self,
+    session_id: String,
+    title: String,
+    messages: String,
+  ) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::ai_memory::save_ai_session(session_id, title, messages).await;
+      let result = easycsv_core::ai_memory::list_ai_sessions(Some(40)).await;
+      let _ = tx.send(AppEvent::AiSessionsLoaded(result));
+    });
+  }
+
+  pub fn rename_ai_session(&mut self, session_id: String, title: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::ai_memory::rename_ai_session(session_id, title).await;
+      let result = easycsv_core::ai_memory::list_ai_sessions(Some(40)).await;
+      let _ = tx.send(AppEvent::AiSessionsLoaded(result));
+    });
+  }
+
+  pub fn delete_ai_session(&mut self, session_id: String) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::ai_memory::delete_ai_session(session_id).await;
+      let result = easycsv_core::ai_memory::list_ai_sessions(Some(40)).await;
+      let _ = tx.send(AppEvent::AiSessionsLoaded(result));
+    });
+  }
+
+  /// Persist one thumbs-up / thumbs-down record (best effort, no event).
+  pub fn save_ai_feedback(&self, feedback: String) {
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::ai_memory::save_feedback(feedback).await;
+    });
+  }
+
+  /// Persist a correction rule derived from a negative feedback dialog.
+  pub fn save_ai_correction(&self, correction: String) {
+    self.runtime.spawn(async move {
+      let _ = easycsv_core::ai_memory::save_correction(correction).await;
+    });
+  }
+
   pub fn check_update_now(&mut self, source: String, current_version: String) {
     self.pending += 1;
     let tx = self.tx.clone();
@@ -884,7 +1090,12 @@ impl TaskEngine {
     while let Ok(event) = self.rx.try_recv() {
       // Progress notifications ride the same channel but do not complete the
       // parent background task (scan/convert/run).
-      if !matches!(event, AppEvent::ConvertProgress(_)) {
+      if !matches!(
+        event,
+        AppEvent::ConvertProgress(_)
+          | AppEvent::PluginProgress(_)
+          | AppEvent::AiStreamDelta { .. }
+      ) {
         self.pending = self.pending.saturating_sub(1);
       }
       out.push(event);

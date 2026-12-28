@@ -4,7 +4,9 @@ use cpui::{Align, CursorIcon, IconName, Style, TableColumn, Ui};
 
 use crate::flow::NodeId;
 use crate::i18n::{Locale, t};
-use crate::workbench::{DockTab, HistoryRecord, LogFilter, LogLevel, Workbench, one_line};
+use crate::workbench::{
+  DockTab, HistoryRecord, LogFilter, LogLevel, OutputSummary, Workbench, one_line,
+};
 
 pub fn render_table(ui: &mut Ui<'_>, headers: &[String], rows: &[Vec<String>], locale: Locale) {
   let numeric: Vec<bool> = headers
@@ -74,7 +76,8 @@ pub struct DockActions {
   pub export_logs: bool,
   /// Text captured when `export_logs` was requested.
   pub export_log_text: String,
-  /// Open the `data/logs` directory in the system file manager.
+  /// Open the standalone execution-history dialog (log header "history").
+  pub open_history: bool,
   pub open_logs_dir: bool,
 }
 
@@ -308,7 +311,7 @@ pub fn render_bottom_dock(
             .tooltip(t(locale, "log_history_tip"))
             .clicked()
           {
-            pick_tab = Some(DockTab::Runs);
+            actions.open_history = true;
           }
           if ui
             .button("")
@@ -820,7 +823,15 @@ fn render_runs(ui: &mut Ui<'_>, history: &[HistoryRecord], locale: Locale) -> bo
         row.text(history_status_label(locale, &record.status));
         row.text(record.rows.to_string());
         row.text(format!("{:.1}ms", record.duration_ms as f64));
-        row.text(&record.output_summary);
+        if let Some(summary) = OutputSummary::parse(&record.output_summary) {
+          row.text(format!(
+            "{} {}",
+            summary.rows,
+            t(locale, "history_rows_unit")
+          ));
+        } else {
+          row.text(&record.output_summary);
+        }
       }
     });
   clear

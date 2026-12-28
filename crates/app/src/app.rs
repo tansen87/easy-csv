@@ -15,6 +15,9 @@ use crate::expression::{
   render_expression_dialog,
 };
 use crate::flow::{FlowFileInfo, FlowState, Tool};
+use crate::history_dialog::{
+  HISTORY_DIALOG_KEY, HistoryDialogAction, HistoryDialogState, render_history_dialog,
+};
 use crate::i18n::{Language, Locale, t};
 use crate::settings::{SETTINGS_DIALOG_KEY, SettingsAction, SettingsState, render_settings_dialog};
 use crate::shortcuts::{ShortcutAction, ShortcutMap, combo_to_shortcut};
@@ -841,7 +844,8 @@ fn render_command_palette(
   }
 
   let mut clicked_item: Option<usize> = None;
-  let mut hovered_item: Option<usize> = None;
+  let mut row_rects: Vec<(usize, Rect)> = Vec::new();
+  let mut panel_rect = Rect::new(0.0, 0.0, 0.0, 0.0);
   let mut closed = false;
   let mut query_changed = false;
   let list_height = if rows.is_empty() {
@@ -863,15 +867,16 @@ fn render_command_palette(
       .children_with_response(|ui| {
         ui.container(Style::row().w_fill().pt(42.0).justify_center())
           .children(|ui| {
-            ui.container(
-              Style::column()
-                .w(620.0)
-                .rounded(12.0)
-                .bg(theme.surface)
-                .border(1.0, theme.border)
-                .shadow(36.0, 12.0, theme.foreground.alpha(0.20)),
-            )
-            .children_with_response(|ui| {
+            let ((), panel_resp) = ui
+              .container(
+                Style::column()
+                  .w(620.0)
+                  .rounded(12.0)
+                  .bg(theme.surface)
+                  .border(1.0, theme.border)
+                  .shadow(36.0, 12.0, theme.foreground.alpha(0.20)),
+              )
+              .children_with_response(|ui| {
               if with_input {
                 ui.row()
                   .w_fill()
@@ -880,7 +885,7 @@ fn render_command_palette(
                   .gap(8.0)
                   .items_center()
                   .children(|ui| {
-                    ui.text("›").mono().text_size(14.0).text_color(theme.accent);
+                    ui.text(">").mono().text_size(14.0).text_color(theme.accent);
                     let resp = ui
                       .text_input(&mut flow.palette_query)
                       .placeholder(t(locale, "palette_placeholder"))
@@ -1034,9 +1039,7 @@ fn render_command_palette(
                               .text_size(11.5)
                               .text_color(theme.muted_foreground);
                           });
-                        if row_resp.hovered() && hovered_item.is_none() {
-                          hovered_item = Some(item_idx);
-                        }
+                        row_rects.push((item_idx, row_resp.rect()));
                         if row_resp.clicked() && runnable {
                           clicked_item = Some(item_idx);
                         }
@@ -1074,20 +1077,54 @@ fn render_command_palette(
                     .text_color(theme.muted_foreground);
                 });
             });
+            panel_rect = panel_resp.rect();
           });
       });
     if backdrop.clicked() {
       closed = true;
     }
   });
+  // CPUI's scroll layer captures the hit-tested hot widget, so the rows inside
+  // `ui.scroll()` never report `hovered()`. React highlights whichever row the
+  // pointer is over (activeIndex follows mouse movement) — reproduce that from
+  // the rows' previous-frame rects, clipped to the list viewport, and only
+  // when the pointer actually moved so arrow-key navigation is not stolen by a
+  // still cursor.
+  let pointer = ui.input().pointer;
+  let pointer_moved = pointer.is_some() && pointer != flow.palette_pointer;
+  // CPUI only reports a pointer on frames that carried pointer input; keep the
+  // last known one across keyboard-only frames so a still cursor never counts
+  // as "moved" after an arrow key or a query change.
+  if pointer.is_some() {
+    flow.palette_pointer = pointer;
+  }
   if query_changed {
     flow.palette_selected = 0;
     return PaletteResult::None;
   }
-  if let Some(hovered) = hovered_item {
-    if hovered != selected {
-      flow.palette_selected = hovered;
-      ui.request_repaint();
+  if pointer_moved {
+    if let Some((px, py)) = pointer {
+      let header_h = if with_input { 79.0 } else { 35.0 };
+      let viewport_y = panel_rect.y + header_h;
+      let in_viewport = panel_rect.w > 0.0
+        && px >= panel_rect.x
+        && px <= panel_rect.x + panel_rect.w
+        && py >= viewport_y
+        && py <= viewport_y + list_height;
+      if in_viewport {
+        if let Some((index, _)) = row_rects.iter().find(|(_, rect)| {
+          rect.w > 0.0
+            && px >= rect.x
+            && px <= rect.x + rect.w
+            && py >= rect.y
+            && py <= rect.y + rect.h
+        }) {
+          if *index != selected {
+            selected = *index;
+            ui.request_repaint();
+          }
+        }
+      }
     }
   }
   if let Some(index) = clicked_item.or(picked) {
@@ -1813,6 +1850,10 @@ pub struct NativeApp {
   tab_rename: Option<(usize, String)>,
   about_open: bool,
   help_open: bool,
+  /// AI panel "Open settings": opened before the settings dialog renders on
+  /// the following frame (CPUI dialog keys are consumed per frame).
+  open_settings_from_ai: bool,
+  history_dialog: HistoryDialogState,
   export_dialog_tab: Option<String>,
   auto_export_tab: Option<String>,
   panel_state: crate::panel_state::PanelState,
@@ -1884,6 +1925,8 @@ impl NativeApp {
       tab_rename: None,
       about_open: false,
       help_open: false,
+      open_settings_from_ai: false,
+      history_dialog: HistoryDialogState::default(),
       export_dialog_tab: None,
       auto_export_tab: None,
       panel_state: initial_panel,
@@ -1968,9 +2011,22 @@ impl NativeApp {
             locale,
           );
         }
-        AppEvent::HistoryLoaded(result) => match result {
-          Ok(json) => {
-            if let Err(error) = self.wb.set_history_from_json(&json) {
+        AppEvent::HistoryLoaded(result) => {
+          self.history_dialog.loading = false;
+          match result {
+            Ok(json) => {
+              if let Err(error) = self.wb.set_history_from_json(&json) {
+                let idx = self.wb.active;
+                self.wb.log(
+                  &self.tasks,
+                  idx,
+                  LogLevel::Warn,
+                  format!("history: {}", one_line(&error)),
+                  None,
+                );
+              }
+            }
+            Err(error) => {
               let idx = self.wb.active;
               self.wb.log(
                 &self.tasks,
@@ -1981,18 +2037,9 @@ impl NativeApp {
               );
             }
           }
-          Err(error) => {
-            let idx = self.wb.active;
-            self.wb.log(
-              &self.tasks,
-              idx,
-              LogLevel::Warn,
-              format!("history: {}", one_line(&error)),
-              None,
-            );
-          }
-        },
+        }
         AppEvent::HistoryCleared(result) => {
+          self.history_dialog.loading = false;
           if result.is_ok() {
             self.wb.clear_history_local();
           } else if let Err(error) = result {
@@ -2103,6 +2150,60 @@ impl NativeApp {
             // Silent failures never interrupt the user (design 092).
             let _ = error_for_toast;
           }
+        }
+        AppEvent::PluginCatalogLoaded(result) => {
+          self.settings.apply_plugin_catalog(result);
+        }
+        AppEvent::PluginProgress(progress) => {
+          self.settings.plugin_progress(progress);
+        }
+        AppEvent::PluginInstallFinished { name, result } => {
+          let succeeded = result.is_ok();
+          let cancelled = matches!(
+            &result,
+            Err(error) if error == easycsv_core::plugin_install::CANCELLED_ERROR
+          );
+          self.settings.apply_plugin_install(name, result);
+          if succeeded {
+            self.settings.plugin_loading = true;
+            self.tasks.load_plugin_catalog(false);
+          }
+          if !cancelled {
+            self.tasks.check_xan();
+          }
+        }
+        AppEvent::PluginUninstalled { name, result } => {
+          let succeeded = result.is_ok();
+          self.settings.apply_plugin_uninstall(name, result);
+          if succeeded {
+            self.settings.plugin_loading = true;
+            self.tasks.load_plugin_catalog(false);
+            self.tasks.check_xan();
+          }
+        }
+        AppEvent::AiKeyLoaded { provider, result } => {
+          self.wb.apply_ai_key(provider.clone(), result.clone());
+          self.settings.apply_ai_key(provider, result);
+        }
+        AppEvent::AiStreamDelta { request_id, delta } => {
+          self.wb.apply_ai_delta(request_id, &delta);
+        }
+        AppEvent::AiChatFinished { request_id, result } => {
+          if let Some(payload) = self.wb.apply_ai_finished(request_id, result) {
+            self.tasks.save_ai_session(payload.0, payload.1, payload.2);
+          }
+        }
+        AppEvent::AiSessionsLoaded(result) => {
+          self.wb.apply_ai_sessions(result);
+          if let Some(session_id) = self.wb.take_pending_ai_load_session() {
+            self.tasks.load_ai_session(session_id);
+          }
+        }
+        AppEvent::AiSessionLoaded {
+          session_id,
+          result,
+        } => {
+          self.wb.apply_ai_session_loaded(&session_id, result);
         }
       }
     }
@@ -2540,6 +2641,11 @@ impl App for NativeApp {
             self.wb.dock_open = true;
           }
         }
+        ShortcutAction::ToggleAi => {
+          if has_file && !simple_mode {
+            view_toggle = Some(ViewPanel::Ai);
+          }
+        }
         _ => {}
       }
     }
@@ -2547,7 +2653,7 @@ impl App for NativeApp {
     if has_file && !simple_mode {
       let shortcuts = ui.input().shortcuts.clone();
       for (index, panel) in ViewPanel::ALL.iter().enumerate() {
-        let key = ['1', '2', '3', '4'][index];
+        let key = ['1', '2', '3', '4', '5'][index];
         if shortcuts.contains(&Shortcut::new(key).alt()) {
           view_toggle = Some(*panel);
         }
@@ -3078,6 +3184,15 @@ impl App for NativeApp {
           .children(|_| {});
 
         if let Some(panel) = view_toggle {
+          if panel == ViewPanel::Ai {
+            let opening = self.wb.view_panel != Some(ViewPanel::Ai);
+            if opening {
+              self.wb.ai.config_loaded = false;
+              self.wb.ai.key_loaded = false;
+              self.wb.ai.key_loading = false;
+              self.wb.ai.focus_input = true;
+            }
+          }
           self.wb.toggle_view_panel(panel);
         }
 
@@ -3367,6 +3482,15 @@ impl App for NativeApp {
                 if dock_actions.open_logs_dir {
                   open_logs_dir_clicked = true;
                 }
+                if dock_actions.open_history {
+                  self.history_dialog.open = true;
+                  self.history_dialog.search.clear();
+                  self.history_dialog.expanded = None;
+                  self.history_dialog.dragging = None;
+                  self.history_dialog.loading = true;
+                  self.tasks.load_history();
+                  ui.open_dialog(HISTORY_DIALOG_KEY);
+                }
               }
             } else {
               render_empty_state(
@@ -3577,6 +3701,12 @@ impl App for NativeApp {
       self.settings.open();
       ui.open_dialog(SETTINGS_DIALOG_KEY);
     }
+    if std::mem::take(&mut self.open_settings_from_ai) {
+      self.settings.open();
+      self.settings.group = crate::settings::SettingsGroup::Ai;
+      self.settings.search.clear();
+      ui.open_dialog(SETTINGS_DIALOG_KEY);
+    }
     let template_actions =
       render_templates_dialog(ui, &mut self.tools.templates, locale, active_running);
     for action in template_actions {
@@ -3694,6 +3824,56 @@ impl App for NativeApp {
           crate::recent::save(&self.recent_files);
           self.notice = Some(t(locale, "maintenance_recent_cleared").to_string());
         }
+        SettingsAction::LoadPluginCatalog(refresh) => {
+          self.settings.plugin_loading = !refresh || self.settings.plugin_view.is_none();
+          self.settings.plugin_refreshing = refresh;
+          self.tasks.load_plugin_catalog(refresh);
+        }
+        SettingsAction::InstallPlugin(name) => {
+          self.tasks.install_plugin(name);
+        }
+        SettingsAction::CancelPluginInstall(name) => {
+          self.tasks.cancel_plugin_install(name);
+        }
+        SettingsAction::UninstallPlugin(name) => {
+          self.tasks.uninstall_plugin(name);
+        }
+        SettingsAction::OpenPath(path) => {
+          self.tasks.reveal_paths(vec![path]);
+        }
+        SettingsAction::LoadAiKey(provider) => {
+          self.tasks.load_ai_key(provider);
+        }
+        SettingsAction::SaveAiKey(provider, api_key) => {
+          self.wb.ai.config_loaded = false;
+          self.wb.ai.key_loaded = false;
+          self.tasks.save_ai_key(provider, api_key);
+        }
+        SettingsAction::ClearAiKey(provider) => {
+          self.wb.ai.config_loaded = false;
+          self.wb.ai.key_loaded = false;
+          self.tasks.delete_ai_key(provider);
+        }
+        SettingsAction::AiConfigChanged => {
+          self.wb.ai.config_loaded = false;
+          self.wb.ai.key_loaded = false;
+          self.wb.ai.key_loading = false;
+          self.wb.ai.key_error = None;
+          self.wb.ai.api_key.clear();
+        }
+      }
+    }
+    if self.history_dialog.open {
+      match render_history_dialog(ui, &self.wb, &mut self.history_dialog, locale) {
+        HistoryDialogAction::Refresh => {
+          self.history_dialog.loading = true;
+          self.tasks.load_history();
+        }
+        HistoryDialogAction::Close => {
+          self.history_dialog.open = false;
+          ui.close_dialog(HISTORY_DIALOG_KEY);
+        }
+        HistoryDialogAction::None => {}
       }
     }
     if let Some(action) = render_expression_dialog(ui, &mut self.expression, locale) {
@@ -4093,6 +4273,36 @@ impl App for NativeApp {
     }
     if self.wb.view_panel.is_some() {
       self.wb.view_text_focused = view_actions.text_focused;
+    }
+    if let Some(provider) = view_actions.ai_load_key {
+      self.tasks.load_ai_key(provider);
+    }
+    if view_actions.ai_load_sessions {
+      self.tasks.list_ai_sessions();
+    }
+    if let Some(session_id) = view_actions.ai_load_session {
+      self.tasks.load_ai_session(session_id);
+    }
+    if let Some((request_id, request)) = view_actions.ai_send {
+      self.tasks.ai_chat(request_id, request);
+    }
+    if let Some((session_id, title, messages)) = view_actions.ai_save {
+      self.tasks.save_ai_session(session_id, title, messages);
+    }
+    if let Some((session_id, title)) = view_actions.ai_rename {
+      self.tasks.rename_ai_session(session_id, title);
+    }
+    if let Some(session_id) = view_actions.ai_delete {
+      self.tasks.delete_ai_session(session_id);
+    }
+    if let Some(feedback) = view_actions.ai_feedback {
+      self.tasks.save_ai_feedback(feedback);
+    }
+    if let Some(correction) = view_actions.ai_correction {
+      self.tasks.save_ai_correction(correction);
+    }
+    if view_actions.open_settings {
+      self.open_settings_from_ai = true;
     }
 
     // Simple-mode "Run & export": once the run succeeds, open the save dialog.

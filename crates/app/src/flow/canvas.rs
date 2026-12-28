@@ -254,6 +254,9 @@ pub struct FlowState {
   pub palette_open: bool,
   pub palette_query: String,
   pub palette_selected: usize,
+  /// Last pointer position seen while the palette was open; hover-follow only
+  /// switches selection when the pointer actually moves (React keyboardNav).
+  pub palette_pointer: Option<(f32, f32)>,
   panel_node: Option<NodeId>,
   panel_editing: Option<String>,
   /// User-dragged offset of the parameter popover relative to its anchor.
@@ -330,6 +333,7 @@ impl FlowState {
       palette_open: false,
       palette_query: String::new(),
       palette_selected: 0,
+      palette_pointer: None,
       panel_node: None,
       panel_editing: None,
       panel_offset: (0.0, 0.0),
@@ -401,6 +405,7 @@ impl FlowState {
       self.palette_open = true;
       self.palette_query.clear();
       self.palette_selected = 0;
+      self.palette_pointer = None;
     }
   }
 
@@ -408,6 +413,7 @@ impl FlowState {
     self.palette_open = false;
     self.palette_query.clear();
     self.palette_selected = 0;
+    self.palette_pointer = None;
   }
 
   /// Accept a command from the app-level command palette overlay.
@@ -2983,9 +2989,11 @@ impl FlowState {
       if self.palette_open {
         self.palette_query.clear();
         self.palette_selected = 0;
+        self.palette_pointer = None;
       } else {
         self.palette_query.clear();
         self.palette_selected = 0;
+        self.palette_pointer = None;
       }
       changed = true;
     }
@@ -3000,10 +3008,12 @@ impl FlowState {
         if !self.palette_query.is_empty() {
           self.palette_query.clear();
           self.palette_selected = 0;
+          self.palette_pointer = None;
           changed = true;
         } else {
           self.palette_open = false;
           self.palette_selected = 0;
+          self.palette_pointer = None;
           changed = true;
         }
       } else if self.panel_node.is_some() {

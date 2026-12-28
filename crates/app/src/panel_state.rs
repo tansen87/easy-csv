@@ -32,6 +32,7 @@ fn view_panel_id(panel: ViewPanel) -> &'static str {
     ViewPanel::Versions => "versions",
     ViewPanel::Lineage => "lineage",
     ViewPanel::Variables => "variables",
+    ViewPanel::Ai => "ai",
   }
 }
 
@@ -41,6 +42,7 @@ fn parse_view_panel(value: &str) -> Option<ViewPanel> {
     "versions" => Some(ViewPanel::Versions),
     "lineage" => Some(ViewPanel::Lineage),
     "variables" => Some(ViewPanel::Variables),
+    "ai" => Some(ViewPanel::Ai),
     _ => None,
   }
 }

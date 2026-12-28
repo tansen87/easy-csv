@@ -28,15 +28,17 @@ pub enum ViewPanel {
   Versions,
   Lineage,
   Variables,
+  Ai,
 }
 
 impl ViewPanel {
-  /// Same order as the React rail (version, profile, variables, then the
-  /// native-only lineage panel; AI is not ported yet).
-  pub const ALL: [ViewPanel; 4] = [
+  /// Same order as the React rail (version, profile, variables, AI, then the
+  /// native-only lineage panel).
+  pub const ALL: [ViewPanel; 5] = [
     ViewPanel::Versions,
     ViewPanel::Profile,
     ViewPanel::Variables,
+    ViewPanel::Ai,
     ViewPanel::Lineage,
   ];
 
@@ -46,16 +48,18 @@ impl ViewPanel {
       ViewPanel::Versions => "view_versions",
       ViewPanel::Lineage => "view_lineage",
       ViewPanel::Variables => "view_variables",
+      ViewPanel::Ai => "view_ai",
     }
   }
 
-  /// Lucide-equivalent rail icons: History / Table / Braces / GitBranch.
+  /// Lucide-equivalent rail icons: History / Table / Braces / MessageSquare / GitBranch.
   pub fn icon(self) -> IconName {
     match self {
       ViewPanel::Profile => IconName::Table,
       ViewPanel::Versions => IconName::History,
       ViewPanel::Lineage => IconName::GitBranch,
       ViewPanel::Variables => IconName::Braces,
+      ViewPanel::Ai => IconName::MessageSquare,
     }
   }
 }
@@ -253,6 +257,8 @@ pub struct HistoryRecord {
   pub id: Option<i64>,
   pub tab_id: String,
   pub tab_name: String,
+  pub pipeline_snapshot_hash: String,
+  pub version_id: Option<String>,
   pub status: String,
   pub duration_ms: u64,
   pub rows: u64,
@@ -274,6 +280,16 @@ impl HistoryRecord {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string(),
+      pipeline_snapshot_hash: value
+        .get("pipelineSnapshotHash")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string(),
+      version_id: value
+        .get("versionId")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string),
       status: value
         .get("status")
         .and_then(Value::as_str)
@@ -299,8 +315,8 @@ impl HistoryRecord {
       "id": self.id,
       "tabId": self.tab_id,
       "tabName": self.tab_name,
-      "pipelineSnapshotHash": "",
-      "versionId": null,
+      "pipelineSnapshotHash": self.pipeline_snapshot_hash,
+      "versionId": self.version_id,
       "status": self.status,
       "durationMs": self.duration_ms,
       "rows": self.rows,
@@ -308,6 +324,65 @@ impl HistoryRecord {
       "startedAt": self.started_at,
     })
     .to_string()
+  }
+}
+
+/// Compact execution summary stored with each history record as JSON
+/// (`{columns, rows, bytes, preview}`), matching the Tauri/v0.8.10 schema.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct OutputSummary {
+  #[serde(default)]
+  pub columns: u64,
+  #[serde(default)]
+  pub rows: u64,
+  #[serde(default)]
+  pub bytes: u64,
+  #[serde(default)]
+  pub preview: Vec<String>,
+}
+
+impl OutputSummary {
+  pub fn parse(raw: &str) -> Option<Self> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || !trimmed.starts_with('{') {
+      return None;
+    }
+    serde_json::from_str(trimmed).ok()
+  }
+
+  pub fn to_json(&self) -> String {
+    serde_json::to_string(self).unwrap_or_else(|_| "{}".to_string())
+  }
+
+  /// Build the compact summary from the successful branch results: row/column
+  /// counts from the parsed tables, UTF-8 byte size and the first three
+  /// non-empty output lines.
+  pub fn from_results(results: &[&RunResult]) -> Self {
+    let mut summary = OutputSummary::default();
+    for result in results {
+      if !result.execution.success {
+        continue;
+      }
+      let text = result.execution.output.trim();
+      if text.is_empty() {
+        continue;
+      }
+      summary.bytes = summary.bytes.saturating_add(text.len() as u64);
+      if let Some(table) = &result.table {
+        summary.columns = summary.columns.max(table.headers.len() as u64);
+        summary.rows = summary.rows.saturating_add(table.total_rows as u64);
+      }
+      if summary.preview.is_empty() {
+        summary.preview = text
+          .lines()
+          .map(str::trim)
+          .filter(|line| !line.is_empty())
+          .take(3)
+          .map(str::to_string)
+          .collect();
+      }
+    }
+    summary
   }
 }
 
@@ -347,6 +422,8 @@ pub struct TabState {
   pub versions_loading: bool,
   pub version_name: String,
   pub versions_message: Option<String>,
+  /// Saved version the pipeline currently matches (set on save/restore).
+  pub current_version_id: Option<String>,
   /// View dock: pipeline variable values keyed by placeholder name.
   pub variables: BTreeMap<String, String>,
 }
@@ -428,6 +505,120 @@ impl TabState {
   }
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct AiChatMessage {
+  pub role: String,
+  pub content: String,
+  #[serde(default)]
+  pub timestamp: u64,
+}
+
+#[derive(Clone, Debug, serde::Deserialize, PartialEq)]
+pub struct AiSessionSummary {
+  pub id: String,
+  pub title: String,
+  #[serde(default)]
+  pub updated_at: String,
+  #[serde(default)]
+  pub message_count: i64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AiClarification {
+  pub question: String,
+  pub options: Vec<String>,
+  pub original_query: String,
+}
+
+/// State of the right-dock AI chat panel (mirrors React AIPanel: provider /
+/// model / key from config, persisted sessions, streaming chat, feedback and
+/// clarification).
+pub struct AiPanelState {
+  pub messages: Vec<AiChatMessage>,
+  pub input: String,
+  pub sending: bool,
+  pub request_id: u64,
+  pub error: Option<String>,
+  pub token_total: u64,
+  pub sessions: Vec<AiSessionSummary>,
+  pub sessions_loaded: bool,
+  pub sessions_loading: bool,
+  pub history_open: bool,
+  pub active_session: Option<String>,
+  pub session_title: String,
+  pub confirm_delete: bool,
+  pub renaming: Option<(String, String)>,
+  pub provider: String,
+  pub model: String,
+  pub base_url: String,
+  pub api_key: String,
+  pub key_loaded: bool,
+  pub key_loading: bool,
+  pub key_error: Option<String>,
+  pub config_loaded: bool,
+  /// Whether the startup "open newest conversation" bootstrap has run.
+  pub bootstrapped: bool,
+  /// After deleting the active conversation the next session list opens the
+  /// newest remaining conversation.
+  pub reload_first_after_sessions: bool,
+  /// Session id to load as soon as the shell sees it (set by state results).
+  pub pending_load_session: Option<String>,
+  /// Feedback per message index: `1` helpful, `-1` not helpful.
+  pub feedback: std::collections::BTreeMap<usize, i8>,
+  pub feedback_dialog: Option<usize>,
+  pub feedback_text: String,
+  pub clarification: Option<AiClarification>,
+  pub last_timestamp: u64,
+  /// `(message count, last content length)` already scrolled to the bottom.
+  pub scroll_marker: (usize, usize),
+  pub focus_input: bool,
+  /// Timestamp of the user message highlighted in the timeline (0 = latest).
+  pub active_timeline: u64,
+  /// Message index a timeline dot asked to scroll into view.
+  pub timeline_target: Option<usize>,
+}
+
+impl Default for AiPanelState {
+  fn default() -> Self {
+    Self {
+      messages: Vec::new(),
+      input: String::new(),
+      sending: false,
+      request_id: 0,
+      error: None,
+      token_total: 0,
+      sessions: Vec::new(),
+      sessions_loaded: false,
+      sessions_loading: false,
+      history_open: false,
+      active_session: None,
+      session_title: String::new(),
+      confirm_delete: false,
+      renaming: None,
+      provider: "deepseek".to_string(),
+      model: "deepseek-v4-flash".to_string(),
+      base_url: String::new(),
+      api_key: String::new(),
+      key_loaded: false,
+      key_loading: false,
+      key_error: None,
+      config_loaded: false,
+      bootstrapped: false,
+      reload_first_after_sessions: false,
+      pending_load_session: None,
+      feedback: std::collections::BTreeMap::new(),
+      feedback_dialog: None,
+      feedback_text: String::new(),
+      clarification: None,
+      last_timestamp: 0,
+      scroll_marker: (0, 0),
+      focus_input: false,
+      active_timeline: 0,
+      timeline_target: None,
+    }
+  }
+}
+
 pub struct Workbench {
   pub tabs: Vec<TabState>,
   pub active: usize,
@@ -451,6 +642,7 @@ pub struct Workbench {
   /// Active ViewDock resize drag: `(pointer_x_at_press, width_at_press)`.
   pub view_drag_start: Option<(f32, f32)>,
   pub view_text_focused: bool,
+  pub ai: AiPanelState,
   next_tab_id: u64,
   next_run_seq: u64,
   no_headers_override: Option<bool>,
@@ -485,6 +677,7 @@ fn new_tab(id: String) -> TabState {
     versions_loading: false,
     version_name: String::new(),
     versions_message: None,
+    current_version_id: None,
     variables: BTreeMap::new(),
   }
 }
@@ -565,6 +758,7 @@ impl Workbench {
       view_width: 320.0,
       view_drag_start: None,
       view_text_focused: false,
+      ai: AiPanelState::default(),
       next_tab_id: 1,
       next_run_seq: 1,
       no_headers_override: None,
@@ -1364,7 +1558,15 @@ impl Workbench {
         return;
       }
       self.dock_open = true;
-      let (history_status, history_rows, history_summary, log_level, log_msg, started_wall) = {
+      let (
+        history_status,
+        history_rows,
+        history_summary,
+        history_version,
+        log_level,
+        log_msg,
+        started_wall,
+      ) = {
         let tab = &self.tabs[idx];
         let (done, total) = tab.branch_progress();
         let failed = tab
@@ -1387,6 +1589,23 @@ impl Workbench {
           .result
           .as_ref()
           .is_some_and(|result| result.execution.success);
+        let mut results: Vec<&RunResult> = Vec::new();
+        if tab.branches.is_empty() {
+          if let Some(result) = &tab.result {
+            results.push(result);
+          }
+        } else {
+          for (index, branch) in tab.branches.iter().enumerate() {
+            if index == tab.active_branch {
+              if let Some(result) = &tab.result {
+                results.push(result);
+              }
+            } else if let Some(result) = &branch.result {
+              results.push(result);
+            }
+          }
+        }
+        let summary = OutputSummary::from_results(&results);
         let branch_note = if total > 1 {
           format!(
             "{} · ",
@@ -1404,7 +1623,7 @@ impl Workbench {
         } else {
           "error"
         };
-        let history_rows = if active_success { rows } else { 0 };
+        let history_rows = summary.rows;
         let active_summary = if active_success {
           format!("{rows} {}", t(locale, "result_rows"))
         } else if let Some(error) = &tab.run_error {
@@ -1420,7 +1639,6 @@ impl Workbench {
         } else {
           t(locale, "run_cancelled").to_string()
         };
-        let history_summary = format!("{branch_note}{active_summary}");
         let (log_level, log_msg) = if active_success {
           (
             LogLevel::Info,
@@ -1450,7 +1668,8 @@ impl Workbench {
         (
           history_status,
           history_rows,
-          history_summary,
+          summary.to_json(),
+          tab.current_version_id.clone(),
           log_level,
           log_msg,
           started_wall,
@@ -1462,6 +1681,8 @@ impl Workbench {
           id: None,
           tab_id,
           tab_name,
+          pipeline_snapshot_hash: String::new(),
+          version_id: history_version,
           status: history_status.to_string(),
           duration_ms: elapsed_ms,
           rows: history_rows,
@@ -1550,6 +1771,487 @@ impl Workbench {
     self.history.clear();
   }
 
+  /// Load provider/model/base_url from the shared `ai_config` table once.
+  pub fn sync_ai_config(&mut self) {
+    if self.ai.config_loaded {
+      return;
+    }
+    if let Ok((provider, model, base_url, _name, _models)) =
+      easycsv_core::config::load_ai_config()
+    {
+      self.ai.provider = if provider.trim().is_empty() {
+        "deepseek".to_string()
+      } else {
+        provider
+      };
+      self.ai.model = model;
+      self.ai.base_url = base_url;
+    }
+    self.ai.config_loaded = true;
+  }
+
+  fn next_ai_timestamp(&mut self) -> u64 {
+    let now = SystemTime::now()
+      .duration_since(UNIX_EPOCH)
+      .map(|duration| duration.as_millis() as u64)
+      .unwrap_or(0);
+    let next = now.max(self.ai.last_timestamp.saturating_add(1)).max(1);
+    self.ai.last_timestamp = next;
+    next
+  }
+
+  fn derive_ai_session_title(text: &str) -> String {
+    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let title: String = one_line.chars().take(24).collect();
+    title
+  }
+
+  /// Concise system prompt: CSV/context facts, xan command index and the
+  /// response contract expected by `ai_parse::parse_ai_response`.
+  fn ai_system_prompt(&self) -> String {
+    let mut prompt = String::new();
+    prompt.push_str(
+      "你是Easy CSV的AI助手.\n你的职责: 理解用户的自然语言需求,转换为xan命令,以JSON格式返回.需要多步骤时,按正确顺序返回命令数组.\n",
+    );
+    prompt.push_str(
+      "\n## 核心规则(必须遵守)\n\
+- 筛选/搜索某列=某值(等于/不等于)必须用search + exact匹配,严禁用filter.即使列是数字也一样.示例: {\"command\":\"search\",\"parameters\":{\"select\":\"idx\",\"exact\":true,\"pattern\":\"1001\"},\"explanation\":\"筛选idx等于1001\"}.filter仅用于数值大小比较(>、<、>=、<=).\n\
+- 需求含导出/保存/转换为非CSV格式(如json、xlsx/excel、html、md、txt、jsonl等)时,必须用to命令,format参数指定输出格式.output只负责把CSV写入文件,不转换格式.\n\
+- 创建新列时必须使用as指定列名.示例: {\"command\":\"map\",\"parameters\":{\"expression\":\"col(\\\"debit\\\") - col(\\\"credit\\\") as amount\"},\"explanation\":\"计算debit减去credit得到amount列\"}.严禁省略as.\n\
+- groupby/agg的expression参数必须包含as子句,例如 sum(col(\"sales\")) as sales.别名写在函数括号外面;中文、空格或特殊字符别名必须用双引号包裹.\n\
+- 对多列做同一种聚合时用一条agg命令,多个表达式用英文逗号连接,每个都要有as别名.\n\
+- 合并目录下所有CSV用cat命令: mode=rows, union=true, glob填通配符.不要用join、merge或output.\n\
+- search 参数: select/-s 列, pattern/-p 模式, exact/-e 精确匹配, regex/-r 正则, ignore-case/-i, invert-match/-v, empty, non-empty.\n\
+- 表达式语法: 比较 == != > < >= <=, 逻辑 && || !, 正则 .matches(\"pattern\"), 列引用 col(\"列名\"), split/contains/starts_with/ends_with; 数组下标从0开始.\n",
+    );
+    prompt.push_str(
+      "\n## 响应格式\n返回JSON,必须用数字编号区分每个步骤,每个字段单独一行.必须用```json代码块包裹.\n\
+多步骤:\n```json\n1. {\n  \"command\": \"命令1\",\n  \"parameters\": {\"参数1\": \"值1\"},\n  \"explanation\": \"...\"\n}\n2. {\n  \"command\": \"命令2\",\n  \"parameters\": {\"参数1\": \"值1\"},\n  \"explanation\": \"...\"\n}\n```\n\
+单步骤:\n```json\n{\n  \"command\": \"命令名\",\n  \"parameters\": {\"参数1\": \"值1\"},\n  \"explanation\": \"...\"\n}\n```\n\
+模糊需求:\n```json\n{\"suggestion\":\"建议的提示词\",\"commands\":[编号步骤]}\n```\n\
+意图澄清:\n```json\n{\"clarification\":\"澄清问题\",\"clarificationOptions\":[\"选项1\",\"选项2\"]}\n```\n\
+非CSV问题可自然语言回答,但优先引导到CSV处理.\n",
+    );
+    prompt.push_str("\n## 当前状态\n");
+    if let Some(tab) = self.tabs.get(self.active) {
+      if let Some(file) = &tab.file {
+        if !file.data.headers.is_empty() {
+          prompt.push_str(&format!("当前CSV表头: {}\n", file.data.headers.join(", ")));
+        }
+        let steps = tab.flow.step_commands().len();
+        if steps > 0 {
+          prompt.push_str(&format!("当前管道已有 {steps} 个步骤\n"));
+        }
+        let name = std::path::Path::new(&file.path)
+          .file_name()
+          .and_then(|name| name.to_str())
+          .unwrap_or(&file.path);
+        prompt.push_str(&format!("当前输入文件: {name}\n"));
+      } else {
+        prompt.push_str("未打开文件\n");
+      }
+    }
+    prompt.push_str("\n## 可用命令(名称: 参数)\n");
+    for spec in easycsv_core::commands::all_commands() {
+      if !spec.runnable_via_xan() {
+        continue;
+      }
+      let params = spec
+        .parameters
+        .iter()
+        .map(|param| param.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+      if params.is_empty() {
+        prompt.push_str(&format!("- {}\n", spec.name));
+      } else {
+        prompt.push_str(&format!("- {}: {}\n", spec.name, params));
+      }
+    }
+    prompt
+  }
+
+  fn ai_session_payload(&self) -> Option<(String, String, String)> {
+    let session_id = self.ai.active_session.clone()?;
+    let payload: Vec<serde_json::Value> = self
+      .ai
+      .messages
+      .iter()
+      .filter(|message| !message.content.is_empty())
+      .map(|message| {
+        serde_json::json!({
+          "role": message.role,
+          "content": message.content,
+          "timestamp": message.timestamp,
+        })
+      })
+      .collect();
+    if payload.is_empty() {
+      return None;
+    }
+    let json = serde_json::to_string(&payload).ok()?;
+    Some((session_id, self.ai.session_title.clone(), json))
+  }
+
+  /// Build the next AI request from the input box (or an explicit message),
+  /// append the user message plus a streaming assistant placeholder, and
+  /// return `(request_id, request)`.
+  pub fn start_ai_send(
+    &mut self,
+    direct_message: Option<String>,
+  ) -> Option<(u64, easycsv_core::ai::AIRequest)> {
+    if self.ai.sending {
+      return None;
+    }
+    let text = direct_message
+      .unwrap_or_else(|| self.ai.input.clone())
+      .trim()
+      .to_string();
+    if text.is_empty() {
+      return None;
+    }
+    if self.ai.api_key.trim().is_empty() {
+      self.ai.error = Some("Please configure the API Key in the settings first".to_string());
+      return None;
+    }
+    if self.ai.active_session.is_none() {
+      let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+      self.ai.active_session = Some(format!(
+        "ai_{millis}_{}",
+        self.ai.request_id.saturating_add(1)
+      ));
+      if self.ai.session_title.trim().is_empty() {
+        self.ai.session_title = Self::derive_ai_session_title(&text);
+      }
+    }
+    // History is everything before this new user message.
+    let previous: Vec<easycsv_core::ai::AIMessage> = self
+      .ai
+      .messages
+      .iter()
+      .filter(|message| !message.content.is_empty())
+      .rev()
+      .take(6)
+      .collect::<Vec<_>>()
+      .into_iter()
+      .rev()
+      .map(|message| easycsv_core::ai::AIMessage {
+        role: message.role.clone(),
+        content: message.content.clone(),
+      })
+      .collect();
+    let user_timestamp = self.next_ai_timestamp();
+    self.ai.messages.push(AiChatMessage {
+      role: "user".to_string(),
+      content: text.clone(),
+      timestamp: user_timestamp,
+    });
+    let assistant_timestamp = self.next_ai_timestamp();
+    self.ai.messages.push(AiChatMessage {
+      role: "assistant".to_string(),
+      content: String::new(),
+      timestamp: assistant_timestamp,
+    });
+    let mut request_messages = vec![easycsv_core::ai::AIMessage {
+      role: "system".to_string(),
+      content: self.ai_system_prompt(),
+    }];
+    request_messages.extend(previous);
+    request_messages.push(easycsv_core::ai::AIMessage {
+      role: "user".to_string(),
+      content: text,
+    });
+    self.ai.request_id += 1;
+    let request_id = self.ai.request_id;
+    self.ai.input.clear();
+    self.ai.error = None;
+    self.ai.confirm_delete = false;
+    self.ai.clarification = None;
+    self.ai.feedback_dialog = None;
+    self.ai.sending = true;
+    let request = easycsv_core::ai::AIRequest {
+      messages: request_messages,
+      model: self.ai.model.clone(),
+      api_key: self.ai.api_key.clone(),
+      provider: self.ai.provider.clone(),
+      base_url: if self.ai.base_url.trim().is_empty() {
+        None
+      } else {
+        Some(self.ai.base_url.clone())
+      },
+      request_id: Some(format!("native-ai-{request_id}")),
+    };
+    Some((request_id, request))
+  }
+
+  pub fn apply_ai_delta(&mut self, request_id: u64, delta: &str) {
+    if !self.ai.sending || request_id != self.ai.request_id {
+      return;
+    }
+    if let Some(last) = self.ai.messages.last_mut() {
+      if last.role == "assistant" {
+        last.content.push_str(delta);
+      }
+    }
+  }
+
+  fn ai_param_value(value: &serde_json::Value) -> String {
+    match value {
+      serde_json::Value::Bool(true) => "true".to_string(),
+      serde_json::Value::Bool(false) | serde_json::Value::Null => String::new(),
+      serde_json::Value::String(text) => text.clone(),
+      serde_json::Value::Number(number) => number.to_string(),
+      other => other.to_string(),
+    }
+  }
+
+  /// Add parsed AI commands to the active tab's pipeline, applying the
+  /// returned parameters onto the catalog defaults.
+  fn apply_ai_commands(&mut self, calls: &[crate::ai_parse::AiCommandCall]) -> bool {
+    if self.tabs.is_empty() {
+      return false;
+    }
+    let idx = self.active.min(self.tabs.len() - 1);
+    let mut added = false;
+    for call in calls {
+      let Some(spec) = easycsv_core::commands::all_commands()
+        .iter()
+        .find(|spec| spec.id == call.command || spec.name == call.command)
+      else {
+        continue;
+      };
+      let Some(_node_id) = self.tabs[idx].flow.add_command_node(&spec.id) else {
+        continue;
+      };
+      added = true;
+      if let Some(node_id) = self.tabs[idx]
+        .flow
+        .step_order()
+        .last()
+        .copied()
+      {
+        for (key, value) in &call.parameters {
+          if spec.param(key).is_some() {
+            self.tabs[idx].flow.set_command_param(
+              node_id,
+              key,
+              Self::ai_param_value(value),
+            );
+          }
+        }
+      }
+    }
+    if added {
+      self.invalidate_result(idx);
+    }
+    added
+  }
+
+  /// Finalize a streamed response, parse command blocks, update the reply and
+  /// return a session payload to persist.
+  pub fn apply_ai_finished(
+    &mut self,
+    request_id: u64,
+    result: Result<easycsv_core::ai::AIResponse, String>,
+  ) -> Option<(String, String, String)> {
+    if request_id != self.ai.request_id || !self.ai.sending {
+      return None;
+    }
+    self.ai.sending = false;
+    let display = match result {
+      Ok(response) => {
+        if let Some(usage) = response.usage {
+          self.ai.token_total = self.ai.token_total.saturating_add(usage.total_tokens as u64);
+        }
+        let parsed = crate::ai_parse::parse_ai_response(&response.content);
+        let commands_text = parsed
+          .commands
+          .iter()
+          .map(|call| {
+            call.explanation.clone().unwrap_or_else(|| {
+              if call.parameters.is_empty() {
+                call.command.clone()
+              } else {
+                let params = serde_json::Value::Object(
+                  call
+                    .parameters
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect(),
+                );
+                format!("{} {}", call.command, params)
+              }
+            })
+          })
+          .collect::<Vec<_>>()
+          .join("\n");
+        let mut display = String::new();
+        if let Some(suggestion) = &parsed.suggestion {
+          display.push_str(&format!("💡suggestion: {suggestion}\n\n"));
+        }
+        if let Some((question, _)) = &parsed.clarification {
+          display.push_str(question);
+          let original_query = self
+            .ai
+            .messages
+            .iter()
+            .rev()
+            .find(|message| message.role == "user")
+            .map(|message| message.content.clone())
+            .unwrap_or_default();
+          if let Some((question, options)) = parsed.clarification.clone() {
+            self.ai.clarification = Some(AiClarification {
+              question,
+              options,
+              original_query,
+            });
+          }
+        } else if !parsed.content.trim().is_empty() {
+          display.push_str(parsed.content.trim());
+        } else if !commands_text.is_empty() {
+          display.push_str(&commands_text);
+        } else if let Some(error) = &response.error {
+          display.push_str(error);
+        } else {
+          display.push_str("Sorry, I didn't understand your request.");
+        }
+        if !parsed.commands.is_empty() {
+          self.apply_ai_commands(&parsed.commands);
+        }
+        self.ai.error = None;
+        display
+      }
+      Err(error) => {
+        self.ai.error = None;
+        error
+      }
+    };
+    if let Some(last) = self.ai.messages.last_mut() {
+      if last.role == "assistant" {
+        last.content = display;
+      }
+    }
+    self.ai_session_payload()
+  }
+
+  pub fn apply_ai_sessions(&mut self, result: Result<String, String>) {
+    self.ai.sessions_loading = false;
+    self.ai.sessions_loaded = true;
+    match result {
+      Ok(json) => {
+        if let Ok(list) = serde_json::from_str::<Vec<AiSessionSummary>>(&json) {
+          self.ai.sessions = list;
+        }
+      }
+      Err(error) => {
+        self.ai.error = Some(error);
+      }
+    }
+    let should_open_first = self.ai.reload_first_after_sessions
+      || (!self.ai.bootstrapped
+        && !self.ai.sending
+        && self.ai.messages.is_empty()
+        && self.ai.active_session.is_none());
+    if self.ai.reload_first_after_sessions {
+      self.ai.reload_first_after_sessions = false;
+    }
+    if should_open_first {
+      self.ai.bootstrapped = true;
+      if let Some(first) = self.ai.sessions.first().cloned() {
+        self.ai.active_session = Some(first.id.clone());
+        self.ai.session_title = first.title.clone();
+        self.ai.pending_load_session = Some(first.id);
+        self.ai.messages.clear();
+        self.ai.feedback.clear();
+        self.ai.feedback_dialog = None;
+        self.ai.clarification = None;
+        self.ai.token_total = 0;
+        self.ai.error = None;
+      } else if self.ai.reload_first_after_sessions {
+        self.ai.active_session = None;
+        self.ai.session_title.clear();
+        self.ai.messages.clear();
+      }
+    } else if let Some(active) = self.ai.active_session.clone() {
+      if let Some(summary) = self.ai.sessions.iter().find(|session| session.id == active) {
+        if self.ai.session_title.trim().is_empty() {
+          self.ai.session_title = summary.title.clone();
+        }
+      }
+    }
+  }
+
+  pub fn take_pending_ai_load_session(&mut self) -> Option<String> {
+    self.ai.pending_load_session.take()
+  }
+
+  pub fn apply_ai_session_loaded(&mut self, session_id: &str, result: Result<String, String>) {
+    if self.ai.active_session.as_deref() != Some(session_id) {
+      return;
+    }
+    match result {
+      Ok(json) => {
+        if let Ok(list) = serde_json::from_str::<Vec<AiChatMessage>>(&json) {
+          for message in &list {
+            self.ai.last_timestamp = self.ai.last_timestamp.max(message.timestamp);
+          }
+          self.ai.messages = list;
+          self.ai.error = None;
+          self.ai.feedback.clear();
+          self.ai.feedback_dialog = None;
+          self.ai.clarification = None;
+          self.ai.token_total = 0;
+          self.ai.confirm_delete = false;
+          self.ai.scroll_marker = (0, 0);
+          self.ai.active_timeline = 0;
+          self.ai.timeline_target = None;
+        }
+      }
+      Err(error) => {
+        self.ai.error = Some(error);
+      }
+    }
+  }
+
+  pub fn apply_ai_key(&mut self, provider: String, result: Result<String, String>) {
+    if provider != self.ai.provider {
+      return;
+    }
+    self.ai.key_loading = false;
+    self.ai.key_loaded = true;
+    match result {
+      Ok(key) => {
+        self.ai.api_key = key;
+        self.ai.key_error = None;
+      }
+      Err(error) => {
+        self.ai.key_error = Some(error);
+      }
+    }
+  }
+
+  pub fn new_ai_session(&mut self) {
+    self.ai.messages.clear();
+    self.ai.input.clear();
+    self.ai.error = None;
+    self.ai.token_total = 0;
+    self.ai.active_session = None;
+    self.ai.session_title.clear();
+    self.ai.confirm_delete = false;
+    self.ai.renaming = None;
+    self.ai.feedback.clear();
+    self.ai.feedback_dialog = None;
+    self.ai.feedback_text.clear();
+    self.ai.clarification = None;
+    self.ai.scroll_marker = (0, 0);
+    self.ai.active_timeline = 0;
+    self.ai.timeline_target = None;
+    self.ai.focus_input = true;
+  }
+
   pub fn should_queue(&self) -> bool {
     self.active_run_count() >= self.max_concurrent || !self.queue.is_empty()
   }
@@ -1577,15 +2279,24 @@ mod tests {
       id: Some(7),
       tab_id: "tab-1".into(),
       tab_name: "sales.csv".into(),
+      pipeline_snapshot_hash: "abc123".into(),
+      version_id: Some("v-2026-12-24-1".into()),
       status: "success".into(),
       duration_ms: 77,
       rows: 16,
-      output_summary: "16 rows".into(),
+      output_summary: r#"{"columns":4,"rows":16,"bytes":512,"preview":["id,name"]}"#.into(),
       started_at: "2026-12-24 20:00:00".into(),
     };
     let value: Value = serde_json::from_str(&record.to_json()).unwrap();
+    assert_eq!(value.get("versionId").and_then(Value::as_str), Some("v-2026-12-24-1"));
     let parsed = HistoryRecord::from_json(&value).unwrap();
     assert_eq!(parsed, record);
+    let summary = OutputSummary::parse(&record.output_summary).unwrap();
+    assert_eq!(summary.rows, 16);
+    assert_eq!(summary.columns, 4);
+    assert_eq!(summary.preview, vec!["id,name".to_string()]);
+    // Legacy free-text summaries are not mistaken for the JSON schema.
+    assert!(OutputSummary::parse("16 rows").is_none());
   }
 
   #[test]
