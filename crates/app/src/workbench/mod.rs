@@ -50,13 +50,13 @@ impl ViewPanel {
     }
   }
 
-  /// Lucide-equivalent rail icons: History / Table / Braces / MessageSquare.
+  /// Lucide-equivalent rail icons: History / Table / Braces / Sparkle (AI).
   pub fn icon(self) -> IconName {
     match self {
       ViewPanel::Profile => IconName::Table,
       ViewPanel::Versions => IconName::History,
       ViewPanel::Variables => IconName::Braces,
-      ViewPanel::Ai => IconName::MessageSquare,
+      ViewPanel::Ai => IconName::Sparkle,
     }
   }
 }
@@ -70,6 +70,24 @@ pub struct VersionEntry {
   pub steps: usize,
   pub graph: serde_json::Value,
   pub tags: Vec<String>,
+  /// Version this one was saved from (React `PipelineVersion.parentId`),
+  /// used by the timeline view to nest children under their parent.
+  pub parent_id: Option<String>,
+}
+
+/// Inline editor opened from a version row's menu (rename message / add tag).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum VersionEditorKind {
+  Name,
+  Tag,
+}
+
+/// Inline version row editor state (React `VersionLogRow` editor block).
+#[derive(Clone, Debug)]
+pub struct VersionEditor {
+  pub version_id: String,
+  pub kind: VersionEditorKind,
+  pub value: String,
 }
 
 impl VersionEntry {
@@ -108,6 +126,11 @@ impl VersionEntry {
             .collect()
         })
         .unwrap_or_default(),
+      parent_id: value
+        .get("parentId")
+        .and_then(|id| id.as_str())
+        .filter(|id| !id.is_empty())
+        .map(str::to_string),
     })
   }
 
@@ -119,6 +142,7 @@ impl VersionEntry {
       "steps": self.steps,
       "graph": self.graph,
       "tags": self.tags,
+      "parentId": self.parent_id,
     })
   }
 }
@@ -452,6 +476,14 @@ pub struct TabState {
   pub version_tags_input: String,
   /// "Clear all versions" confirmation box open.
   pub versions_clear_confirm: bool,
+  /// Versions footer view mode: false = flat list, true = timeline tree.
+  pub versions_timeline: bool,
+  /// Version row expanded to show its diff against the compare target.
+  pub version_expanded: Option<String>,
+  /// Baseline for the expanded diff: `"current"` = workspace, else a version id.
+  pub version_compare_target: String,
+  /// Inline row editor (rename / add tag) opened from the row menu.
+  pub version_editor: Option<VersionEditor>,
   /// Saved version the pipeline currently matches (set on save/restore).
   pub current_version_id: Option<String>,
   /// View dock: pipeline variable values keyed by placeholder name.
@@ -731,6 +763,10 @@ fn new_tab(id: String) -> TabState {
     version_composer_open: false,
     version_tags_input: String::new(),
     versions_clear_confirm: false,
+    versions_timeline: false,
+    version_expanded: None,
+    version_compare_target: "current".to_string(),
+    version_editor: None,
     current_version_id: None,
     variables: BTreeMap::new(),
     declared_variables: Vec::new(),
@@ -1014,6 +1050,12 @@ impl Workbench {
       tab.versions_loaded = false;
       tab.versions_loading = false;
       tab.versions_message = None;
+      tab.versions_search.clear();
+      tab.version_composer_open = false;
+      tab.version_expanded = None;
+      tab.version_compare_target = "current".to_string();
+      tab.version_editor = None;
+      tab.versions_clear_confirm = false;
       tab.variables.clear();
       tab.declared_variables.clear();
       tab.variable_add_open = false;
@@ -2689,6 +2731,7 @@ mod tests {
       steps: 2,
       graph,
       tags: vec!["release".into()],
+      parent_id: Some("v-0".into()),
     }];
     let json = serialize_versions(&entries);
     let parsed = parse_versions(&json).expect("versions parse");
@@ -2696,6 +2739,7 @@ mod tests {
     assert_eq!(parsed[0].name, "baseline");
     assert_eq!(parsed[0].steps, 2);
     assert_eq!(parsed[0].tags, vec!["release".to_string()]);
+    assert_eq!(parsed[0].parent_id.as_deref(), Some("v-0"));
     assert!(parsed[0].graph.is_object());
     assert!(parse_versions("not json").is_err());
     assert!(parse_versions("{}").is_err());

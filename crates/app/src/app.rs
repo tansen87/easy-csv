@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use cpui::{
-  App, Appearance, Color, FileDialog, FileDialogOutcome, Frame, IconName, Key, Rect, Response,
-  Shortcut, Style, Theme, Ui, Widget,
+  Align, App, Appearance, Color, FileDialog, FileDialogOutcome, Frame, IconName, Key, Rect,
+  Response, Shortcut, Side, Style, Theme, Ui, Widget,
 };
 use easycsv_core::commands::CommandSpec;
 use easycsv_core::config::AppConfig;
@@ -38,7 +38,7 @@ use crate::workbench::render::{
 };
 use crate::workbench::viewdock::{ViewDockActions, render_view_dock};
 use crate::workbench::{
-  DockTab, LogLevel, RunPhase, ViewPanel, Workbench, one_line, parse_versions,
+  BranchStatus, DockTab, LogLevel, RunPhase, ViewPanel, Workbench, one_line, parse_versions,
 };
 
 const ABOUT_DIALOG_KEY: &str = "about-dialog";
@@ -1204,6 +1204,83 @@ fn kbd_chip(ui: &mut Ui<'_>, theme: &Theme, label: &str) {
   });
 }
 
+/// Run-menu row trailing action (React Execute menu: soft primary / danger).
+#[derive(Clone, Copy)]
+enum RunActionTone {
+  Primary,
+  Danger,
+}
+
+fn run_action_button(ui: &mut Ui<'_>, label: &str, tone: RunActionTone) -> bool {
+  let theme = ui.theme().clone();
+  let (bg, hover, fg) = match tone {
+    RunActionTone::Primary => (theme.accent.alpha(0.10), theme.accent.alpha(0.15), theme.accent),
+    RunActionTone::Danger => (theme.danger.alpha(0.08), theme.danger.alpha(0.14), theme.danger),
+  };
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .h(22.0)
+        .px(8.0)
+        .items_center()
+        .rounded(5.0)
+        .bg(bg),
+    )
+    .hover(|s| s.bg(hover))
+    .children_with_response(|ui| {
+      ui.text(label.to_string())
+        .text_size(11.0)
+        .font_medium()
+        .text_color(fg);
+    });
+  resp.clicked()
+}
+
+/// Tab run state used by the Execute menu groups (React `runs[tab.id].state`).
+fn tab_run_state(tab: &crate::workbench::TabState) -> &'static str {
+  if let Some(run) = &tab.run {
+    match run.phase {
+      RunPhase::Running => return "running",
+      RunPhase::Queued => return "queued",
+    }
+  }
+  if tab.run_error.is_some()
+    || tab
+      .branches
+      .iter()
+      .any(|branch| branch.status == BranchStatus::Failed)
+  {
+    "failed"
+  } else {
+    "idle"
+  }
+}
+
+/// Branch plan labels for a tab (index, `step › step`), shared by the Execute
+/// menu's branch picker.
+fn tab_branch_names(tab: &crate::workbench::TabState) -> Vec<(usize, String)> {
+  tab
+    .flow
+    .branches()
+    .iter()
+    .enumerate()
+    .map(|(plan_index, ids)| {
+      let names: Vec<String> = ids
+        .iter()
+        .filter_map(|id| {
+          tab
+            .flow
+            .nodes
+            .iter()
+            .find(|node| node.id == *id)
+            .map(|node| node.display_title())
+        })
+        .collect();
+      (plan_index, names.join(" › "))
+    })
+    .collect()
+}
+
 /// React shell's EmptyState (design 032): copy + actions on the left, a paper
 /// sample table with its pipeline strip on the right, centred in the page.
 #[derive(Default)]
@@ -1908,6 +1985,8 @@ pub struct NativeApp {
   auto_export_tab: Option<String>,
   simple_export: Option<SimpleExportDialogState>,
   pending_simple_export: Option<PendingSimpleExport>,
+  /// Execute menu branch-picker sub-view: the tab whose branches are listed.
+  run_picker_tab: Option<usize>,
   panel_state: crate::panel_state::PanelState,
 }
 
@@ -1992,6 +2071,7 @@ impl NativeApp {
       auto_export_tab: None,
       simple_export: None,
       pending_simple_export: None,
+      run_picker_tab: None,
       panel_state: initial_panel,
     }
   }
@@ -2653,8 +2733,9 @@ impl App for NativeApp {
     let mut run_requested =
       shortcut_hits.contains(&ShortcutAction::Execute) && has_file && !active_running;
     let mut run_clicked = false;
+    let mut run_tab: Option<usize> = None;
+    let mut cancel_tab: Option<usize> = None;
     let mut run_and_export_clicked = false;
-    let mut run_all_idle_clicked = false;
     let mut cancel_clicked = false;
     let mut simple_actions = SimpleActions::default();
     let mut export_logs_text: Option<String> = None;
@@ -2680,31 +2761,6 @@ impl App for NativeApp {
     let mut help_center_clicked = false;
     let mut report_issue_clicked = false;
     let mut about_clicked = false;
-    let mut branch_toggle: Option<usize> = None;
-    let branch_options: Vec<(usize, String)> = {
-      let tab = &self.wb.tabs[active_idx];
-      tab
-        .flow
-        .branches()
-        .iter()
-        .enumerate()
-        .map(|(plan_index, ids)| {
-          let names: Vec<String> = ids
-            .iter()
-            .filter_map(|id| {
-              tab
-                .flow
-                .nodes
-                .iter()
-                .find(|node| node.id == *id)
-                .map(|node| node.display_title())
-            })
-            .collect();
-          (plan_index, names.join(" › "))
-        })
-        .collect()
-    };
-    let selected_branches_now = self.wb.tabs[active_idx].selected_branches.clone();
 
     for action in &shortcut_hits {
       match action {
@@ -3005,8 +3061,10 @@ impl App for NativeApp {
               if run_enabled && run_resp.clicked() {
                 run_clicked = true;
               }
-              // Run menu (React per-tab run menu, simplified for the single
-              // native branch): current branch, run & export, cancel.
+              // Execute menu (React MainMenu per-tab run panel, design 086):
+              // current tab first inside each state group, per-row actions and
+              // a footer with the concurrency limit + Ctrl R key cap.
+              let any_file = self.wb.tabs.iter().any(|tab| tab.file.is_some());
               let run_caret = ui
                 .button("")
                 .icon(IconName::ChevronDown)
@@ -3014,74 +3072,354 @@ impl App for NativeApp {
                 .ghost()
                 .icon_only()
                 .tooltip(t(locale, "run_menu_tooltip"))
-                .disabled(!has_file)
+                .disabled(!any_file)
                 .response();
-              ui.dropdown_menu(&run_caret).children(|ui| {
-                if ui
-                  .menu_item(t(locale, "run_current"))
-                  .disabled(!run_enabled)
-                  .clicked()
+              if run_caret.clicked() {
+                self.run_picker_tab = None;
+              }
+              let mut picker_open: Option<usize> = None;
+              let mut picker_close = false;
+              let mut picker_toggle: Option<usize> = None;
+              let mut picker_all = false;
+              let mut picker_run = false;
+              let popover_open = ui
+                .popover(&run_caret)
+                .w(320.0)
+                .side(Side::Bottom)
+                .align(Align::Start)
+                .children(|ui| {
+                  let picker = self
+                    .run_picker_tab
+                    .filter(|&idx| idx < self.wb.tabs.len());
+                  if let Some(idx) = picker {
+                    let (tab_name, names, selected_now) = {
+                      let tab = &self.wb.tabs[idx];
+                      (
+                        tab.display_title(locale),
+                        tab_branch_names(tab),
+                        tab.selected_branches.clone(),
+                      )
+                    };
+                    ui.container(Style::column().w_fill().gap(8.0)).children(|ui| {
+                      ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+                        if ui
+                          .button(t(locale, "run_menu_back"))
+                          .small()
+                          .ghost()
+                          .clicked()
+                        {
+                          picker_close = true;
+                        }
+                        ui.text(tab_name.clone())
+                          .text_size(12.5)
+                          .font_medium()
+                          .text_color(theme.foreground)
+                          .truncate();
+                        ui.spacer();
+                        if !selected_now.is_empty() {
+                          if ui
+                            .button(
+                              t(locale, "branch_all")
+                                .replace("{total}", &names.len().to_string()),
+                            )
+                            .small()
+                            .ghost()
+                            .clicked()
+                          {
+                            picker_all = true;
+                          }
+                        }
+                      });
+                      ui.scroll().w_fill().max_h(220.0).gap(2.0).children(|ui| {
+                        for (plan_index, label) in &names {
+                          let checked =
+                            selected_now.is_empty() || selected_now.contains(plan_index);
+                          let ((), resp) = ui
+                            .container(
+                              Style::row()
+                                .w_fill()
+                                .h(30.0)
+                                .gap(8.0)
+                                .px(8.0)
+                                .items_center()
+                                .rounded(6.0),
+                            )
+                            .hover(|s| s.bg(theme.foreground.alpha(0.06)))
+                            .children_with_response(|ui| {
+                              ui.text(if checked { "✓" } else { "　" })
+                                .mono()
+                                .text_size(11.0)
+                                .text_color(if checked {
+                                  theme.accent
+                                } else {
+                                  theme.muted_foreground
+                                });
+                              ui.text(format!("{:02}", plan_index + 1))
+                                .mono()
+                                .text_size(10.0)
+                                .text_color(theme.muted_foreground);
+                              ui.text(label.clone())
+                                .text_size(11.5)
+                                .text_color(theme.foreground)
+                                .truncate();
+                            });
+                          if resp.clicked() {
+                            picker_toggle = Some(*plan_index);
+                          }
+                        }
+                      });
+                      ui.row().w_fill().gap(8.0).justify_end().children(|ui| {
+                        if ui
+                          .button(t(locale, "run_menu_run"))
+                          .small()
+                          .primary()
+                          .clicked()
+                        {
+                          picker_run = true;
+                          ui.close_popover();
+                        }
+                      });
+                    });
+                  } else {
+                    let mut running: Vec<usize> = Vec::new();
+                    let mut queued: Vec<usize> = Vec::new();
+                    let mut idle: Vec<usize> = Vec::new();
+                    for (index, tab) in self.wb.tabs.iter().enumerate() {
+                      match tab_run_state(tab) {
+                        "running" => running.push(index),
+                        "queued" => queued.push(index),
+                        _ => idle.push(index),
+                      }
+                    }
+                    for group in [&mut running, &mut queued, &mut idle] {
+                      group.sort_by_key(|&index| index != active_idx);
+                    }
+                    ui.scroll().w_fill().max_h(320.0).gap(0.0).children(|ui| {
+                      for (label, list) in [
+                        (t(locale, "run_group_running"), &running),
+                        (t(locale, "run_queued"), &queued),
+                        (t(locale, "run_group_idle"), &idle),
+                      ] {
+                        if list.is_empty() {
+                          continue;
+                        }
+                        ui.container(
+                          Style::row()
+                            .w_fill()
+                            .gap(6.0)
+                            .px(4.0)
+                            .pt(6.0)
+                            .pb(2.0)
+                            .items_center(),
+                        )
+                        .children(|ui| {
+                          ui.text(label.to_string())
+                            .mono()
+                            .text_size(10.0)
+                            .text_color(theme.muted_foreground.alpha(0.70));
+                          ui.text(list.len().to_string())
+                            .text_size(10.0)
+                            .text_color(theme.muted_foreground);
+                        });
+                        for &index in list {
+                          let tab = &self.wb.tabs[index];
+                          let state = tab_run_state(tab);
+                          let branch_names = tab_branch_names(tab);
+                          let branch_count = branch_names.len();
+                          let multi_branch = branch_count > 1;
+                          let readout = if state == "running" {
+                            let (done, total) = tab.branch_progress();
+                            let current = tab
+                              .current_branch()
+                              .map(|slot| tab.branches[slot].index + 1)
+                              .unwrap_or((done + 1).min(total));
+                            if total > 1 {
+                              t(locale, "branch_progress")
+                                .replace("{done}", &current.to_string())
+                                .replace("{total}", &total.to_string())
+                            } else {
+                              String::new()
+                            }
+                          } else if state == "failed" {
+                            t(locale, "run_state_failed").to_string()
+                          } else if branch_count > 0 {
+                            t(locale, "run_branch_count")
+                              .replace("{count}", &branch_count.to_string())
+                          } else {
+                            String::new()
+                          };
+                          let has_file_here = tab.file.is_some();
+                          ui.container(
+                            Style::row()
+                              .w_fill()
+                              .h(32.0)
+                              .gap(8.0)
+                              .px(8.0)
+                              .rounded(6.0)
+                              .items_center(),
+                          )
+                          .hover(|s| s.bg(theme.foreground.alpha(0.08)))
+                          .children(|ui| {
+                            let ((), main_resp) = ui
+                              .container(Style::row().w_fill().gap(8.0).items_center())
+                              .children_with_response(|ui| {
+                                let dot = match state {
+                                  "running" => theme.accent,
+                                  "queued" => theme.muted_foreground.alpha(0.60),
+                                  "failed" => theme.danger,
+                                  _ => theme.border,
+                                };
+                                ui.container(
+                                  Style::row().w(10.0).items_center().justify_center(),
+                                )
+                                .children(|ui| {
+                                  ui.container(
+                                    Style::row().w(7.0).h(7.0).rounded(4.0).bg(dot),
+                                  )
+                                  .children(|_| {});
+                                });
+                                ui.container(
+                                  Style::row().w_fill().items_center(),
+                                )
+                                .children(|ui| {
+                                  ui.text(tab.display_title(locale))
+                                    .text_size(12.5)
+                                    .font_medium()
+                                    .text_color(theme.foreground)
+                                    .truncate();
+                                });
+                                if !readout.is_empty() {
+                                  ui.text(readout.clone())
+                                    .mono()
+                                    .text_size(10.5)
+                                    .text_color(theme.muted_foreground);
+                                }
+                              });
+                            if main_resp.clicked() {
+                              switch_tab = Some(index);
+                              ui.close_popover();
+                            }
+                            if state == "running" || state == "queued" {
+                              if run_action_button(
+                                ui,
+                                t(locale, "run_stop"),
+                                RunActionTone::Danger,
+                              ) {
+                                cancel_tab = Some(index);
+                                ui.close_popover();
+                              }
+                            } else if multi_branch && has_file_here {
+                              if run_action_button(
+                                ui,
+                                &format!("{} ›", t(locale, "run_pick_branches")),
+                                RunActionTone::Primary,
+                              ) {
+                                picker_open = Some(index);
+                                switch_tab = Some(index);
+                              }
+                            } else if has_file_here {
+                              if run_action_button(
+                                ui,
+                                t(locale, "execute"),
+                                RunActionTone::Primary,
+                              ) {
+                                run_tab = Some(index);
+                                ui.close_popover();
+                              }
+                            }
+                          });
+                        }
+                      }
+                    });
+                    ui.container(
+                      Style::row()
+                        .w_fill()
+                        .h(28.0)
+                        .items_center(),
+                    )
+                    .children(|ui| {
+                      if ui
+                        .button(t(locale, "run_menu_export"))
+                        .small()
+                        .ghost()
+                        .disabled(!has_file || active_running)
+                        .clicked()
+                      {
+                        run_and_export_clicked = true;
+                        ui.close_popover();
+                      }
+                    });
+                    ui.container(
+                      Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.60)),
+                    )
+                    .children(|_| {});
+                    ui.container(
+                      Style::row()
+                        .w_fill()
+                        .h(30.0)
+                        .gap(8.0)
+                        .items_center(),
+                    )
+                    .children(|ui| {
+                      ui.text(
+                        t(locale, "run_limit_hint")
+                          .replace("{count}", &self.wb.max_concurrent.to_string()),
+                      )
+                      .text_size(11.0)
+                      .text_color(theme.muted_foreground);
+                      ui.spacer();
+                      kbd_chip(ui, &theme, "Ctrl R");
+                    });
+                  }
+                });
+              if popover_open.is_none() {
+                self.run_picker_tab = None;
+              }
+              if let Some(idx) = picker_open {
+                self.run_picker_tab = Some(idx);
+              }
+              if picker_close {
+                self.run_picker_tab = None;
+              }
+              if picker_toggle.is_some() || picker_all {
+                if let Some(idx) = self
+                  .run_picker_tab
+                  .filter(|&idx| idx < self.wb.tabs.len())
                 {
-                  run_clicked = true;
-                }
-                if ui
-                  .menu_item(t(locale, "run_and_export"))
-                  .disabled(!run_enabled)
-                  .clicked()
-                {
-                  run_and_export_clicked = true;
-                }
-                if ui
-                  .menu_item(t(locale, "run_all_idle"))
-                  .disabled(!has_file)
-                  .clicked()
-                {
-                  run_all_idle_clicked = true;
-                }
-                ui.menu_separator();
-                if ui
-                  .menu_item(t(locale, "run_cancel"))
-                  .disabled(!active_running)
-                  .clicked()
-                {
-                  cancel_clicked = true;
-                }
-                if branch_options.len() > 1 {
-                  ui.menu_separator();
-                  ui.menu_label(t(locale, "branch_select"));
-                  for (plan_index, label) in &branch_options {
-                    let checked = selected_branches_now.is_empty()
-                      || selected_branches_now.contains(plan_index);
-                    let item = format!(
-                      "{} {} · {}",
-                      if checked { "✓" } else { "　" },
-                      plan_index + 1,
-                      label
-                    );
-                    if ui
-                      .menu_item(item)
-                      .disabled(active_running)
-                      .clicked()
-                    {
-                      branch_toggle = Some(*plan_index);
+                  let total = self.wb.tabs[idx].flow.branches().len();
+                  let tab = &mut self.wb.tabs[idx];
+                  if picker_all {
+                    tab.selected_branches.clear();
+                  } else if let Some(plan_index) = picker_toggle {
+                    let mut next: Vec<usize> = if tab.selected_branches.is_empty() {
+                      (0..total).collect()
+                    } else {
+                      tab.selected_branches.clone()
+                    };
+                    if next.contains(&plan_index) {
+                      next.retain(|index| *index != plan_index);
+                    } else {
+                      next.push(plan_index);
+                    }
+                    next.sort_unstable();
+                    next.dedup();
+                    if next.is_empty() || next.len() == total {
+                      tab.selected_branches.clear();
+                    } else {
+                      tab.selected_branches = next;
                     }
                   }
-                  if !selected_branches_now.is_empty() {
-                    let all_label = format!(
-                      "　{}",
-                      t(locale, "branch_all")
-                        .replace("{total}", &branch_options.len().to_string())
-                    );
-                    if ui
-                      .menu_item(all_label)
-                      .disabled(active_running)
-                      .clicked()
-                    {
-                      branch_toggle = Some(usize::MAX);
-                    }
-                  }
                 }
-              });
+              }
+              if picker_run {
+                if let Some(idx) = self
+                  .run_picker_tab
+                  .filter(|&idx| idx < self.wb.tabs.len())
+                {
+                  run_tab = Some(idx);
+                }
+                self.run_picker_tab = None;
+              }
             });
 
           // Centre: the command field, horizontally centred in the title bar.
@@ -4331,44 +4669,14 @@ impl App for NativeApp {
       let idx = self.wb.active;
       self.wb.cancel_run(&mut self.tasks, idx, locale);
     }
-    if let Some(plan_index) = branch_toggle {
-      let total = branch_options.len();
-      if total > 1 && active_idx < self.wb.tabs.len() {
-        let tab = &mut self.wb.tabs[active_idx];
-        if plan_index == usize::MAX {
-          tab.selected_branches.clear();
-        } else {
-          let mut selected: Vec<usize> = if tab.selected_branches.is_empty() {
-            (0..total).collect()
-          } else {
-            tab.selected_branches.clone()
-          };
-          if selected.contains(&plan_index) {
-            selected.retain(|index| *index != plan_index);
-          } else {
-            selected.push(plan_index);
-          }
-          selected.sort_unstable();
-          selected.dedup();
-          if selected.is_empty() || selected.len() == total {
-            tab.selected_branches.clear();
-          } else {
-            tab.selected_branches = selected;
-          }
-        }
+    if let Some(idx) = run_tab {
+      if idx < self.wb.tabs.len() {
+        self.wb.start_run(&mut self.tasks, idx, locale, self.xan);
       }
     }
-    if run_all_idle_clicked {
-      let targets: Vec<usize> = self
-        .wb
-        .tabs
-        .iter()
-        .enumerate()
-        .filter(|(_, tab)| tab.file.is_some() && tab.run.is_none() && tab.error.is_none())
-        .map(|(index, _)| index)
-        .collect();
-      for idx in targets {
-        self.wb.start_run(&mut self.tasks, idx, locale, self.xan);
+    if let Some(idx) = cancel_tab {
+      if idx < self.wb.tabs.len() {
+        self.wb.cancel_run(&mut self.tasks, idx, locale);
       }
     }
     if run_and_export_clicked && !active_running {

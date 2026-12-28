@@ -6,7 +6,8 @@ use cpui::{CursorIcon, IconName, Key, Style, Theme, Ui};
 use crate::i18n::{Locale, t};
 
 use super::{
-  VersionEntry, ViewPanel, now_local_string, one_line, pipeline_id_for_tab, serialize_versions,
+  VersionEditor, VersionEditorKind, VersionEntry, ViewPanel, now_local_string, one_line,
+  pipeline_id_for_tab, serialize_versions,
 };
 
 /// Deferred background work requested while rendering the dock.
@@ -654,6 +655,313 @@ fn variable_group_header(ui: &mut Ui<'_>, label: &str, count: usize, warning: bo
   });
 }
 
+/// One rendered version row: index into `TabState.versions` plus the indent
+/// depth used by the timeline view (React `buildRows`).
+#[derive(Clone, Copy)]
+struct VersionRowItem {
+  index: usize,
+  depth: usize,
+}
+
+fn version_rows(
+  versions: &[VersionEntry],
+  visible: &[usize],
+  timeline: bool,
+  searching: bool,
+) -> Vec<VersionRowItem> {
+  if !timeline || searching {
+    return visible
+      .iter()
+      .map(|&index| VersionRowItem { index, depth: 0 })
+      .collect();
+  }
+  let known: std::collections::BTreeSet<&str> =
+    visible.iter().map(|&index| versions[index].id.as_str()).collect();
+  let mut children: std::collections::BTreeMap<&str, Vec<usize>> =
+    std::collections::BTreeMap::new();
+  for &index in visible {
+    let entry = &versions[index];
+    if let Some(parent) = entry
+      .parent_id
+      .as_deref()
+      .filter(|parent| known.contains(parent))
+    {
+      children.entry(parent).or_default().push(index);
+    }
+  }
+  let roots: Vec<usize> = visible
+    .iter()
+    .copied()
+    .filter(|&index| {
+      versions[index]
+        .parent_id
+        .as_deref()
+        .is_none_or(|parent| !known.contains(parent))
+    })
+    .collect();
+  let mut rows = Vec::with_capacity(visible.len());
+  let mut stack: Vec<(usize, usize)> = roots.iter().rev().map(|&index| (index, 0)).collect();
+  while let Some((index, depth)) = stack.pop() {
+    if depth > 32 {
+      continue;
+    }
+    rows.push(VersionRowItem { index, depth });
+    if let Some(list) = children.get(versions[index].id.as_str()) {
+      for &child in list.iter().rev() {
+        stack.push((child, depth + 1));
+      }
+    }
+  }
+  rows
+}
+
+/// Pipeline graph parsed for version diffing (mirrors React `versionDiff.ts`).
+#[derive(Default)]
+struct GraphSnapshot {
+  /// `(id, signature, display label)`
+  steps: Vec<(u64, String, String)>,
+  edges: Vec<(u64, u64)>,
+}
+
+fn graph_snapshot(graph: &serde_json::Value) -> GraphSnapshot {
+  let mut snapshot = GraphSnapshot::default();
+  if let Some(nodes) = graph.get("nodes").and_then(|nodes| nodes.as_array()) {
+    for node in nodes {
+      let id = node.get("id").and_then(|id| id.as_u64()).unwrap_or(0);
+      let kind = node.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+      let command_id = node.get("commandId").and_then(|v| v.as_str()).unwrap_or("");
+      let label = node.get("label").and_then(|v| v.as_str()).unwrap_or("");
+      let params = node
+        .get("params")
+        .and_then(|params| params.as_object())
+        .map(|map| {
+          let mut keys: Vec<&String> = map.keys().collect();
+          keys.sort();
+          keys
+            .iter()
+            .map(|key| {
+              format!(
+                "{key}={}",
+                map.get(*key).and_then(|value| value.as_str()).unwrap_or("")
+              )
+            })
+            .collect::<Vec<_>>()
+            .join("&")
+        })
+        .unwrap_or_default();
+      let signature = format!("{kind}|{command_id}|{label}|{params}");
+      let display = if !label.is_empty() {
+        label.to_string()
+      } else if !command_id.is_empty() {
+        easycsv_core::commands::find_command(command_id)
+          .map(|spec| spec.name.clone())
+          .unwrap_or_else(|| command_id.to_string())
+      } else {
+        format!("{kind} #{id}")
+      };
+      snapshot.steps.push((id, signature, display));
+    }
+  }
+  if let Some(edges) = graph.get("edges").and_then(|edges| edges.as_array()) {
+    for edge in edges {
+      let from = edge.get("from").and_then(|value| value.as_u64());
+      let to = edge.get("to").and_then(|value| value.as_u64());
+      if let (Some(from), Some(to)) = (from, to) {
+        snapshot.edges.push((from, to));
+      }
+    }
+  }
+  snapshot
+}
+
+#[derive(Default)]
+struct VersionDiff {
+  added: Vec<String>,
+  removed: Vec<String>,
+  modified: Vec<String>,
+  added_edges: usize,
+  removed_edges: usize,
+}
+
+impl VersionDiff {
+  fn is_empty(&self) -> bool {
+    self.added.is_empty()
+      && self.removed.is_empty()
+      && self.modified.is_empty()
+      && self.added_edges == 0
+      && self.removed_edges == 0
+  }
+
+  fn summary(&self) -> (usize, usize, usize) {
+    (self.added.len(), self.removed.len(), self.modified.len())
+  }
+}
+
+fn diff_snapshots(before: &GraphSnapshot, after: &GraphSnapshot) -> VersionDiff {
+  let before_steps: std::collections::BTreeMap<u64, (&str, &str)> = before
+    .steps
+    .iter()
+    .map(|(id, signature, label)| (*id, (signature.as_str(), label.as_str())))
+    .collect();
+  let after_ids: std::collections::BTreeSet<u64> =
+    after.steps.iter().map(|(id, _, _)| *id).collect();
+  let mut diff = VersionDiff::default();
+  for (id, signature, label) in &after.steps {
+    match before_steps.get(id) {
+      None => diff.added.push(label.clone()),
+      Some((previous, _)) if *previous != signature.as_str() => diff.modified.push(label.clone()),
+      Some(_) => {}
+    }
+  }
+  for (id, _, label) in &before.steps {
+    if !after_ids.contains(id) {
+      diff.removed.push(label.clone());
+    }
+  }
+  let before_edges: std::collections::BTreeSet<(u64, u64)> = before.edges.iter().copied().collect();
+  let after_edges: std::collections::BTreeSet<(u64, u64)> = after.edges.iter().copied().collect();
+  diff.added_edges = after_edges.difference(&before_edges).count();
+  diff.removed_edges = before_edges.difference(&after_edges).count();
+  diff
+}
+
+fn version_summary(
+  versions: &[VersionEntry],
+  snapshots: &[GraphSnapshot],
+  index: usize,
+) -> Option<(usize, usize, usize)> {
+  let entry = versions.get(index)?;
+  let parent_index = entry
+    .parent_id
+    .as_deref()
+    .and_then(|id| versions.iter().position(|version| version.id == id))
+    .or_else(|| {
+      if index + 1 < versions.len() {
+        Some(index + 1)
+      } else {
+        None
+      }
+    })?;
+  Some(
+    diff_snapshots(&snapshots[parent_index], &snapshots[index]).summary(),
+  )
+}
+
+fn version_diff_against(
+  versions: &[VersionEntry],
+  snapshots: &[GraphSnapshot],
+  index: usize,
+  compare_target: &str,
+  workspace: &GraphSnapshot,
+) -> VersionDiff {
+  let selected = &snapshots[index];
+  if compare_target != "current" {
+    if let Some(target_index) = versions.iter().position(|version| version.id == compare_target) {
+      // `versions` is newest-first: a larger index is an older version.
+      let target_is_older = target_index > index;
+      return if target_is_older {
+        diff_snapshots(&snapshots[target_index], selected)
+      } else {
+        diff_snapshots(selected, &snapshots[target_index])
+      };
+    }
+  }
+  diff_snapshots(selected, workspace)
+}
+
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+  let year = if month <= 2 { year - 1 } else { year };
+  let era = if year >= 0 { year } else { year - 399 } / 400;
+  let yoe = year - era * 400;
+  let mp = if month > 2 { month - 3 } else { month + 9 };
+  let doy = (153 * mp + 2) / 5 + day - 1;
+  let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  era * 146_097 + doe - 719_468
+}
+
+fn parse_stamp(raw: &str) -> Option<(i64, i64, i64, String)> {
+  let trimmed = raw.trim();
+  let mut parts = trimmed.split([' ', 'T']);
+  let date = parts.next()?;
+  let time = parts.next().unwrap_or("");
+  let mut date_parts = date.split('-');
+  let year: i64 = date_parts.next()?.parse().ok()?;
+  let month: i64 = date_parts.next()?.parse().ok()?;
+  let day: i64 = date_parts.next()?.parse().ok()?;
+  let mut time_parts = time.split(':');
+  let hour = time_parts.next()?;
+  let minute = time_parts.next()?;
+  if hour.is_empty() || minute.is_empty() {
+    return None;
+  }
+  Some((year, month, day, format!("{hour}:{minute}")))
+}
+
+/// Version row time label (React `relativeStamp`): today / yesterday / date.
+fn version_time_label(raw: &str, locale: Locale) -> String {
+  let Some((year, month, day, clock)) = parse_stamp(raw) else {
+    return raw.to_string();
+  };
+  let today_raw = now_local_string();
+  let Some((today_year, today_month, today_day, _)) = parse_stamp(&today_raw) else {
+    return raw.to_string();
+  };
+  let days = days_from_civil(today_year, today_month, today_day)
+    - days_from_civil(year, month, day);
+  if days <= 0 {
+    return t(locale, "versions_time_today").replace("{time}", &clock);
+  }
+  if days == 1 {
+    return t(locale, "versions_time_yesterday").replace("{time}", &clock);
+  }
+  if year == today_year {
+    return t(locale, "versions_time_month_day")
+      .replace("{month}", &month.to_string())
+      .replace("{day}", &day.to_string());
+  }
+  t(locale, "versions_time_full")
+    .replace("{year}", &year.to_string())
+    .replace("{month}", &month.to_string())
+    .replace("{day}", &day.to_string())
+}
+
+#[derive(Clone, Copy)]
+enum VersionRowMenuAction {
+  Rename,
+  Tag,
+  Restore,
+  Delete,
+}
+
+struct VersionRowView {
+  index: usize,
+  id: String,
+  name: String,
+  time_label: String,
+  steps: usize,
+  edges: usize,
+  tags: Vec<String>,
+  summary: Option<(usize, usize, usize)>,
+  is_current: bool,
+  depth: usize,
+  expanded_diff: Option<VersionDiff>,
+}
+
+fn diff_line(ui: &mut Ui<'_>, theme: &Theme, glyph: &str, tone: cpui::Color, label: &str) {
+  ui.row().w_fill().gap(4.0).items_start().children(|ui| {
+    ui.container(Style::row().w(12.0)).children(|ui| {
+      ui.text(glyph.to_string())
+        .mono()
+        .text_size(11.0)
+        .text_color(tone);
+    });
+    ui.text(label.to_string())
+      .text_size(11.0)
+      .text_color(theme.foreground)
+      .truncate();
+  });
+}
+
 /// Render the right-side ViewDock. When no panel is active nothing is drawn so
 /// the caller's main column keeps the full window width.
 pub fn render_view_dock(
@@ -1209,6 +1517,19 @@ pub fn render_view_dock(
               let mut restore_idx: Option<usize> = None;
               let mut delete_idx: Option<usize> = None;
               let mut clear_search = false;
+              let mut row_toggle: Option<String> = None;
+              let mut menu_action: Option<(String, VersionRowMenuAction)> = None;
+              let mut editor_commit = false;
+              let mut editor_cancel = false;
+              let mut toggle_timeline: Option<bool> = None;
+              if tab.version_compare_target != "current"
+                && !tab
+                  .versions
+                  .iter()
+                  .any(|version| version.id == tab.version_compare_target)
+              {
+                tab.version_compare_target = "current".to_string();
+              }
               if let Some(message) = &tab.versions_message {
                 ui.container(Style::row().w_fill().pt(8.0)).children(|ui| {
                   ui.text(message.clone()).text_sm().muted();
@@ -1310,7 +1631,7 @@ pub fn render_view_dock(
                   });
                 } else {
                   let needle = tab.versions_search.trim().to_lowercase();
-                  let visible: Vec<(usize, &VersionEntry)> = tab
+                  let visible: Vec<usize> = tab
                     .versions
                     .iter()
                     .enumerate()
@@ -1322,6 +1643,7 @@ pub fn render_view_dock(
                           .iter()
                           .any(|tag| tag.to_lowercase().contains(&needle))
                     })
+                    .map(|(index, _)| index)
                     .collect();
                   if visible.is_empty() {
                     ui.column().w_fill().pt(24.0).gap(6.0).children(|ui| {
@@ -1345,78 +1667,330 @@ pub fn render_view_dock(
                       }
                     });
                   } else {
-                    ui.scroll().w_fill().h_fill().gap(6.0).children(|ui| {
-                      for (index, entry) in visible {
-                        let is_current =
-                          tab.current_version_id.as_deref() == Some(entry.id.as_str());
-                        // Timeline rail: accent dot for the newest saved version,
-                        // muted dots for older entries.
-                        ui.row().w_fill().gap(7.0).items_start().children(|ui| {
-                          ui.container(Style::row().w(10.0).pt(11.0).justify_center())
-                            .children(|ui| {
-                              ui.container(
-                                Style::row()
-                                  .w(8.0)
-                                  .h(8.0)
-                                  .rounded(4.0)
-                                  .bg(if index == 0 {
-                                    theme.accent
-                                  } else {
-                                    theme.border
-                                  }),
+                    let searching = !needle.is_empty();
+                    let snapshots: Vec<GraphSnapshot> = tab
+                      .versions
+                      .iter()
+                      .map(|entry| graph_snapshot(&entry.graph))
+                      .collect();
+                    let workspace = graph_snapshot(&tab.flow.graph_json());
+                    let rows = version_rows(
+                      &tab.versions,
+                      &visible,
+                      tab.versions_timeline,
+                      searching,
+                    );
+                    let row_views: Vec<VersionRowView> = rows
+                      .iter()
+                      .map(|row| {
+                        let entry = &tab.versions[row.index];
+                        let is_expanded =
+                          tab.version_expanded.as_deref() == Some(entry.id.as_str());
+                        VersionRowView {
+                          index: row.index,
+                          id: entry.id.clone(),
+                          name: entry.name.clone(),
+                          time_label: version_time_label(&entry.created_at, locale),
+                          steps: entry.steps,
+                          edges: snapshots[row.index].edges.len(),
+                          tags: entry.tags.clone(),
+                          summary: version_summary(&tab.versions, &snapshots, row.index),
+                          is_current: tab.current_version_id.as_deref()
+                            == Some(entry.id.as_str()),
+                          depth: row.depth,
+                          expanded_diff: if is_expanded {
+                            Some(version_diff_against(
+                              &tab.versions,
+                              &snapshots,
+                              row.index,
+                              &tab.version_compare_target,
+                              &workspace,
+                            ))
+                          } else {
+                            None
+                          },
+                        }
+                      })
+                      .collect();
+                    let mut compare_options: Vec<(String, String)> =
+                      vec![("current".to_string(), t(locale, "versions_workspace").to_string())];
+                    for entry in &tab.versions {
+                      let label = if entry.name.trim().is_empty() {
+                        t(locale, "versions_untitled").to_string()
+                      } else {
+                        entry.name.clone()
+                      };
+                      compare_options.push((entry.id.clone(), label));
+                    }
+                    let mut editor = tab.version_editor.clone();
+                    ui.scroll().w_fill().h_fill().gap(0.0).children(|ui| {
+                      for view in &row_views {
+                        let is_expanded = view.expanded_diff.is_some();
+                        let row_bg = if is_expanded {
+                          theme.muted
+                        } else {
+                          theme.muted.alpha(0.0)
+                        };
+                        ui.container(
+                          Style::column().w_fill().bg(row_bg).gap(0.0),
+                        )
+                        .children(|ui| {
+                          ui.container(
+                            Style::row()
+                              .w_fill()
+                              .min_h(56.0)
+                              .gap(8.0)
+                              .items_center()
+                              .px(2.0)
+                              .py(6.0),
+                          )
+                          .hover(|s| s.bg(theme.muted.alpha(0.70)))
+                          .children(|ui| {
+                            let ((), main_resp) = ui
+                              .container(
+                                Style::row().w_fill().gap(8.0).items_center(),
                               )
-                              .children(|_| {});
+                              .children_with_response(|ui| {
+                                ui.container(
+                                  Style::row()
+                                    .w(10.0)
+                                    .items_center()
+                                    .justify_center(),
+                                )
+                                .children(|ui| {
+                                  ui.container(
+                                    Style::row()
+                                      .w(8.0)
+                                      .h(8.0)
+                                      .rounded(4.0)
+                                      .bg(if view.index == 0 {
+                                        theme.accent
+                                      } else {
+                                        theme.border
+                                      }),
+                                  )
+                                  .children(|_| {});
+                                });
+                                ui.container(
+                                  Style::column()
+                                    .w_fill()
+                                    .gap(2.0)
+                                    .pl((view.depth.min(2) as f32) * 8.0),
+                                )
+                                .children(|ui| {
+                                  ui.row()
+                                    .w_fill()
+                                    .gap(6.0)
+                                    .items_center()
+                                    .children(|ui| {
+                                      let empty = view.name.trim().is_empty();
+                                      ui.text(if empty {
+                                        t(locale, "versions_untitled").to_string()
+                                      } else {
+                                        view.name.clone()
+                                      })
+                                      .text_size(12.5)
+                                      .text_color(if empty {
+                                        theme.muted_foreground
+                                      } else {
+                                        theme.foreground
+                                      })
+                                      .truncate();
+                                    });
+                                  ui.row()
+                                    .w_fill()
+                                    .gap(4.0)
+                                    .items_center()
+                                    .children(|ui| {
+                                      ui.text(view.time_label.clone())
+                                        .text_size(10.5)
+                                        .text_color(theme.muted_foreground);
+                                      ui.text("·")
+                                        .text_size(10.5)
+                                        .text_color(theme.muted_foreground.alpha(0.60));
+                                      ui.text(format!(
+                                        "{} {}",
+                                        view.steps,
+                                        t(locale, "versions_step_unit")
+                                      ))
+                                      .text_size(10.5)
+                                      .text_color(theme.muted_foreground);
+                                      ui.text("·")
+                                        .text_size(10.5)
+                                        .text_color(theme.muted_foreground.alpha(0.60));
+                                      ui.text(format!(
+                                        "{} {}",
+                                        view.edges,
+                                        t(locale, "versions_edge_unit")
+                                      ))
+                                      .text_size(10.5)
+                                      .text_color(theme.muted_foreground);
+                                      for tag in view.tags.iter().take(2) {
+                                        ui.container(
+                                          Style::row()
+                                            .h(18.0)
+                                            .px(5.0)
+                                            .items_center()
+                                            .rounded(4.0)
+                                            .bg(theme.muted),
+                                        )
+                                        .children(|ui| {
+                                          ui.text(format!("#{tag}"))
+                                            .text_size(10.0)
+                                            .text_color(theme.muted_foreground);
+                                        });
+                                      }
+                                      if view.tags.len() > 2 {
+                                        ui.text(format!("+{}", view.tags.len() - 2))
+                                          .text_size(10.0)
+                                          .text_color(theme.muted_foreground);
+                                      }
+                                      ui.spacer();
+                                      if let Some((added, removed, modified)) = view.summary {
+                                        if added > 0 {
+                                          ui.text(format!("+{added}"))
+                                            .mono()
+                                            .text_size(10.0)
+                                            .text_color(theme.success);
+                                        }
+                                        if removed > 0 {
+                                          ui.text(format!("−{removed}"))
+                                            .mono()
+                                            .text_size(10.0)
+                                            .text_color(theme.danger);
+                                        }
+                                        if modified > 0 {
+                                          ui.text(format!("~{modified}"))
+                                            .mono()
+                                            .text_size(10.0)
+                                            .text_color(theme.warning);
+                                        }
+                                      }
+                                      if view.is_current {
+                                        ui.text(t(locale, "versions_current"))
+                                          .text_size(10.0)
+                                          .font_medium()
+                                          .text_color(theme.accent);
+                                      }
+                                    });
+                                });
+                              });
+                            if main_resp.clicked() {
+                              row_toggle = Some(view.id.clone());
+                            }
+                            let more = ui
+                              .button("")
+                              .icon(IconName::More)
+                              .small()
+                              .ghost()
+                              .icon_only()
+                              .tooltip(t(locale, "versions_actions"))
+                              .response();
+                            ui.dropdown_menu(&more).children(|ui| {
+                              if ui
+                                .menu_item(t(locale, "versions_edit_message"))
+                                .icon(IconName::Edit)
+                                .clicked()
+                              {
+                                menu_action =
+                                  Some((view.id.clone(), VersionRowMenuAction::Rename));
+                              }
+                              if ui
+                                .menu_item(t(locale, "versions_edit_tag"))
+                                .icon(IconName::Tag)
+                                .clicked()
+                              {
+                                menu_action =
+                                  Some((view.id.clone(), VersionRowMenuAction::Tag));
+                              }
+                              if ui
+                                .menu_item(t(locale, "versions_restore"))
+                                .icon(IconName::RotateCcw)
+                                .disabled(active_running)
+                                .clicked()
+                              {
+                                menu_action =
+                                  Some((view.id.clone(), VersionRowMenuAction::Restore));
+                              }
+                              ui.menu_separator();
+                              if ui
+                                .menu_item(t(locale, "versions_menu_delete"))
+                                .icon(IconName::Trash)
+                                .danger()
+                                .disabled(active_running)
+                                .clicked()
+                              {
+                                menu_action =
+                                  Some((view.id.clone(), VersionRowMenuAction::Delete));
+                              }
                             });
-                          ui.column()
-                            .fill()
-                            .gap(4.0)
-                            .p(8)
-                            .rounded(8)
-                            .border(
-                              1.0,
-                              if is_current {
-                                theme.accent.alpha(0.35)
-                              } else {
-                                theme.border
-                              },
+                          });
+                          if let Some(diff) = &view.expanded_diff {
+                            ui.container(
+                              Style::column()
+                                .w_fill()
+                                .bg(theme.muted)
+                                .pt(2.0)
+                                .pb(12.0)
+                                .pl(44.0)
+                                .pr(8.0)
+                                .gap(6.0),
                             )
                             .children(|ui| {
                               ui.row().w_fill().gap(6.0).items_center().children(|ui| {
-                                ui.text(entry.name.clone())
-                                  .font_medium()
-                                  .text_color(theme.foreground);
-                                if is_current {
-                                  ui.badge(t(locale, "versions_current")).primary();
+                                ui.text(t(locale, "versions_diff"))
+                                  .text_size(10.5)
+                                  .text_color(theme.muted_foreground);
+                                ui.select(
+                                  &mut tab.version_compare_target,
+                                  &compare_options,
+                                )
+                                .w(136.0);
+                              });
+                              ui.column().w_fill().gap(3.0).children(|ui| {
+                                if diff.is_empty() {
+                                  ui.text(t(locale, "versions_no_changes"))
+                                    .text_size(11.0)
+                                    .text_color(theme.muted_foreground);
+                                } else {
+                                  for label in &diff.added {
+                                    diff_line(ui, &theme, "+", theme.success, label);
+                                  }
+                                  for label in &diff.removed {
+                                    diff_line(ui, &theme, "−", theme.danger, label);
+                                  }
+                                  for label in &diff.modified {
+                                    diff_line(ui, &theme, "~", theme.warning, label);
+                                  }
+                                  if diff.added_edges > 0 {
+                                    diff_line(
+                                      ui,
+                                      &theme,
+                                      "+",
+                                      theme.success,
+                                      &format!(
+                                        "{} {}",
+                                        diff.added_edges,
+                                        t(locale, "versions_edges")
+                                      ),
+                                    );
+                                  }
+                                  if diff.removed_edges > 0 {
+                                    diff_line(
+                                      ui,
+                                      &theme,
+                                      "−",
+                                      theme.danger,
+                                      &format!(
+                                        "{} {}",
+                                        diff.removed_edges,
+                                        t(locale, "versions_edges")
+                                      ),
+                                    );
+                                  }
                                 }
                               });
-                              if !entry.tags.is_empty() {
-                                ui.row().w_fill().gap(4.0).items_center().children(|ui| {
-                                  for tag in &entry.tags {
-                                    ui.container(
-                                      Style::row()
-                                        .h(18.0)
-                                        .px(5.0)
-                                        .items_center()
-                                        .rounded(4.0)
-                                        .bg(theme.muted),
-                                    )
-                                    .children(|ui| {
-                                      ui.text(format!("#{tag}"))
-                                        .text_size(10.0)
-                                        .text_color(theme.muted_foreground);
-                                    });
-                                  }
-                                });
-                              }
-                              ui.text(format!(
-                                "{} · {} {}",
-                                entry.created_at,
-                                entry.steps,
-                                t(locale, "versions_step_count")
-                              ))
-                              .text_sm()
-                              .muted();
-                              ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                              ui.row().w_fill().gap(8.0).items_center().children(|ui| {
                                 if ui
                                   .button(t(locale, "versions_restore"))
                                   .small()
@@ -1424,22 +1998,107 @@ pub fn render_view_dock(
                                   .disabled(active_running)
                                   .clicked()
                                 {
-                                  restore_idx = Some(index);
+                                  restore_idx = Some(view.index);
                                 }
+                                ui.spacer();
                                 if ui
-                                  .button(t(locale, "versions_delete"))
+                                  .button(t(locale, "versions_menu_delete"))
                                   .small()
-                                  .outline()
+                                  .ghost()
                                   .disabled(active_running)
                                   .clicked()
                                 {
-                                  delete_idx = Some(index);
+                                  delete_idx = Some(view.index);
                                 }
                               });
                             });
+                          }
+                          if let Some(ed) =
+                            editor.as_mut().filter(|ed| ed.version_id == view.id)
+                          {
+                            ui.container(
+                              Style::column()
+                                .w_fill()
+                                .bg(theme.muted)
+                                .pt(2.0)
+                                .pb(12.0)
+                                .pl(44.0)
+                                .pr(8.0)
+                                .gap(6.0),
+                            )
+                            .children(|ui| {
+                              let resp = ui
+                                .text_input(&mut ed.value)
+                                .placeholder(if ed.kind == VersionEditorKind::Name {
+                                  t(locale, "versions_message_placeholder")
+                                } else {
+                                  t(locale, "versions_tag_placeholder")
+                                })
+                                .w_fill()
+                                .response();
+                              if resp.focused() {
+                                actions.text_focused = true;
+                              }
+                              if ui.input().keys.contains(&Key::Escape) {
+                                editor_cancel = true;
+                              } else if resp.submitted() {
+                                editor_commit = true;
+                              }
+                              ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+                                if ui
+                                  .button(t(locale, "save"))
+                                  .small()
+                                  .primary()
+                                  .clicked()
+                                {
+                                  editor_commit = true;
+                                }
+                                if ui
+                                  .button(t(locale, "cancel"))
+                                  .small()
+                                  .ghost()
+                                  .clicked()
+                                {
+                                  editor_cancel = true;
+                                }
+                              });
+                            });
+                          }
                         });
                       }
                     });
+                    if editor_cancel {
+                      editor = None;
+                    }
+                    if editor_commit {
+                      if let Some(ed) = editor.clone() {
+                        let value = ed.value.trim().to_string();
+                        if !value.is_empty() {
+                          if let Some(entry) = tab
+                            .versions
+                            .iter_mut()
+                            .find(|entry| entry.id == ed.version_id)
+                          {
+                            match ed.kind {
+                              VersionEditorKind::Name => entry.name = value,
+                              VersionEditorKind::Tag => {
+                                let tag = value.trim_start_matches('#').to_string();
+                                if !tag.is_empty() && !entry.tags.contains(&tag) {
+                                  entry.tags.push(tag);
+                                }
+                              }
+                            }
+                            actions.save_versions = Some((
+                              tab.id.clone(),
+                              pipeline_id.clone(),
+                              serialize_versions(&tab.versions),
+                            ));
+                          }
+                        }
+                      }
+                      editor = None;
+                    }
+                    tab.version_editor = editor;
                   }
                 }
               }
@@ -1471,6 +2130,9 @@ pub fn render_view_dock(
                         tab.versions.clear();
                         tab.current_version_id = None;
                         tab.versions_clear_confirm = false;
+                        tab.version_expanded = None;
+                        tab.version_editor = None;
+                        tab.version_compare_target = "current".to_string();
                         actions.save_versions = Some((
                           tab.id.clone(),
                           pipeline_id.clone(),
@@ -1479,18 +2141,71 @@ pub fn render_view_dock(
                       }
                     });
                   });
-                } else {
-                  ui.row().w_fill().justify_end().children(|ui| {
-                    if ui
-                      .button(t(locale, "versions_clear_all"))
-                      .small()
-                      .ghost()
-                      .clicked()
-                    {
-                      tab.versions_clear_confirm = true;
+                }
+                ui.container(
+                  Style::row()
+                    .w_fill()
+                    .h(36.0)
+                    .gap(8.0)
+                    .items_center(),
+                )
+                .children(|ui| {
+                  ui.container(
+                    Style::row()
+                      .gap(2.0)
+                      .p(2.0)
+                      .rounded(7.0)
+                      .bg(theme.muted),
+                  )
+                  .children(|ui| {
+                    for (timeline, label) in [
+                      (false, t(locale, "versions_list_view")),
+                      (true, t(locale, "versions_timeline_view")),
+                    ] {
+                      let active = tab.versions_timeline == timeline;
+                      let ((), resp) = ui
+                        .container(
+                          Style::row()
+                            .h(20.0)
+                            .px(8.0)
+                            .items_center()
+                            .rounded(5.0)
+                            .bg(if active {
+                              theme.background
+                            } else {
+                              theme.background.alpha(0.0)
+                            }),
+                        )
+                        .children_with_response(|ui| {
+                          ui.text(label)
+                            .text_size(10.5)
+                            .text_color(if active {
+                              theme.foreground
+                            } else {
+                              theme.muted_foreground
+                            });
+                        });
+                      if resp.clicked() && !active {
+                        toggle_timeline = Some(timeline);
+                      }
                     }
                   });
-                }
+                  ui.spacer();
+                  let ((), clear_resp) = ui
+                    .container(Style::row().h(22.0).px(4.0).items_center())
+                    .hover(|s| s.bg(theme.danger.alpha(0.08)))
+                    .children_with_response(|ui| {
+                      ui.text(t(locale, "versions_clear_all"))
+                        .text_size(10.5)
+                        .text_color(theme.muted_foreground);
+                    });
+                  if clear_resp.clicked() {
+                    tab.versions_clear_confirm = true;
+                  }
+                });
+              }
+              if let Some(timeline) = toggle_timeline {
+                tab.versions_timeline = timeline;
               }
               if clear_search {
                 tab.versions_search.clear();
@@ -1507,6 +2222,7 @@ pub fn render_view_dock(
                   .map(|tag| tag.trim().trim_start_matches('#').to_string())
                   .filter(|tag| !tag.is_empty())
                   .collect();
+                let parent_id = tab.current_version_id.clone();
                 let entry = VersionEntry {
                   id: format!(
                     "v-{}-{}",
@@ -1518,6 +2234,7 @@ pub fn render_view_dock(
                   steps: tab.flow.step_commands().len(),
                   graph: tab.flow.graph_json(),
                   tags,
+                  parent_id,
                 };
                 tab.current_version_id = Some(entry.id.clone());
                 tab.versions.insert(0, entry);
@@ -1533,6 +2250,56 @@ pub fn render_view_dock(
                   pipeline_id.clone(),
                   serialize_versions(&tab.versions),
                 ));
+              }
+              if let Some(id) = row_toggle {
+                if tab.version_expanded.as_deref() == Some(id.as_str()) {
+                  tab.version_expanded = None;
+                } else {
+                  let parent = tab
+                    .versions
+                    .iter()
+                    .find(|version| version.id == id)
+                    .and_then(|version| version.parent_id.clone());
+                  tab.version_compare_target = parent.unwrap_or_else(|| "current".to_string());
+                  tab.version_expanded = Some(id);
+                }
+                tab.version_editor = None;
+              }
+              if let Some((id, action)) = menu_action {
+                match action {
+                  VersionRowMenuAction::Rename => {
+                    let value = tab
+                      .versions
+                      .iter()
+                      .find(|version| version.id == id)
+                      .map(|version| version.name.clone())
+                      .unwrap_or_default();
+                    tab.version_editor = Some(VersionEditor {
+                      version_id: id,
+                      kind: VersionEditorKind::Name,
+                      value,
+                    });
+                  }
+                  VersionRowMenuAction::Tag => {
+                    tab.version_editor = Some(VersionEditor {
+                      version_id: id,
+                      kind: VersionEditorKind::Tag,
+                      value: String::new(),
+                    });
+                  }
+                  VersionRowMenuAction::Restore => {
+                    restore_idx = tab
+                      .versions
+                      .iter()
+                      .position(|version| version.id == id);
+                  }
+                  VersionRowMenuAction::Delete => {
+                    delete_idx = tab
+                      .versions
+                      .iter()
+                      .position(|version| version.id == id);
+                  }
+                }
               }
               if let Some(index) = restore_idx {
                 if let Some(entry) = tab.versions.get(index).cloned() {
@@ -1559,6 +2326,16 @@ pub fn render_view_dock(
                   if tab.current_version_id.as_deref() == Some(removed.id.as_str()) {
                     tab.current_version_id =
                       tab.versions.last().map(|version| version.id.clone());
+                  }
+                  if tab.version_expanded.as_deref() == Some(removed.id.as_str()) {
+                    tab.version_expanded = None;
+                  }
+                  if tab
+                    .version_editor
+                    .as_ref()
+                    .is_some_and(|editor| editor.version_id == removed.id)
+                  {
+                    tab.version_editor = None;
                   }
                   tab.versions_message = None;
                   actions.save_versions = Some((
