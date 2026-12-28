@@ -10,6 +10,9 @@ use cpui::{Key, Response, Side, Sizing, Style, Ui};
 use crate::flow::model::NodeId;
 use crate::i18n::{Locale, t};
 
+use super::chrome::{
+  PopupFooter, PopupRow, estimate_editor_height, estimate_text_width, measure_popover, render_popup,
+};
 use super::duckdb_data::{
   DUCKDB_FUNCTIONS, DUCKDB_KEYWORDS, DUCKDB_RELATION_HINT, DUCKDB_TABLE_FUNCTIONS,
   DUCKDB_TEMPLATES, DuckdbTemplate,
@@ -394,6 +397,7 @@ pub struct DuckdbSqlEditorState {
   pub no_match: Option<String>,
   pub error: Option<String>,
   pub refocus: bool,
+  pub focused: bool,
   pub paint: Option<SyntaxPaint>,
 }
 
@@ -410,6 +414,7 @@ impl Default for DuckdbSqlEditorState {
       no_match: None,
       error: None,
       refocus: false,
+      focused: false,
       paint: None,
     }
   }
@@ -433,6 +438,7 @@ impl DuckdbSqlEditorState {
     self.no_match = None;
     self.error = None;
     self.refocus = false;
+    self.focused = false;
     self.paint = None;
   }
 
@@ -443,6 +449,7 @@ impl DuckdbSqlEditorState {
     self.no_match = None;
     self.error = None;
     self.refocus = false;
+    self.focused = false;
     self.paint = None;
   }
 }
@@ -476,7 +483,7 @@ pub fn render_duckdb_sql_dialog(
   }
   let keys = ui.input().keys.clone();
   let shift = ui.input().shift;
-  let theme = ui.theme();
+  let theme = ui.theme().clone();
   let mut apply_clicked = false;
   let mut cancel_clicked = false;
   let mut esc_cleared = false;
@@ -489,19 +496,46 @@ pub fn render_duckdb_sql_dialog(
     esc_cleared = true;
   }
 
+  let font_size = theme.font_size + 1.0;
+  let sheet_width = 640.0_f32.min((ui.window_size().0 - 24.0).max(320.0));
+  let content_width = (sheet_width - 40.0).max(260.0);
+  let code_padding = 8.0_f32;
+
   ui.sheet(DUCKDB_SQL_DIALOG_KEY)
     .title(t(locale, "duckdb_sql_title"))
     .description(t(locale, "duckdb_sql_desc"))
     .side(Side::Right)
-    .size(640.0)
+    .size(sheet_width)
     .children(|ui| {
-      ui.row().w_fill().gap(6).items_center().children(|ui| {
-        ui.text(t(locale, "duckdb_sql_templates")).text_sm().muted();
-      });
-      for row in DUCKDB_TEMPLATES.chunks(4) {
-        ui.row().w_fill().gap(6).items_center().children(|ui| {
-          for template in row {
-            if ui.button(template.label).small().outline().clicked() {
+      // Quick template toolbar (wraps when the sheet narrows).
+      ui.container(Style::row().w_fill().gap(6.0).items_center().flex_wrap())
+        .children(|ui| {
+          ui.text(t(locale, "duckdb_sql_templates"))
+            .text_size(11.0)
+            .font_medium()
+            .text_color(theme.muted_foreground);
+          for template in DUCKDB_TEMPLATES {
+            let chip_w = (template.label.chars().count() as f32 * 6.6 + 20.0).max(40.0);
+            let ((), resp) = ui
+              .container(
+                Style::row()
+                  .w(chip_w)
+                  .h(22.0)
+                  .px(8.0)
+                  .items_center()
+                  .justify_center()
+                  .rounded(6.0)
+                  .border(1.0, theme.border.alpha(0.60))
+                  .bg(theme.muted.alpha(0.40)),
+              )
+              .hover(|s| s.bg(theme.muted.alpha(0.65)))
+              .children_with_response(|ui| {
+                ui.text(template.label)
+                  .text_size(11.0)
+                  .font_medium()
+                  .text_color(theme.muted_foreground);
+              });
+            if resp.clicked() {
               clicked_template = Some(
                 DUCKDB_TEMPLATES
                   .iter()
@@ -511,7 +545,7 @@ pub fn render_duckdb_sql_dialog(
             }
           }
         });
-      }
+
       let mut jumped_end = false;
       if let Some(index) = clicked_template {
         if let Some(template) = DUCKDB_TEMPLATES.get(index) {
@@ -524,182 +558,261 @@ pub fn render_duckdb_sql_dialog(
         }
       }
 
+      let code_height = estimate_editor_height(
+        &state.value,
+        font_size,
+        code_padding,
+        content_width,
+        240.0,
+        400.0,
+      );
+      let border_color = if state.focused {
+        theme.accent.alpha(0.45)
+      } else {
+        theme.border
+      };
+      let ring_color = if state.focused {
+        theme.ring.alpha(theme.ring.a * 0.25)
+      } else {
+        theme.foreground.alpha(0.0)
+      };
       let mut resp_slot: Option<Response> = None;
-      ui.container(
-        Style::column()
-          .w_fill()
-          .h(280.0)
-          .p(10.0)
-          .bg(theme.surface)
-          .rounded(8.0)
-          .border(1.0, theme.border)
-          .overflow_hidden(),
-      )
-      .children(|ui| {
-        ui.container(Style::column().w_fill().h_fill())
-          .children(|ui| {
-            let resp = ui
-              .textarea(&mut state.value)
-              .placeholder(t(locale, "duckdb_sql_placeholder"))
-              .mono()
-              .no_wrap()
-              .unframed()
-              .h_fill()
-              .w_fill()
-              .autofocus()
-              .response();
-            resp_slot = Some(resp);
-            if jumped_end {
-              let end = state.value.len();
-              ui.select_text(&resp, end..end);
-            }
-            if state.refocus {
-              state.refocus = false;
-              ui.focus(&resp);
-            }
+      let mut caret_slot: Option<cpui::Rect> = None;
+      let mut focused_now = false;
+      let mut clicked_accept: Option<usize> = None;
 
-            let mut accepted = false;
-            if !state.suggestions.is_empty() {
-              if keys.contains(&Key::Down) {
-                state.selected = (state.selected + 1) % state.suggestions.len();
-              }
-              if keys.contains(&Key::Up) {
-                state.selected =
-                  (state.selected + state.suggestions.len() - 1) % state.suggestions.len();
-              }
-            }
-            if keys.contains(&Key::Tab) && !shift {
-              if !state.suggestions.is_empty() {
-                let item = state.suggestions[state.selected].clone();
-                accept_sql_suggestion(ui, &resp, state, &item);
-                accepted = true;
-              } else {
-                let selection = ui.text_selection(&resp);
-                let caret = selection.map(|s| s.caret).unwrap_or(state.value.len());
-                let (start, end) = selection
-                  .map(|s| {
-                    let range = s.range();
-                    (
-                      range.start.min(state.value.len()),
-                      range.end.min(state.value.len()),
-                    )
-                  })
-                  .unwrap_or((caret, caret));
-                state.value = insert_sql(&state.value, start, end, "  ");
-                let next_caret = start + 2;
-                state.refocus = true;
-                ui.select_text(&resp, next_caret..next_caret);
-                ui.focus(&resp);
-                accepted = true;
-              }
-            }
-
-            let navigating = keys.contains(&Key::Up) || keys.contains(&Key::Down);
-            if !accepted && !navigating {
-              let caret = ui
-                .text_selection(&resp)
-                .map(|selection| selection.caret)
-                .unwrap_or(state.value.len())
-                .min(state.value.len());
-              let result = sql_completion(&state.value, caret, &state.columns);
-              let word = &state.value[result.start..result.end];
-              state.word_range = (result.start, result.end);
-              if word.is_empty() {
-                state.suggestions.clear();
-                state.selected = 0;
-                state.no_match = None;
-              } else if result.items.is_empty() {
-                state.suggestions.clear();
-                state.selected = 0;
-                state.no_match = if word.chars().count() >= 2 {
-                  Some(word.to_string())
-                } else {
-                  None
-                };
-              } else {
-                let labels_changed = state.suggestions.len() != result.items.len()
-                  || state
-                    .suggestions
-                    .iter()
-                    .zip(&result.items)
-                    .any(|(old, new)| old.label != new.label || old.kind != new.kind);
-                if labels_changed {
-                  state.selected = 0;
-                }
-                state.selected = state.selected.min(result.items.len() - 1);
-                state.suggestions = result.items;
-                state.no_match = None;
-              }
-            }
-
-            let preedit = !ui.input().preedit.is_empty();
-            state.paint = if preedit {
-              None
-            } else {
-              ui.text_selection(&resp).map(|selection| {
-                build_paint(
-                  state.value.clone(),
-                  selection.caret,
-                  selection.anchor,
-                  selection.caret_rect,
-                  resp.focused(),
-                  &theme,
-                )
-              })
-            };
-            if state.paint.is_some() {
-              ui.custom_area(SQL_PAINT_TAG, Sizing::FILL, Sizing::FILL)
-                .pointer_events_none()
+      ui.stack()
+        .w_fill()
+        .h(code_height)
+        .rounded(6.0)
+        .bg(theme.background)
+        .border(1.0, border_color)
+        .ring(if state.focused { 2.0 } else { 0.0 }, ring_color)
+        .children(|ui| {
+          let ((), code_resp) = ui
+            .container(
+              Style::column()
                 .absolute()
-                .inset(0.0);
-            }
-          });
-      });
-      let resp = resp_slot;
+                .left(0.0)
+                .right(0.0)
+                .top(0.0)
+                .h(code_height)
+                .p(code_padding)
+                .overflow_hidden(),
+            )
+            .children_with_response(|ui| {
+              ui.container(Style::column().w_fill().h_fill())
+                .children(|ui| {
+                  ui.stack().w_fill().h_fill().children(|ui| {
+                    let resp = ui
+                      .textarea(&mut state.value)
+                      .placeholder(t(locale, "duckdb_sql_placeholder"))
+                      .mono()
+                      .large()
+                      .no_wrap()
+                      .unframed()
+                      .h_fill()
+                      .w_fill()
+                      .autofocus()
+                      .response();
+                    resp_slot = Some(resp);
+                    focused_now = resp.focused();
+                    if jumped_end {
+                      let end = state.value.len();
+                      ui.select_text(&resp, end..end);
+                    }
+                    if state.refocus {
+                      state.refocus = false;
+                      ui.focus(&resp);
+                    }
 
-      if let Some(word) = &state.no_match {
-        ui.text(format!("{}: {word}", t(locale, "duckdb_sql_no_match")))
-          .text_sm()
-          .muted();
-      }
-      if !state.suggestions.is_empty() {
-        ui.text(t(locale, "duckdb_sql_suggest_hint"))
-          .text_sm()
-          .muted();
-        let mut clicked_item: Option<SqlSuggestion> = None;
-        ui.scroll().w_fill().h(210.0).gap(2.0).children(|ui| {
-          for (index, item) in state.suggestions.iter().enumerate() {
-            let detail = if item.signature.is_empty() {
-              format!("{}  {}", item.kind.code(), item.label)
-            } else {
-              format!("{}  {}{}", item.kind.code(), item.label, item.signature)
-            };
-            let selected = index == state.selected;
-            let clicked = if selected {
-              ui.button(detail).small().primary().w_fill().clicked()
-            } else {
-              ui.button(detail).small().outline().w_fill().clicked()
-            };
-            if clicked {
-              clicked_item = Some(item.clone());
+                    let mut accepted = false;
+                    if keys.contains(&Key::Enter) {
+                      state.suggestions.clear();
+                      state.selected = 0;
+                      state.no_match = None;
+                    }
+                    if !state.suggestions.is_empty() {
+                      if keys.contains(&Key::Down) {
+                        state.selected = (state.selected + 1) % state.suggestions.len();
+                      }
+                      if keys.contains(&Key::Up) {
+                        state.selected =
+                          (state.selected + state.suggestions.len() - 1) % state.suggestions.len();
+                      }
+                    }
+                    if keys.contains(&Key::Tab) && !shift {
+                      if !state.suggestions.is_empty() {
+                        let item = state.suggestions[state.selected].clone();
+                        accept_sql_suggestion(ui, &resp, state, &item);
+                        accepted = true;
+                      } else {
+                        let selection = ui.text_selection(&resp);
+                        let caret = selection.map(|s| s.caret).unwrap_or(state.value.len());
+                        let (start, end) = selection
+                          .map(|s| {
+                            let range = s.range();
+                            (
+                              range.start.min(state.value.len()),
+                              range.end.min(state.value.len()),
+                            )
+                          })
+                          .unwrap_or((caret, caret));
+                        state.value = insert_sql(&state.value, start, end, "  ");
+                        let next_caret = start + 2;
+                        state.refocus = true;
+                        ui.select_text(&resp, next_caret..next_caret);
+                        ui.focus(&resp);
+                        accepted = true;
+                      }
+                    }
+
+                    let navigating = keys.contains(&Key::Up) || keys.contains(&Key::Down);
+                    if !accepted && !navigating && !keys.contains(&Key::Enter) {
+                      let selection = ui.text_selection(&resp);
+                      caret_slot = selection.map(|selection| selection.caret_rect);
+                      let caret = selection
+                        .map(|selection| selection.caret)
+                        .unwrap_or(state.value.len())
+                        .min(state.value.len());
+                      let result = sql_completion(&state.value, caret, &state.columns);
+                      let word = &state.value[result.start..result.end];
+                      state.word_range = (result.start, result.end);
+                      if word.is_empty() {
+                        state.suggestions.clear();
+                        state.selected = 0;
+                        state.no_match = None;
+                      } else if result.items.is_empty() {
+                        state.suggestions.clear();
+                        state.selected = 0;
+                        state.no_match = if word.chars().count() >= 2 {
+                          Some(word.to_string())
+                        } else {
+                          None
+                        };
+                      } else {
+                        let labels_changed = state.suggestions.len() != result.items.len()
+                          || state
+                            .suggestions
+                            .iter()
+                            .zip(&result.items)
+                            .any(|(old, new)| old.label != new.label || old.kind != new.kind);
+                        if labels_changed {
+                          state.selected = 0;
+                        }
+                        state.selected = state.selected.min(result.items.len() - 1);
+                        state.suggestions = result.items;
+                        state.no_match = None;
+                      }
+                    } else if accepted {
+                      if let Some(selection) = ui.text_selection(&resp) {
+                        caret_slot = Some(selection.caret_rect);
+                      }
+                    } else if caret_slot.is_none() {
+                      caret_slot = ui
+                        .text_selection(&resp)
+                        .map(|selection| selection.caret_rect);
+                    }
+
+                    let preedit = !ui.input().preedit.is_empty();
+                    state.paint = if preedit || state.value.is_empty() {
+                      None
+                    } else {
+                      ui.text_selection(&resp).map(|selection| {
+                        let mut paint = build_paint(
+                          state.value.clone(),
+                          selection.caret,
+                          selection.anchor,
+                          selection.caret_rect,
+                          resp.focused(),
+                          &theme,
+                        );
+                        paint.font_size = font_size;
+                        paint.background = theme.background;
+                        paint
+                      })
+                    };
+                    if state.paint.is_some() {
+                      ui.custom_area(SQL_PAINT_TAG, Sizing::FILL, Sizing::FILL)
+                        .pointer_events_none()
+                        .absolute()
+                        .inset(0.0);
+                    }
+                  });
+                });
+            });
+          state.focused = focused_now;
+
+          if !state.suggestions.is_empty() || state.no_match.is_some() {
+            let editor_rect = code_resp.rect();
+            let caret_rect = caret_slot.unwrap_or_else(|| {
+              cpui::Rect::new(
+                editor_rect.x + code_padding,
+                editor_rect.y + code_padding,
+                1.0,
+                super::chrome::line_advance(font_size),
+              )
+            });
+            let caret = state.word_range.1.max(0).min(state.value.len());
+            let word_start = state.word_range.0.min(caret).min(state.value.len());
+            let mut word_start_x = caret_rect.x;
+            if state.value.is_char_boundary(word_start) && state.value.is_char_boundary(caret) {
+              word_start_x =
+                caret_rect.x - estimate_text_width(&state.value[word_start..caret], font_size);
             }
+            let placement = measure_popover(editor_rect, caret_rect, word_start_x, font_size);
+            let typed = state
+              .value
+              .get(word_start..caret)
+              .unwrap_or("")
+              .to_ascii_lowercase();
+            let rows: Vec<PopupRow> = state
+              .suggestions
+              .iter()
+              .map(|item| {
+                let prefix_chars = if item.label.to_ascii_lowercase().starts_with(&typed) {
+                  typed.chars().count()
+                } else {
+                  0
+                };
+                PopupRow {
+                  code: item.kind.code(),
+                  label: item.label.clone(),
+                  signature: if item.signature.is_empty() {
+                    None
+                  } else {
+                    Some(item.signature.clone())
+                  },
+                  prefix_chars,
+                }
+              })
+              .collect();
+            let footer = if rows.is_empty() {
+              PopupFooter::NoMatch {
+                label: t(locale, "duckdb_sql_no_match").to_string(),
+                word: state.no_match.clone().unwrap_or_default(),
+              }
+            } else {
+              let active = state.suggestions.get(state.selected);
+              PopupFooter::Match {
+                kind: active
+                  .map(|item| t(locale, item.kind.label_key()).to_string())
+                  .unwrap_or_default(),
+                description: active
+                  .map(|item| item.description.clone())
+                  .unwrap_or_default(),
+              }
+            };
+            let clicked =
+              render_popup(ui, &theme, placement, &rows, state.selected, footer, &typed);
+            clicked_accept = clicked;
           }
         });
-        if let (Some(item), Some(resp)) = (clicked_item, resp) {
-          accept_sql_suggestion(ui, &resp, state, &item);
+
+      if let (Some(index), Some(resp)) = (clicked_accept, resp_slot.as_ref()) {
+        if let Some(item) = state.suggestions.get(index).cloned() {
+          accept_sql_suggestion(ui, resp, state, &item);
         }
-      }
-      if let Some(active) = state.suggestions.get(state.selected) {
-        let detail = if active.description.is_empty() {
-          t(locale, active.kind.label_key()).to_string()
-        } else {
-          format!(
-            "{} · {}",
-            t(locale, active.kind.label_key()),
-            active.description
-          )
-        };
-        ui.text(detail).text_sm().text_color(theme.accent);
       }
       if let Some(error) = &state.error {
         ui.text(error.clone()).text_sm().text_color(theme.danger);
@@ -707,7 +820,6 @@ pub fn render_duckdb_sql_dialog(
 
       ui.spacer();
       ui.row().w_fill().gap(8).items_center().children(|ui| {
-        ui.text(t(locale, "duckdb_sql_legend")).text_sm().muted();
         ui.spacer();
         if ui
           .button(t(locale, "convert_close"))

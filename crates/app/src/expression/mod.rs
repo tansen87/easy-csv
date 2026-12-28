@@ -4,6 +4,7 @@
 //! selection; the dialog pairs that with the legacy xan function catalog,
 //! prefix completion, function signature strip and column suggestions.
 
+pub mod chrome;
 pub mod duckdb;
 pub mod duckdb_data;
 pub mod editor;
@@ -87,6 +88,7 @@ pub fn function_by_name(name: &str) -> Option<&'static FunctionSpec> {
     .find(|spec| spec.name.eq_ignore_ascii_case(name))
 }
 
+#[allow(dead_code)]
 pub fn function_signature(spec: &FunctionSpec) -> String {
   format!("{}({})", spec.name, spec.params.join(", "))
 }

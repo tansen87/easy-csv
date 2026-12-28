@@ -5,6 +5,7 @@ pub struct FunctionSpec {
   pub name: &'static str,
   pub params: &'static [&'static str],
   pub description: &'static str,
+  #[allow(dead_code)]
   pub category: &'static str,
 }
 

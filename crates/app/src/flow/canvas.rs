@@ -26,9 +26,9 @@ use super::geometry::{
 };
 use super::model::{
   CLOSE_MS, CUT_EDGE_PROXIMITY, ClosingCut, CutAnim, CutPart, EDGE_FADE_MS, FallingHalf, FlowEdge,
-  FlowNode, Gesture, GraphSnapshot, INPUT_NODE_W, MAX_ZOOM, MIN_ZOOM, NODE_FALL_MS, NODE_R, NodeId,
-  NodeKind,
-  SWEEP_MS, StepCommand, Tool, extract_placeholders, resolve_placeholders,
+  FlowNode, Gesture, GraphSnapshot, INPUT_NODE_H, INPUT_NODE_W, MAX_ZOOM, MIN_ZOOM, NODE_FALL_MS,
+  NODE_R, NodeId, NodeKind, SWEEP_MS, StepCommand, Tool, extract_placeholders,
+  resolve_placeholders,
 };
 use super::snapshot::{render_falling_half, snapshot_step_card};
 
@@ -191,6 +191,79 @@ enum ContextAction {
 
 const CONTEXT_MENU_W: f32 = 190.0;
 
+/// Right-click menu for a column of the input node preview table.
+#[derive(Clone, Debug)]
+struct ColumnMenu {
+  col: usize,
+  x: f32,
+  y: f32,
+}
+
+#[derive(Clone, Debug)]
+enum ColumnMenuAction {
+  Filter,
+  Rename,
+  Empty,
+  NonEmpty,
+  Blank,
+  Dedup,
+  CopyName,
+  CopyColumn,
+  Drop,
+  Keep,
+}
+
+const COLUMN_MENU_W: f32 = 208.0;
+const COLUMN_MENU_ITEMS: usize = 10;
+const COLUMN_MENU_SEPS: usize = 5;
+
+fn column_menu_geometry(menu: &ColumnMenu, size: (f32, f32)) -> (f32, f32, f32) {
+  let h = 8.0 + 24.0 + COLUMN_MENU_ITEMS as f32 * 26.0 + COLUMN_MENU_SEPS as f32 * 7.0;
+  let x = menu.x.clamp(4.0, (size.0 - COLUMN_MENU_W - 4.0).max(4.0));
+  let y = menu.y.clamp(4.0, (size.1 - h - 4.0).max(4.0));
+  (x, y, h)
+}
+
+fn column_menu_item(ui: &mut Ui<'_>, theme: &Theme, label: &str, danger: bool) -> bool {
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .w_fill()
+        .h(26.0)
+        .px(8.0)
+        .items_center()
+        .rounded(4.0),
+    )
+    .hover(|s| {
+      if danger {
+        s.bg(theme.danger.alpha(0.10))
+      } else {
+        s.bg(theme.muted.alpha(0.55))
+      }
+    })
+    .children_with_response(|ui| {
+      ui.text(label.to_string())
+        .text_size(12.0)
+        .text_color(if danger {
+          theme.danger
+        } else {
+          theme.foreground
+        });
+    });
+  resp.clicked()
+}
+
+fn column_menu_sep(ui: &mut Ui<'_>, theme: &Theme) {
+  ui.container(
+    Style::row()
+      .w_fill()
+      .h(1.0)
+      .my(3.0)
+      .bg(theme.border.alpha(0.60)),
+  )
+  .children(|_| {});
+}
+
 fn context_menu_geometry(menu: &ContextMenu, size: (f32, f32)) -> (f32, f32, f32) {
   let h = if menu.node.is_some() { 94.0 } else { 216.0 };
   let x = menu.x.clamp(4.0, (size.0 - CONTEXT_MENU_W - 4.0).max(4.0));
@@ -198,12 +271,7 @@ fn context_menu_geometry(menu: &ContextMenu, size: (f32, f32)) -> (f32, f32, f32
   (x, y, h)
 }
 
-fn context_menu_item(
-  ui: &mut Ui<'_>,
-  theme: &Theme,
-  label: &str,
-  checked: Option<bool>,
-) -> bool {
+fn context_menu_item(ui: &mut Ui<'_>, theme: &Theme, label: &str, checked: Option<bool>) -> bool {
   let ((), resp) = ui
     .container(
       Style::row()
@@ -219,15 +287,11 @@ fn context_menu_item(
       if let Some(on) = checked {
         ui.container(Style::row().w(14.0)).children(|ui| {
           if on {
-            ui.text("✓")
-              .text_size(12.0)
-              .text_color(theme.accent);
+            ui.text("✓").text_size(12.0).text_color(theme.accent);
           }
         });
       }
-      ui.text(label)
-        .text_size(12.0)
-        .text_color(theme.foreground);
+      ui.text(label).text_size(12.0).text_color(theme.foreground);
     });
   resp.clicked()
 }
@@ -294,6 +358,16 @@ pub struct FlowState {
   graph_changed: bool,
   pub expression_edit_request: Option<NodeId>,
   pub duckdb_edit_request: Option<(NodeId, String)>,
+  /// Pending column renames on the input node preview (column index → new
+  /// header). Only written to a `rename` command when the user saves.
+  input_renames: BTreeMap<usize, String>,
+  /// Inline column-rename draft: `(column index, text)`.
+  input_rename_edit: Option<(usize, String)>,
+  input_rename_focus: bool,
+  column_menu: Option<ColumnMenu>,
+  /// Copy the full values of an input column (handled by the app, which owns
+  /// the loaded rows; the canvas only has a five-row preview).
+  pub copy_column_request: Option<usize>,
 }
 
 impl Default for FlowState {
@@ -359,6 +433,11 @@ impl FlowState {
       graph_changed: false,
       expression_edit_request: None,
       duckdb_edit_request: None,
+      input_renames: BTreeMap::new(),
+      input_rename_edit: None,
+      input_rename_focus: false,
+      column_menu: None,
+      copy_column_request: None,
     };
     s.reset();
     s
@@ -388,6 +467,11 @@ impl FlowState {
     self.panel_offset = (0.0, 0.0);
     self.panel_drag = None;
     self.node_rename = None;
+    self.input_renames.clear();
+    self.input_rename_edit = None;
+    self.input_rename_focus = false;
+    self.column_menu = None;
+    self.copy_column_request = None;
     self.context_menu = None;
     self.secondary_press_flow = None;
     self.notice = None;
@@ -466,6 +550,9 @@ impl FlowState {
     self.pending_seams.clear();
     self.cut_anim = None;
     self.cut_closing = None;
+    self.column_menu = None;
+    self.input_rename_edit = None;
+    self.input_rename_focus = false;
     self.graph_changed = true;
   }
 
@@ -643,6 +730,36 @@ impl FlowState {
     self.selected.clear();
     self.selected.insert(id);
     self.graph_changed = true;
+  }
+
+  /// Add a pre-configured catalog command without opening its panel or
+  /// rewriting the advanced graph edges (input-node column quick actions).
+  fn add_quick_command(
+    &mut self,
+    command_id: &str,
+    params: &[(&str, String)],
+    label: &str,
+  ) -> Option<NodeId> {
+    if self.cut_anim.is_some() {
+      return None;
+    }
+    let spec = commands::find_command(command_id)?;
+    if !command_runnable(spec) {
+      return None;
+    }
+    self.record_undo();
+    let pos = self.next_step_position();
+    let id = self.next_id;
+    self.next_id += 1;
+    let mut node = FlowNode::command(id, pos, spec);
+    node.label = label.to_string();
+    for (name, value) in params {
+      node.params.insert((*name).to_string(), value.clone());
+    }
+    self.nodes.push(node);
+    self.selected.clear();
+    self.graph_changed = true;
+    Some(id)
   }
 
   /// Add any xan-runnable command from the embedded catalog, pre-filled with
@@ -914,11 +1031,11 @@ impl FlowState {
   }
 
   /// Split step nodes into executable branches (input → leaf chains), matching
-/// React `buildExecutionBranches`:
-/// - no step-to-step edges → every step is its own single-step branch;
-/// - otherwise DFS from every step with no incoming step edge;
-/// - input-node edges are ignored; a cycle falls back to one branch in
-///   `step_order`.
+  /// React `buildExecutionBranches`:
+  /// - no step-to-step edges → every step is its own single-step branch;
+  /// - otherwise DFS from every step with no incoming step edge;
+  /// - input-node edges are ignored; a cycle falls back to one branch in
+  ///   `step_order`.
   pub fn branches(&self) -> Vec<Vec<NodeId>> {
     let steps: Vec<NodeId> = self
       .nodes
@@ -933,9 +1050,7 @@ impl FlowState {
     let step_edges: Vec<(NodeId, NodeId)> = self
       .edges
       .iter()
-      .filter(|edge| {
-        ids.contains(&edge.from) && ids.contains(&edge.to) && edge.from != edge.to
-      })
+      .filter(|edge| ids.contains(&edge.from) && ids.contains(&edge.to) && edge.from != edge.to)
       .map(|edge| (edge.from, edge.to))
       .collect();
     if step_edges.is_empty() {
@@ -1050,7 +1165,10 @@ impl FlowState {
   }
 
   /// Per-branch serialized commands, in `branches()` order.
-  pub fn branch_commands_with_vars(&self, vars: &BTreeMap<String, String>) -> Vec<Vec<StepCommand>> {
+  pub fn branch_commands_with_vars(
+    &self,
+    vars: &BTreeMap<String, String>,
+  ) -> Vec<Vec<StepCommand>> {
     self
       .branches()
       .into_iter()
@@ -1731,18 +1849,24 @@ impl FlowState {
       ui.input().secondary_down,
       ui.input().secondary_released,
     );
-    let (pressed, down, secondary, secondary_down, secondary_released) =
-      if self.swap_mouse_buttons {
-        (right_pressed, right_down, primary_pressed, primary_down, false)
-      } else {
-        (
-          primary_pressed,
-          primary_down,
-          right_pressed,
-          right_down,
-          right_released,
-        )
-      };
+    let (pressed, down, secondary, secondary_down, secondary_released) = if self.swap_mouse_buttons
+    {
+      (
+        right_pressed,
+        right_down,
+        primary_pressed,
+        primary_down,
+        false,
+      )
+    } else {
+      (
+        primary_pressed,
+        primary_down,
+        right_pressed,
+        right_down,
+        right_released,
+      )
+    };
     let scroll = ui.input().scroll;
     let scroll_notches = ui.input().scroll_notches;
     let shift = ui.input().shift;
@@ -1765,6 +1889,12 @@ impl FlowState {
     let mut panel_edit_request: Option<String> = None;
     let mut duckdb_edit_req: Option<(NodeId, String)> = None;
     let mut context_action: Option<ContextAction> = None;
+    let mut column_action: Option<ColumnMenuAction> = None;
+    let mut pending_column_menu: Option<(usize, f32, f32)> = None;
+    let mut column_menu_rect: Option<Rect> = None;
+    let mut start_column_rename: Option<usize> = None;
+    let mut rename_commit: Option<(usize, String)> = None;
+    let mut save_input_rename = false;
 
     ui.stack().fill().children(|ui| {
       let back = ui
@@ -1814,10 +1944,49 @@ impl FlowState {
                 NodeKind::Input => {
                   // React `TableNode` (design 096): 500px card with the file
                   // name header, a numbered table preview (5 rows) and a
-                  // filename / rows × cols footer.
+                  // filename / rows × cols footer (or pending rename warning).
                   let name = file
                     .map(|info| info.short_name())
                     .unwrap_or_else(|| t(locale, "no_file").to_string());
+                  let headers: Vec<String> = file
+                    .map(|info| {
+                      info
+                        .headers
+                        .iter()
+                        .enumerate()
+                        .map(|(index, header)| {
+                          self
+                            .input_renames
+                            .get(&index)
+                            .cloned()
+                            .unwrap_or_else(|| header.clone())
+                        })
+                        .collect()
+                    })
+                    .unwrap_or_default();
+                  let duplicate_warning: Option<String> = if headers.len() > 1 {
+                    let mut counts: Vec<(String, usize)> = Vec::new();
+                    for header in &headers {
+                      if let Some(entry) = counts.iter_mut().find(|(name, _)| name == header) {
+                        entry.1 += 1;
+                      } else {
+                        counts.push((header.clone(), 1));
+                      }
+                    }
+                    let duplicates: Vec<String> = counts
+                      .into_iter()
+                      .filter(|(_, count)| *count > 1)
+                      .map(|(name, count)| format!("{name}({count})"))
+                      .collect();
+                    if duplicates.is_empty() {
+                      None
+                    } else {
+                      Some(duplicates.join(", "))
+                    }
+                  } else {
+                    None
+                  };
+                  let pending_renames = !self.input_renames.is_empty();
                   ui.column()
                     .w_fill()
                     .h_fill()
@@ -1846,8 +2015,8 @@ impl FlowState {
                       ui.container(Style::row().w_fill().h(1.0).bg(theme.border))
                         .children(|_| {});
                       if let Some(info) = file {
-                        let shown_cols = info.headers.len().min(5);
-                        let total_cols = info.headers.len().max(1);
+                        let shown_cols = headers.len().min(5);
+                        let total_cols = headers.len().max(1);
                         let cell_w = if shown_cols > 0 {
                           (INPUT_NODE_W - 24.0 - 30.0 - 12.0) / shown_cols as f32
                         } else {
@@ -1867,19 +2036,96 @@ impl FlowState {
                                 .text_color(theme.muted_foreground);
                             });
                             for c in 0..shown_cols {
-                              let label = info
-                                .headers
-                                .get(c)
-                                .cloned()
-                                .unwrap_or_default();
-                              ui.container(Style::row().w(cell_w)).children(|ui| {
-                                ui.text(label)
-                                  .w_fill()
-                                  .truncate()
-                                  .font_medium()
-                                  .text_size(11.5)
-                                  .text_color(theme.muted_foreground);
-                              });
+                              let editing = self
+                                .input_rename_edit
+                                .as_ref()
+                                .is_some_and(|(col, _)| *col == c);
+                              if editing {
+                                let draft_len = self
+                                  .input_rename_edit
+                                  .as_ref()
+                                  .map(|(_, draft)| draft.len())
+                                  .unwrap_or(0);
+                                let should_focus = self.input_rename_focus;
+                                let mut edit_resp: Option<cpui::Response> = None;
+                                ui.container(
+                                  Style::row()
+                                    .w((cell_w - 4.0).max(48.0))
+                                    .h(24.0)
+                                    .items_center(),
+                                )
+                                .children(|ui| {
+                                  if let Some((_, draft)) = self.input_rename_edit.as_mut() {
+                                    let placeholder = if locale == Locale::Zh {
+                                      "查询表头以修改"
+                                    } else {
+                                      "Search the header to modify"
+                                    };
+                                    let resp = ui
+                                      .text_input(draft)
+                                      .placeholder(placeholder)
+                                      .w_fill()
+                                      .autofocus()
+                                      .response();
+                                    edit_resp = Some(resp);
+                                  }
+                                });
+                                if let Some(resp) = edit_resp {
+                                  if should_focus {
+                                    ui.focus(&resp);
+                                    ui.select_text(&resp, 0..draft_len);
+                                    self.input_rename_focus = false;
+                                  }
+                                  control_rects.push(resp.rect());
+                                  if resp.submitted() {
+                                    if let Some((col, draft)) = self.input_rename_edit.take() {
+                                      rename_commit = Some((col, draft));
+                                    }
+                                  } else if keys.contains(&Key::Escape) {
+                                    self.input_rename_edit = None;
+                                    self.input_rename_focus = false;
+                                    changed = true;
+                                  } else if !should_focus && resp.lost_focus() {
+                                    if let Some((col, draft)) = self.input_rename_edit.take() {
+                                      rename_commit = Some((col, draft));
+                                    }
+                                  }
+                                }
+                              } else {
+                                let label = headers.get(c).cloned().unwrap_or_default();
+                                let ((), resp) = ui
+                                  .container(
+                                    Style::row().w(cell_w).h(28.0).items_center().rounded(4.0),
+                                  )
+                                  .hover(|s| s.bg(theme.accent.alpha(0.08)))
+                                  .children_with_response(|ui| {
+                                    ui.text(label)
+                                      .w_fill()
+                                      .truncate()
+                                      .font_medium()
+                                      .text_size(11.5)
+                                      .text_color(theme.muted_foreground);
+                                  });
+                                control_rects.push(resp.rect());
+                                if !locked {
+                                  if resp.double_clicked() {
+                                    start_column_rename = Some(c);
+                                  }
+                                  if ui.input().secondary {
+                                    if let Some((px, py)) = ui.input().pointer {
+                                      let rect = resp.rect();
+                                      if px >= rect.x
+                                        && px <= rect.x + rect.w
+                                        && py >= rect.y
+                                        && py <= rect.y + rect.h
+                                      {
+                                        pending_column_menu =
+                                          Some((c, px - canvas_rect.x, py - canvas_rect.y));
+                                      }
+                                    }
+                                  }
+                                }
+                              }
                             }
                             if total_cols > shown_cols {
                               ui.spacer();
@@ -1889,14 +2135,20 @@ impl FlowState {
                                 .text_color(theme.muted_foreground);
                             }
                           });
-                        ui.container(
-                          Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.6)),
-                        )
-                        .children(|_| {});
+                        ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.6)))
+                          .children(|_| {});
+                        let duplicate_h = if duplicate_warning.is_some() {
+                          24.0
+                        } else {
+                          0.0
+                        };
+                        let data_area =
+                          (INPUT_NODE_H - 38.0 - 1.0 - 28.0 - 1.0 - 1.0 - 30.0 - duplicate_h)
+                            .max(40.0);
                         if info.preview_rows.is_empty() {
                           ui.row()
                             .w_fill()
-                            .h(116.0)
+                            .h(data_area)
                             .justify_center()
                             .items_center()
                             .children(|ui| {
@@ -1905,6 +2157,9 @@ impl FlowState {
                                 .text_color(theme.muted_foreground);
                             });
                         } else {
+                          let row_count = info.preview_rows.len().min(5);
+                          let sep_count = row_count.saturating_sub(1) as f32;
+                          let row_h = ((data_area - sep_count) / row_count.max(1) as f32).max(18.0);
                           for (row_index, row) in info.preview_rows.iter().take(5).enumerate() {
                             if row_index > 0 {
                               ui.container(
@@ -1912,11 +2167,6 @@ impl FlowState {
                               )
                               .children(|_| {});
                             }
-                            let row_h = if info.preview_rows.len() >= 5 {
-                              26.0
-                            } else {
-                              (130.0 - (info.preview_rows.len().saturating_sub(1)) as f32) / info.preview_rows.len().max(1) as f32
-                            };
                             ui.row()
                               .w_fill()
                               .h(row_h)
@@ -1931,16 +2181,54 @@ impl FlowState {
                                 });
                                 for c in 0..shown_cols {
                                   let cell = row.get(c).cloned().unwrap_or_default();
-                                  ui.container(Style::row().w(cell_w)).children(|ui| {
-                                    ui.text(cell)
-                                      .w_fill()
-                                      .truncate()
-                                      .text_size(11.5)
-                                      .text_color(theme.foreground);
-                                  });
+                                  let ((), cell_resp) = ui
+                                    .container(Style::row().w(cell_w).h(row_h).items_center())
+                                    .children_with_response(|ui| {
+                                      ui.text(cell)
+                                        .w_fill()
+                                        .truncate()
+                                        .text_size(11.5)
+                                        .text_color(theme.foreground);
+                                    });
+                                  control_rects.push(cell_resp.rect());
+                                  if !locked && ui.input().secondary {
+                                    if let Some((px, py)) = ui.input().pointer {
+                                      let rect = cell_resp.rect();
+                                      if px >= rect.x
+                                        && px <= rect.x + rect.w
+                                        && py >= rect.y
+                                        && py <= rect.y + rect.h
+                                      {
+                                        pending_column_menu =
+                                          Some((c, px - canvas_rect.x, py - canvas_rect.y));
+                                      }
+                                    }
+                                  }
                                 }
                               });
                           }
+                        }
+                        if let Some(duplicates) = &duplicate_warning {
+                          ui.container(
+                            Style::row()
+                              .w_fill()
+                              .h(24.0)
+                              .px(12.0)
+                              .items_center()
+                              .bg(theme.warning.alpha(0.10)),
+                          )
+                          .children(|ui| {
+                            let text = if locale == Locale::Zh {
+                              format!("重复列名：{duplicates}")
+                            } else {
+                              format!("Duplicate column: {duplicates}")
+                            };
+                            ui.text(text)
+                              .w_fill()
+                              .truncate()
+                              .text_size(11.5)
+                              .text_color(theme.warning);
+                          });
                         }
                       } else {
                         ui.row()
@@ -1963,32 +2251,68 @@ impl FlowState {
                         .gap(8.0)
                         .items_center()
                         .children(|ui| {
-                          let footer = match file {
-                            Some(info) if locale == Locale::Zh => format!(
-                              "{} / {} 行 × {} 列",
-                              info.short_name(),
-                              info.rows,
-                              info.cols
-                            ),
-                            Some(info) => format!(
-                              "{} / {} rows × {} cols",
-                              info.short_name(),
-                              info.rows,
-                              info.cols
-                            ),
-                            None => t(locale, "no_file").to_string(),
-                          };
-                          ui.text(footer)
-                            .w_fill()
-                            .truncate()
-                            .mono()
-                            .text_size(10.0)
-                            .text_color(theme.muted_foreground);
-                          if let Some(info) = file {
-                            ui.text(format!("· {}", info.delimiter))
+                          if pending_renames && !locked {
+                            ui.spacer();
+                            ui.text(if locale == Locale::Zh {
+                              "列名已修改"
+                            } else {
+                              "Columns changed"
+                            })
+                            .text_size(11.0)
+                            .text_color(theme.warning);
+                            let ((), btn) = ui
+                              .container(
+                                Style::row()
+                                  .h(24.0)
+                                  .px(8.0)
+                                  .items_center()
+                                  .rounded(6.0)
+                                  .border(1.0, theme.warning.alpha(0.40))
+                                  .bg(theme.warning.alpha(0.10)),
+                              )
+                              .hover(|s| s.bg(theme.warning.alpha(0.16)))
+                              .children_with_response(|ui| {
+                                ui.text(if locale == Locale::Zh {
+                                  "保存为 rename 步骤"
+                                } else {
+                                  "Save as rename step"
+                                })
+                                .font_medium()
+                                .text_size(11.0)
+                                .text_color(theme.warning);
+                              });
+                            control_rects.push(btn.rect());
+                            if btn.clicked() {
+                              save_input_rename = true;
+                            }
+                          } else {
+                            let footer = match file {
+                              Some(info) if locale == Locale::Zh => format!(
+                                "{} / {} 行 × {} 列",
+                                info.short_name(),
+                                info.rows,
+                                info.cols
+                              ),
+                              Some(info) => format!(
+                                "{} / {} rows × {} cols",
+                                info.short_name(),
+                                info.rows,
+                                info.cols
+                              ),
+                              None => t(locale, "no_file").to_string(),
+                            };
+                            ui.text(footer)
+                              .w_fill()
+                              .truncate()
                               .mono()
                               .text_size(10.0)
                               .text_color(theme.muted_foreground);
+                            if let Some(info) = file {
+                              ui.text(format!("· {}", info.delimiter))
+                                .mono()
+                                .text_size(10.0)
+                                .text_color(theme.muted_foreground);
+                            }
                           }
                         });
                     });
@@ -2232,6 +2556,14 @@ impl FlowState {
               });
           }
         });
+
+      if let Some((col, x, y)) = pending_column_menu.take() {
+        self.column_menu = Some(ColumnMenu { col, x, y });
+        self.context_menu = None;
+        self.input_rename_edit = None;
+        self.input_rename_focus = false;
+        changed = true;
+      }
 
       // Falling card halves (real bitmap snapshots, text included).
       if !falling.is_empty() {
@@ -2893,7 +3225,12 @@ impl FlowState {
             if context_menu_item(ui, &theme, t(locale, "canvas_dots"), Some(self.show_dots)) {
               context_action = Some(ContextAction::ToggleDots);
             }
-            if context_menu_item(ui, &theme, t(locale, "canvas_legend"), Some(self.show_legend)) {
+            if context_menu_item(
+              ui,
+              &theme,
+              t(locale, "canvas_legend"),
+              Some(self.show_legend),
+            ) {
               context_action = Some(ContextAction::ToggleLegend);
             }
             if context_menu_item(
@@ -2915,11 +3252,172 @@ impl FlowState {
           }
         });
       }
+
+      // Input-node column quick-action menu (same 208px chrome as the simple
+      // preview table's column menu).
+      if let Some(menu) = self.column_menu.clone() {
+        let interactive_h = (canvas_rect.h - self.bottom_inset).max(160.0);
+        let (mx, my, mh) = column_menu_geometry(&menu, (canvas_rect.w, interactive_h));
+        column_menu_rect = Some(Rect::new(
+          canvas_rect.x + mx,
+          canvas_rect.y + my,
+          COLUMN_MENU_W,
+          mh,
+        ));
+        let zh = locale == Locale::Zh;
+        ui.container(
+          Style::column()
+            .absolute()
+            .left(mx)
+            .top(my)
+            .w(COLUMN_MENU_W)
+            .p(4.0)
+            .gap(0.0)
+            .rounded(8.0)
+            .bg(theme.surface)
+            .border(1.0, theme.border)
+            .shadow(18.0, 8.0, theme.foreground.alpha(0.18)),
+        )
+        .children(|ui| {
+          ui.container(Style::row().w_fill().h(24.0).px(8.0).items_center())
+            .children(|ui| {
+              ui.text(if zh { "快捷操作" } else { "Quick actions" })
+                .font_medium()
+                .text_size(11.0)
+                .text_color(theme.muted_foreground);
+            });
+          if column_menu_item(ui, &theme, if zh { "筛选…" } else { "Filter…" }, false) {
+            column_action = Some(ColumnMenuAction::Filter);
+          }
+          column_menu_sep(ui, &theme);
+          if column_menu_item(
+            ui,
+            &theme,
+            if zh { "重命名列" } else { "Rename column" },
+            false,
+          ) {
+            column_action = Some(ColumnMenuAction::Rename);
+          }
+          column_menu_sep(ui, &theme);
+          for (action, label) in [
+            (
+              ColumnMenuAction::Empty,
+              if zh {
+                "仅保留空值"
+              } else {
+                "Keep empty rows"
+              },
+            ),
+            (
+              ColumnMenuAction::NonEmpty,
+              if zh {
+                "排除空值"
+              } else {
+                "Exclude empty rows"
+              },
+            ),
+            (
+              ColumnMenuAction::Blank,
+              if zh {
+                "向下填充空值"
+              } else {
+                "Fill blanks down"
+              },
+            ),
+          ] {
+            if column_menu_item(ui, &theme, label, false) {
+              column_action = Some(action);
+            }
+          }
+          column_menu_sep(ui, &theme);
+          if column_menu_item(
+            ui,
+            &theme,
+            if zh {
+              "按此列去重"
+            } else {
+              "Deduplicate by column"
+            },
+            false,
+          ) {
+            column_action = Some(ColumnMenuAction::Dedup);
+          }
+          column_menu_sep(ui, &theme);
+          for (action, label) in [
+            (
+              ColumnMenuAction::CopyName,
+              if zh {
+                "复制列名"
+              } else {
+                "Copy column name"
+              },
+            ),
+            (
+              ColumnMenuAction::CopyColumn,
+              if zh {
+                "复制该列数据"
+              } else {
+                "Copy column values"
+              },
+            ),
+          ] {
+            if column_menu_item(ui, &theme, label, false) {
+              column_action = Some(action);
+            }
+          }
+          column_menu_sep(ui, &theme);
+          if column_menu_item(
+            ui,
+            &theme,
+            if zh { "删除此列" } else { "Delete column" },
+            true,
+          ) {
+            column_action = Some(ColumnMenuAction::Drop);
+          }
+          if column_menu_item(
+            ui,
+            &theme,
+            if zh {
+              "仅保留此列"
+            } else {
+              "Keep only this column"
+            },
+            false,
+          ) {
+            column_action = Some(ColumnMenuAction::Keep);
+          }
+        });
+        if column_action.is_none() {
+          if keys.contains(&Key::Escape) {
+            self.column_menu = None;
+            changed = true;
+          } else if ui.input().pressed {
+            if let Some((px, py)) = ui.input().pointer {
+              let inside = px >= canvas_rect.x + mx
+                && px <= canvas_rect.x + mx + COLUMN_MENU_W
+                && py >= canvas_rect.y + my
+                && py <= canvas_rect.y + my + mh;
+              if !inside {
+                self.column_menu = None;
+                changed = true;
+              }
+            }
+          }
+        }
+      }
     });
 
     if let Some(menu) = self.context_menu.clone() {
       let (mx, my, mh) = context_menu_geometry(&menu, (canvas_rect.w, canvas_rect.h));
-      control_rects.push(Rect::new(canvas_rect.x + mx, canvas_rect.y + my, CONTEXT_MENU_W, mh));
+      control_rects.push(Rect::new(
+        canvas_rect.x + mx,
+        canvas_rect.y + my,
+        CONTEXT_MENU_W,
+        mh,
+      ));
+    }
+    if let Some(rect) = column_menu_rect {
+      control_rects.push(rect);
     }
     if let Some(action) = context_action {
       self.context_menu = None;
@@ -2968,6 +3466,183 @@ impl FlowState {
         ContextAction::Delete(id) => {
           self.delete_node(id);
           changed = true;
+        }
+      }
+    }
+
+    if let Some((col, draft)) = rename_commit {
+      let original = file
+        .and_then(|info| info.headers.get(col))
+        .cloned()
+        .unwrap_or_default();
+      let new_name = draft.trim().to_string();
+      if !new_name.is_empty() {
+        if new_name == original {
+          self.input_renames.remove(&col);
+        } else {
+          self.input_renames.insert(col, new_name);
+        }
+      }
+      changed = true;
+    }
+    if let Some(col) = start_column_rename {
+      let original = file
+        .and_then(|info| info.headers.get(col))
+        .cloned()
+        .unwrap_or_default();
+      let current = self.input_renames.get(&col).cloned().unwrap_or(original);
+      self.input_rename_edit = Some((col, current));
+      self.input_rename_focus = true;
+      self.column_menu = None;
+      self.context_menu = None;
+      changed = true;
+    }
+    if save_input_rename {
+      let display: Vec<String> = file
+        .map(|info| {
+          info
+            .headers
+            .iter()
+            .enumerate()
+            .map(|(index, header)| {
+              self
+                .input_renames
+                .get(&index)
+                .cloned()
+                .unwrap_or_else(|| header.clone())
+            })
+            .collect()
+        })
+        .unwrap_or_default();
+      if !display.is_empty() && !self.input_renames.is_empty() {
+        let columns = display.join(",");
+        let label = if locale == Locale::Zh {
+          "重命名列"
+        } else {
+          "Rename columns"
+        };
+        if self
+          .add_quick_command("rename", &[("columns", columns)], label)
+          .is_some()
+        {
+          self.input_renames.clear();
+          self.input_rename_edit = None;
+          self.input_rename_focus = false;
+          changed = true;
+        }
+      }
+    }
+    if let Some(action) = column_action {
+      if let Some(menu) = self.column_menu.take() {
+        let col = menu.col;
+        let display: Vec<String> = file
+          .map(|info| {
+            info
+              .headers
+              .iter()
+              .enumerate()
+              .map(|(index, header)| {
+                self
+                  .input_renames
+                  .get(&index)
+                  .cloned()
+                  .unwrap_or_else(|| header.clone())
+              })
+              .collect()
+          })
+          .unwrap_or_default();
+        let header = display.get(col).cloned().unwrap_or_default();
+        let zh = locale == Locale::Zh;
+        changed = true;
+        match action {
+          ColumnMenuAction::Filter => {
+            self.add_filter_node();
+            if let Some(id) = self.selected.iter().next().copied() {
+              self.expression_edit_request = Some(id);
+            }
+          }
+          ColumnMenuAction::Rename => {
+            if display.get(col).is_some() {
+              self.input_rename_edit = Some((col, header));
+              self.input_rename_focus = true;
+            }
+          }
+          ColumnMenuAction::CopyName => {
+            if !header.is_empty() {
+              ui.copy_text(header);
+            }
+          }
+          ColumnMenuAction::CopyColumn => {
+            self.copy_column_request = Some(col);
+          }
+          ColumnMenuAction::Empty => {
+            if !header.is_empty() {
+              let label = if zh {
+                format!("仅保留空值 · {header}")
+              } else {
+                format!("Keep empty rows · {header}")
+              };
+              let _ = self.add_quick_command(
+                "search",
+                &[("select", header), ("empty", "true".to_string())],
+                &label,
+              );
+            }
+          }
+          ColumnMenuAction::NonEmpty => {
+            if !header.is_empty() {
+              let label = if zh {
+                format!("排除空值 · {header}")
+              } else {
+                format!("Exclude empty rows · {header}")
+              };
+              let _ = self.add_quick_command(
+                "search",
+                &[("select", header), ("non-empty", "true".to_string())],
+                &label,
+              );
+            }
+          }
+          ColumnMenuAction::Blank => {
+            if !header.is_empty() {
+              let label = if zh {
+                format!("向下填充空值 · {header}")
+              } else {
+                format!("Fill blanks down · {header}")
+              };
+              let _ = self.add_quick_command("blank", &[("select", header)], &label);
+            }
+          }
+          ColumnMenuAction::Dedup => {
+            if !header.is_empty() {
+              let label = if zh {
+                format!("按此列去重 · {header}")
+              } else {
+                format!("Deduplicate by column · {header}")
+              };
+              let _ = self.add_quick_command("dedup", &[("select", header)], &label);
+            }
+          }
+          ColumnMenuAction::Drop => {
+            if !header.is_empty() {
+              let label = if zh {
+                format!("删除此列 · {header}")
+              } else {
+                format!("Delete column · {header}")
+              };
+              let _ = self.add_quick_command("drop", &[("selection", header)], &label);
+            }
+          }
+          ColumnMenuAction::Keep => {
+            if !header.is_empty() {
+              let label = if zh {
+                format!("仅保留此列 · {header}")
+              } else {
+                format!("Keep only this column · {header}")
+              };
+              let _ = self.add_quick_command("select", &[("selection", header)], &label);
+            }
+          }
         }
       }
     }
@@ -3031,12 +3706,7 @@ impl FlowState {
     // zooms/pans the canvas behind it.
     let canvas_interactive_h = (canvas_rect.h - self.bottom_inset).max(0.0);
     let inside_canvas = pointer_local
-      .map(|p| {
-        p.0 >= 0.0
-          && p.1 >= 36.0
-          && p.0 <= canvas_rect.w
-          && p.1 <= canvas_interactive_h
-      })
+      .map(|p| p.0 >= 0.0 && p.1 >= 36.0 && p.0 <= canvas_rect.w && p.1 <= canvas_interactive_h)
       .unwrap_or(false);
     let pointer_on_control = pointer
       .map(|p| {
@@ -3048,9 +3718,8 @@ impl FlowState {
       .unwrap_or(false);
     let pointer_in_context_menu = self.context_menu.as_ref().is_some_and(|menu| {
       let (mx, my, mh) = context_menu_geometry(menu, (canvas_rect.w, canvas_rect.h));
-      pointer_local.is_some_and(|p| {
-        p.0 >= mx && p.0 <= mx + CONTEXT_MENU_W && p.1 >= my && p.1 <= my + mh
-      })
+      pointer_local
+        .is_some_and(|p| p.0 >= mx && p.0 <= mx + CONTEXT_MENU_W && p.1 >= my && p.1 <= my + mh)
     });
     if self.context_menu.is_some() && primary_pressed && !pointer_in_context_menu {
       self.context_menu = None;
@@ -3061,7 +3730,10 @@ impl FlowState {
     let has_shortcut = |shortcut: Shortcut| shortcuts.contains(&shortcut);
     let ctrl_f = has_shortcut(Shortcut::command('f'));
     let esc = keys.contains(&Key::Escape);
-    let editing_text = editing_node.is_some() || external_text_focus || self.node_rename.is_some();
+    let editing_text = editing_node.is_some()
+      || external_text_focus
+      || self.node_rename.is_some()
+      || self.input_rename_edit.is_some();
 
     if ctrl_f && !locked {
       self.palette_open = !self.palette_open;
@@ -3077,7 +3749,14 @@ impl FlowState {
       changed = true;
     }
     if esc {
-      if self.context_menu.is_some() {
+      if self.column_menu.is_some() {
+        self.column_menu = None;
+        changed = true;
+      } else if self.input_rename_edit.is_some() {
+        self.input_rename_edit = None;
+        self.input_rename_focus = false;
+        changed = true;
+      } else if self.context_menu.is_some() {
         self.context_menu = None;
         changed = true;
       } else if self.node_rename.is_some() {
@@ -3335,6 +4014,7 @@ impl FlowState {
       let over_control = pointer_on_control;
       if secondary && !over_control && !locked {
         self.context_menu = None;
+        self.column_menu = None;
         self.secondary_press_flow = Some(flow);
         if let Some(node) = self.node_at(flow) {
           let from = node.id;
@@ -3700,7 +4380,12 @@ impl FlowState {
       format!("{step_count} {}", t(locale, "flow_steps"))
     };
     let steps_w = p.measure(hint_font, &steps_label);
-    p.text(hint_font, (12.0, status_y), &steps_label, theme.muted_foreground);
+    p.text(
+      hint_font,
+      (12.0, status_y),
+      &steps_label,
+      theme.muted_foreground,
+    );
     if self.show_legend {
       p.rect(
         Rect::new(12.0 + steps_w + 8.0, status_y, 1.0, 12.0),
@@ -3752,6 +4437,47 @@ mod tests {
     s.add_filter_node();
     s.add_filter_node();
     s
+  }
+
+  #[test]
+  fn quick_column_command_keeps_advanced_edges_untouched() {
+    let mut s = FlowState::new();
+    s.add_filter_node();
+    let edges_before = s.edges.clone();
+    let id = s
+      .add_quick_command(
+        "search",
+        &[
+          ("select", "地区".to_string()),
+          ("empty", "true".to_string()),
+        ],
+        "仅保留空值 · 地区",
+      )
+      .expect("search command should be runnable");
+    assert_eq!(s.edges, edges_before);
+    let node = s.node_by_id(id).unwrap();
+    assert_eq!(node.command_id, "search");
+    assert_eq!(node.label, "仅保留空值 · 地区");
+    assert_eq!(
+      node.params.get("empty").map(String::as_str),
+      Some("true")
+    );
+  }
+
+  #[test]
+  fn column_menu_geometry_clamps_inside_the_canvas() {
+    let menu = ColumnMenu {
+      col: 0,
+      x: 580.0,
+      y: 700.0,
+    };
+    let (x, y, h) = column_menu_geometry(&menu, (600.0, 300.0));
+    assert!(x + COLUMN_MENU_W <= 600.0 - 4.0 + 0.01);
+    assert!((y - 4.0).abs() < 0.01);
+    assert!(h > 300.0);
+    let (_, y, h) = column_menu_geometry(&menu, (900.0, 700.0));
+    assert!(y >= 4.0);
+    assert!(y + h <= 700.0 - 4.0 + 0.01);
   }
 
   #[test]

@@ -27,6 +27,7 @@ pub struct SyntaxPaint {
   pub function: Color,
   pub string: Color,
   pub number: Color,
+  pub operator: Color,
   pub comment: Color,
   pub column: Color,
   pub selection: Color,
@@ -39,6 +40,7 @@ pub struct SyntaxColors {
   pub function: Color,
   pub string: Color,
   pub number: Color,
+  pub operator: Color,
   pub comment: Color,
   pub column: Color,
 }
@@ -54,12 +56,14 @@ impl SyntaxColors {
     let d = dark_progress(theme);
     let mix = |light: u32, dark: u32| Color::hex(light).mix(Color::hex(dark), d);
     SyntaxColors {
-      keyword: mix(0xb4431f, 0xe6a273),
-      function: mix(0x2c6e73, 0x7bbfc2),
-      string: mix(0x2f7d4f, 0x7cc59a),
-      number: mix(0x9a5b13, 0xe0b06a),
-      comment: theme.muted_foreground,
-      column: mix(0x34567c, 0x9fc0ee),
+      // v0.8.10 `--syntax-*` oklch tokens converted to sRGB hex.
+      keyword: mix(0x764297, 0xcfa1f1),
+      function: mix(0x1f689d, 0x86beee),
+      string: mix(0x3b723e, 0x8aca8b),
+      number: mix(0xa35e16, 0xefa464),
+      operator: mix(0x147175, 0x6fc1c5),
+      comment: mix(0x6d7277, 0x82878c),
+      column: mix(0x886116, 0xe0b771),
     }
   }
 }
@@ -182,6 +186,7 @@ pub fn paint_sql_overlay(frame: &mut Frame<'_>, area: Rect, p: &SyntaxPaint) {
     function: p.function,
     string: p.string,
     number: p.number,
+    operator: p.operator,
     comment: p.comment,
     column: p.column,
   };
@@ -193,6 +198,7 @@ pub fn paint_sql_overlay(frame: &mut Frame<'_>, area: Rect, p: &SyntaxPaint) {
         SqlTokenKind::Function => colors.function,
         SqlTokenKind::String => colors.string,
         SqlTokenKind::Number => colors.number,
+        SqlTokenKind::Operator => colors.operator,
         SqlTokenKind::Comment => colors.comment,
         SqlTokenKind::Column => colors.column,
         _ => return None,
@@ -209,6 +215,7 @@ pub fn paint_expression_overlay(frame: &mut Frame<'_>, area: Rect, p: &SyntaxPai
     function: p.function,
     string: p.string,
     number: p.number,
+    operator: p.operator,
     comment: p.comment,
     column: p.column,
   };
@@ -220,6 +227,7 @@ pub fn paint_expression_overlay(frame: &mut Frame<'_>, area: Rect, p: &SyntaxPai
         TokenKind::Function => colors.function,
         TokenKind::String => colors.string,
         TokenKind::Number => colors.number,
+        TokenKind::Operator => colors.operator,
         TokenKind::Comment => colors.comment,
         TokenKind::Column => colors.column,
         _ => return None,
@@ -246,12 +254,13 @@ pub fn build_paint(
     caret_rect,
     focused,
     font_size: theme.font_size,
-    background: theme.surface,
+    background: theme.background,
     foreground: theme.foreground,
     keyword: colors.keyword,
     function: colors.function,
     string: colors.string,
     number: colors.number,
+    operator: colors.operator,
     comment: colors.comment,
     column: colors.column,
     selection: theme.selection,

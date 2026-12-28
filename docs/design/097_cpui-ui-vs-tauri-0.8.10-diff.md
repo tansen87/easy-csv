@@ -24,7 +24,7 @@
 | 简易模式 | 8 | ✅ 整页重排、账本预览表、步骤卡/运行条、导出确认、列右键快捷操作 | 分页/横向列滚动等细节 |
 | 设置对话框 | 11 | ◐ 新增「常规」组（语言/外观），查看菜单功能迁移至此 | 居中模态外壳、9 组目录、8 套主题色、分组卡片、底部浮条 |
 | 工具 / 文件对话框 | 7 | ✅ 宽模态外壳、分区卡片、目标格式卡片、7 个工具结构化结果页、批量筛选/合并 CSV | 个别视觉细节微调 |
-| 命令面板 / 编辑器 | 5 | —（M5/M6 已基本对齐） | 目录补充分组、匹配高亮、悬停跟随 |
+| 命令面板 / 编辑器 | 5 | ✅ 表达式/SQL 编辑器逐像素对齐（共享 chrome、签名条、模板 chip、补全浮层、`--syntax-*` 前景色） | — |
 
 ---
 
@@ -127,8 +127,8 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 5.7 | 首步引导 | `FirstStepGuide`：空画布文字卡（添加步骤/问 AI/看示例/不再提示），指向命令搜索 | 无 | ✅ 空画布显示居中引导卡：标题/说明 + 添加步骤（打开命令面板）、打开示例数据、不再提示（`hide_first_guide`）；无 AI 入口 |
 | 5.8 | 手势图例 | 左下 / 右下键帽提示，随键盘/工具状态切换，可开关（默认开） | 无 | ◐ 左下已有纯文字手势提示；画布 More 菜单/右键菜单可切换「显示手势提示」（`show_legend`）；**提示文案随状态切换：锁定 → 解锁提示、交换鼠标键 → 左键连线右键平移、框选工具 → 左键框选提示、其余为默认提示**；键帽图形未做 |
 | 5.9 | 多选浮条 | 底部居中：`N 项 │ 复制 Ctrl C │ 删除 Del` | 无 | ✅ 选中 ≥2 个步骤时画布底部居中浮条显示 `N 项 │ Ctrl C 复制 · Del 删除`（随停靠栏高度上移） |
-| 5.10 | 画布/节点右键菜单 | 画布右键菜单（整理/适应等）；表格节点列头右键快捷操作（筛选空值/非空/补位/删列/仅保留等）；节点多选切刀 | 仅支持连线/切刀手势，无右键菜单 | ◐ 右键「无拖动点击」改为上下文菜单，右键拖动仍保留连线/切刀手势（`secondary_press_flow` 判断位移 > 4 flow 单位）：画布菜单 整理画布/适应画布/重置缩放/分隔/显示点阵/手势提示/锁定画布/交换鼠标键（带 ✓ 勾选），步骤节点菜单 重命名/创建副本/删除步骤；Esc/点击菜单外关闭；输入表格列头右键快捷操作（筛选空值/非空/补位/删列/仅保留）仍 ⏳ |
-| 5.11 | 输入节点 | `TableNode` 500px 宽：文件名标题 + 行号列 + 真实前几行表格 + 页脚 `文件名 / N 行 × M 列`，列头可右键/改名 | 小卡片：文件名 + `CSV` 徽标 + `N 行 × M 列 · 分隔符 x` | ✅ 改为 500×236 表格节点：文件名标题 + CSV 徽标、`#` 行号 + 表头 + 前 5 行真实数据（超过 5 列显示 `+N`）、页脚 `文件名 / N 行 × M 列 · 分隔符`；列头右键/改名 ⏳ |
+| 5.10 | 画布/节点右键菜单 | 画布右键菜单（整理/适应等）；表格节点列头右键快捷操作（筛选空值/非空/补位/删列/仅保留等）；节点多选切刀 | 仅支持连线/切刀手势，无右键菜单 | ◐ 右键「无拖动点击」改为上下文菜单，右键拖动仍保留连线/切刀手势（`secondary_press_flow` 判断位移 > 4 flow 单位）：画布菜单 整理画布/适应画布/重置缩放/分隔/显示点阵/手势提示/锁定画布/交换鼠标键（带 ✓ 勾选），步骤节点菜单 重命名/创建副本/删除步骤；Esc/点击菜单外关闭；**输入节点列头/数据格右键打开 208px 列快捷菜单**（筛选…/重命名列 ─ 仅保留空值/排除空值/向下填充空值 ─ 按此列去重 ─ 复制列名/复制该列数据 ─ 删除此列/仅保留此列），菜单按画布交互区（避让底部停靠栏）钳制，点击外部/Esc 关闭；即时动作经 `FlowState::add_quick_command` 生成已填参命令节点且不改写高级边；复制整列数据经 `copy_column_request` 交 app 读取完整行数据写剪贴板 |
+| 5.11 | 输入节点 | `TableNode` 500px 宽：文件名标题 + 行号列 + 真实前几行表格 + 页脚 `文件名 / N 行 × M 列`，列头可右键/改名 | 小卡片：文件名 + `CSV` 徽标 + `N 行 × M 列 · 分隔符 x` | ✅ 500×236 表格节点：文件名标题 + CSV 徽标、`#` 行号 + 表头 + 前 5 行真实数据（超过 5 列显示 `+N`）、页脚 `文件名 / N 行 × M 列 · 分隔符`；**列头双击进入内联改名**（自动聚焦全选，Enter/失焦提交、Esc 取消）；表头/数据格右键打开列快捷菜单；待保存改名时页脚切为警告色「列名已修改」+「保存为 rename 步骤」（写 `rename` 命令并清空待保存），重复显示列名时在页脚上方显示警告条 `重复列名：name(n)`（预览行高自适应压缩以保持 236px 卡片） |
 | 5.12 | 步骤节点 | 220px 卡片、标题 + 参数胶囊、选中 accent 边框+ring、hover/选中上方图标条（**参数 / 重命名 / 更多**）；运行中/错误/成功边框状态 | 220px 卡片 + 胶囊 + 参数图标（已对齐 M6 第四刀）；动作条只有参数；无运行状态描边 | ✅ 主体已对齐：220px 卡片 + 参数胶囊 + 标题（优先 `FlowNode.label`，否则命令名）；动作条三键完整（参数 / 重命名（Edit，内联输入 Enter 提交 Esc 取消，随 graph_json 持久化/复制粘贴携带）/ 更多（…，创建副本/删除步骤））；**`RunVisualState` 执行状态描边：运行中 accent / 成功 success / 失败 danger，Idle 回落选中/hover 边框** |
 | 5.13 | 参数浮层 | 480px、token 盒/正在编辑/还能加/必填页脚；暗色 `bg-popover`；可拖标题栏移动；帮助按钮 | 已对齐（M6 第四刀）；暗色仍用 `surface`；无拖动/帮助 | ✅ 暗色底改 `theme::popover()`（#272624）；**标题栏可拖动移动浮层**（`FlowState.panel_offset/panel_drag`，Grab/Grabbing 光标，偏移锚定默认锚点并限制在画布内，切换节点重置）；**标题栏新增 Help 图标按钮（`FlowState.help_request` → 应用打开帮助中心对话框）**；参数帮助为通用帮助内容，非逐命令文档锚点 |
 | 5.14 | 命令面板 | 620px 居中 top 42；目录 14 类 + 末尾「当前管道/最近文件/标签页」分组；匹配字符高亮；鼠标悬停跟随 | 620px 居中、14 类目录 + 搜索 + 键帽页脚；无附加分组/高亮/hover | ◐ 主结构已对齐；**已加目录末尾「当前管道(15)/最近文件(16)/标签页(17)」分组**（空查询全量、搜索时也参与匹配；步骤选择会选中并居中节点、最近文件打开、标签页切换）；**鼠标悬停跟随选中**；匹配字符高亮 ⏳ |
@@ -234,8 +234,8 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 11.1 | 命令面板主结构 | 620px、top 42、目录 14 类 + 搜索、键帽页脚 | 已对齐（M6 第二刀） | ✅ |
 | 11.2 | 目录末尾分组 | 追加「当前管道 / 最近文件 / 标签页」 | 只有 61 命令分类 | ✅ 已追加三组（编号 15/16/17），空查询展示全部、搜索时参与匹配；选择步骤 `focus_node` 选中并居中、最近文件打开、标签页切换 |
 | 11.3 | 高亮/悬停 | 匹配字符加粗高亮；鼠标悬停跟随选中 | 无 | ✅ 悬停跟随选中已做；**查询命中标签以 accent + medium 高亮（`palette_label` 分段渲染）：先匹配完整查询子串，否则按空白拆分逐词高亮标签中出现的所有词（大小写无关、按字符处理中文）**；非连续子序列的模糊命中不高亮 |
-| 11.4 | 表达式编辑器 | 右侧 Sheet，多行 textarea + token 语法前景色叠加、补全、函数签名、行号样式 | 已对齐（M5 第三/五刀） | ◐ 已做前景着色与补全；视觉细节（字号/间距）未逐像素对齐 |
-| 11.5 | DuckDB SQL 编辑器 | 多行编辑 + 模板 + 补全 + 前景着色 | 已对齐（M5 第四/五刀） | ◐ 同上 |
+| 11.4 | 表达式编辑器 | 右侧 Sheet，多行 textarea + token 语法前景色叠加、补全、函数签名、行号样式 | 已对齐（M5 第三/五刀） | ✅ 按 v0.8.10 `ExpressionEditor.tsx` 逐像素对齐：`expression/chrome.rs` 共享补全浮层（420px、行高 28、3–6 行、40 chrome、mono code / 已输入前缀 accent / 右侧签名 / footer kind·desc + ↑↓ Tab Esc 键帽、active 行 2px accent 指示条）；外层圆角 6 输入边框 + focus accent/ring；代码区 p12 mono13 行高 22 自动高 210–330；28px 签名条（函数调用如 `lower(s)` 当前参数 accent 下划线 + `1 / N`；不在函数内显示「输入列名、函数或运算符」）；Enter 换行并关补全、Esc 先关补全再关 Sheet、Tab 接受或缩进两格 |
+| 11.5 | DuckDB SQL 编辑器 | 多行编辑 + 模板 + 补全 + 前景着色 | 已对齐（M5 第四/五刀） | ✅ 按 v0.8.10 `DuckdbEditor.tsx` 对齐：`--syntax-*` 前景色（keyword/function/string/number/operator/column/comment）；顶部「插入模板」+ 8 个 22px chip 流式换行工具条（追加到末尾并替换 `table_name`）；编辑区 p8 mono14 行高 1.5 自动高 240–400、外层圆角 6 输入边框 + focus ring，与表达式共用同一补全浮层（kw/fn/col/tbl + 签名 + 键帽）；Enter/Tab/↑↓/Esc 行为一致 |
 
 ---
 
@@ -727,11 +727,21 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 修复 | ① `tool_modal` 关闭按钮 `.icon_only()` 缺 `.tooltip` 触发 CPUI `icon-only button needs a tooltip` panic（点击格式转换首帧退出）→ `tool_modal` 增加 `locale`，使用 `t(locale, "header_close")`。② `reserialize_csv_delimiter` 原先先 `trim()` 导致实际 Tab 字符被清空后回落逗号 → 按 `\t`/`\\t`/Tab 先判定、再单字节判断，并补 2 个单测。③ 格式转换首个 sheet 提示缺 i18n key 显示「?」→ 使用内联 `tr` 文案。④ 分离结果第 4 格分隔符原固定「—」→ 读取当前输入分隔符（Tab 显示 Tab）；CSV 对比结果态隐藏 footer「运行」按钮。 |
 | 验证 | `cargo test --offline -p easycsv-app` **83 passed**；`cargo test --offline -p easycsv-core` **242 passed**（含 `reserialize_csv_delimiter` 新增 2 测）。实机验收：简易预览表列头右键、排除空值 / 仅保留此列生成命令步骤、删除步骤；`SimpleExportDialog` Excel 导出文件落盘（11446 字节）与 CSV 分号导出（排除空值后内容 `日期;地区;品类;金额;数量`）；格式转换及 9 个文件工具宽对话框逐个打开；MergeExcel（2 工作簿→430 行 XLSX）、Separate（219 好行输出）、SplitLines（11 文件 219 行）、Encoding（utf-8→gbk 7.7KB→6.9KB）、CsvDiff（diff 表+图例）、CleanChars（3 格统计）、GroupEnum（219 行/6 组）结果页实机检查。 |
 
+**第六十二轮（较重的交互细节：输入节点列改名/筛选/快捷操作，表达式与 SQL 编辑器逐像素对齐，2026-12-28）**
+
+| 范围 | 落地内容 |
+|---|---|
+| 输入节点列头改名 | `flow/canvas.rs`：`FlowState` 新增 `input_renames` 待保存列名映射、`input_rename_edit` / `input_rename_focus` 内联编辑状态；表头单元格改用带响应的容器（28px 行高 + hover accent/8），双击进入 `text_input` 自动聚焦全选，Enter/失焦提交、Esc 取消；提交时与原始表头比较，转回原名会自动移除待保存项；显示表头按待保存映射替换；页脚在有待保存改名时切换为 warning 软底「列名已修改」+「保存为 rename 步骤」按钮，点击经 `add_quick_command` 写入 `rename` 命令（`columns=col1,col2,…`）并清空待保存；重复列名时在页脚上方显示 24px warning 警告条 `重复列名：地区(2)`，并自适应压缩预览行高以保持 500×236 卡片。 |
+| 列头/数据格快捷操作 | 输入节点表头与数据格都挂右键响应并登记 `control_rects`（阻断画布连线/拖动）；右键打开 208px 列菜单（`ColumnMenu`：快捷操作标题 24px、10 项 26px、5 条分隔线，按 `canvas_rect.h - bottom_inset` 钳制避让底部停靠栏）：筛选…（新增 Filter 节点并打开表达式编辑器）、重命名列、仅保留空值、排除空值、向下填充空值、按此列去重、复制列名、复制该列数据、删除此列、仅保留此列；即时动作走 `FlowState::add_quick_command`（预填 `search/blank/dedup/drop/select` 参数、步骤标签如「按此列去重 · 地区」、不破坏高级边），复制列数据通过 `copy_column_request` 由 `app.rs` 读当前 tab 全部行 `\n` 拼接后 `ui.copy_text`。 |
+| 表达式编辑器逐像素对齐 | 新增 `expression/chrome.rs`：`POPOVER_WIDTH=420`/`ROW_HEIGHT=28`/`MIN_ROWS=3`/`MAX_ROWS=6`/`CHROME=40`、文本宽度估算、自动高度（210–330）、`measure_popover` 锚定 caret 行并在下方不足时上翻、`PopupRow`/`PopupFooter`/`render_popup`（popover 底、圆角 8、阴影；行 px8 gap10，code 24 mono10、label mono13 medium 已输入前缀 accent、签名 mono11 右对齐、active 行 bg accent/10 + 左侧 2px accent 指示条；footer 32px kind·description + KBD 芯片或「无匹配」+Esc）；`overlay.rs` 换 v0.8.10 `--syntax-*` 亮/暗色并新增 operator 色、paint 背景改 `theme.background`；`editor.rs` 重写为圆角 6 边框 + focus accent/ring 容器、代码区 p12 mono13 行高 22 自动高、28px 签名条（当前函数 `lower(s)` 用 `rich_text` 画当前参数 accent 下划线 + `1 / N`，无函数显示「输入列名、函数或运算符」/英文）、补全锚定 caret、Enter 换行关补全、Tab 接受或插两空格、Esc 先关补全再关 Sheet。 |
+| DuckDB SQL 编辑器逐像素对齐 | `expression/duckdb.rs::render_duckdb_sql_dialog` 重写：顶部「插入模板」+ 8 个 22px 圆角 chip（显式宽度 `len*6.6+20` 保证 CPUI 首项样式一致且单行不换行，flex-wrap 窄窗口自动换行），点击追加模板、去尾换行并替换 `table_name`，refocus + caret 置尾；编辑区圆角 6 边框 + focus accent/ring、p8 mono14 行高 1.5、自动高 240–400、`--syntax-*` 前景色（keyword/function/string/number/operator/column/comment）；与表达式共用 `chrome` 补全浮层（kw/fn/col/tbl code、label 前缀 accent、SQL 签名、footer 键帽），Enter/Tab/↑↓/Esc 行为与表达式一致；移除旧全宽建议按钮列表与语法图例。 |
+| 验证 | `cargo test --offline -p easycsv-app` **85 passed**（新增 `quick_column_command_keeps_advanced_edges_untouched`、`column_menu_geometry_clamps_inside_the_canvas`）；`cargo test --offline -p easycsv-core` **242 passed**。实机验收：输入节点列头右键菜单 10 项（避让底部停靠栏）、重命名列与双击改名（自动全选、Enter 提交、Esc 取消、失焦提交、重复列名警告条、保存为 rename 步骤生成 `columns=日期,区域,品类,…`）；右键「按此列去重」生成带「按此列去重 · 地区」标签与 `select=地区` 参数的步骤；数据格右键同样弹出列菜单；右键「筛选…」打开表达式 Sheet；输入 `co` 展示 4 行函数补全浮层（fn 前缀、签名、footer 键帽 + active 指示条）、输入 `lower(` 展示签名条 `lower(s)`（s 带 accent 下划线）与 `1 / 1`；DuckDB SQL 编辑器模板 chip 单行一致、SQL `sel` 补全与模板追加正常。 |
+
 **已知取舍 / 遗留（第五轮后，P2 剩余）**
 
 1. 多分支细节收尾：按标签页分组的运行菜单与并发提示、运行面板分支时间线与每分支重跑/取消、分支页签显示分支行数与小步骤链；
 2. 设置分组滚动联动等细节；
-3. 输入节点列头右键与改名；命令面板非连续子序列模糊命中高亮；手势提示键帽绘制；
+3. 命令面板非连续子序列模糊命中高亮；手势提示键帽绘制；输入节点列快捷菜单的 React guided 子菜单（Text/Number/Replace/Date/Analyze）尚未接入 QuickActionDialog；
 4. 视图面板内部（版本控制当前版本标记/标签/重命名/清空、数据概览排序/唯一值/示例统计）、管道变量添加/删除；AI 面板已在第六十轮完成，但真实联网对话/命令执行与插件实际安装下载仍待有网环境实机复验。
 
 ---

@@ -3340,6 +3340,21 @@ impl App for NativeApp {
                       self.wb.view_text_focused,
                       dock_inset,
                     );
+                    if let Some(col) = self.wb.tabs[active_idx].flow.copy_column_request.take() {
+                      let values: Vec<String> = self.wb.tabs[active_idx]
+                        .file
+                        .as_ref()
+                        .map(|file| {
+                          file
+                            .data
+                            .rows
+                            .iter()
+                            .filter_map(|row| row.get(col).cloned())
+                            .collect()
+                        })
+                        .unwrap_or_default();
+                      ui.copy_text(values.join("\n"));
+                    }
                     if let Some(command) = self.wb.tabs[active_idx].flow.help_request.take() {
                       let _ = command;
                       self.help_open = true;
