@@ -2442,6 +2442,7 @@ impl App for NativeApp {
               Err(error) => format!("{}: {error}", t(locale, "workflow_export_failed")),
             },
           );
+          self.wb.tabs[idx].flow.mark_saved();
         }
       }
     }
@@ -2473,6 +2474,7 @@ impl App for NativeApp {
             },
             None => t(locale, "workflow_no_steps").to_string(),
           });
+          self.wb.tabs[idx].flow.mark_saved();
         }
       }
     }
@@ -2609,7 +2611,6 @@ impl App for NativeApp {
     let mut cancel_clicked = false;
     let mut export_clicked_tab: Option<String> = None;
     let mut simple_actions = SimpleActions::default();
-    let mut clear_history = false;
     let mut export_logs_text: Option<String> = None;
     let mut open_logs_dir_clicked = false;
     let mut view_toggle: Option<ViewPanel> = None;
@@ -3521,9 +3522,6 @@ impl App for NativeApp {
                     cancel_clicked = true;
                   }
                 });
-                if dock_actions.clear_history {
-                  clear_history = true;
-                }
                 if dock_actions.export_request {
                   export_clicked_tab = Some(self.wb.tabs[active_idx].id.clone());
                 }
@@ -3541,6 +3539,47 @@ impl App for NativeApp {
                   self.history_dialog.loading = true;
                   self.tasks.load_history();
                   ui.open_dialog(HISTORY_DIALOG_KEY);
+                }
+                if let Some(plan_index) = dock_actions.open_branch_result {
+                  let tab = &mut self.wb.tabs[active_idx];
+                  if let Some(position) = tab
+                    .branches
+                    .iter()
+                    .position(|branch| branch.index == plan_index)
+                  {
+                    tab.select_branch(position);
+                    tab.dock_tab = DockTab::Result;
+                    tab.result_unread = false;
+                  }
+                }
+                if let Some(plan_index) = dock_actions.rerun_branch {
+                  let _ = self.wb.start_run_with_selection(
+                    &mut self.tasks,
+                    active_idx,
+                    locale,
+                    self.xan,
+                    Some(vec![plan_index]),
+                  );
+                }
+                if dock_actions.run_remaining {
+                  let tab = &self.wb.tabs[active_idx];
+                  let plan_total = tab.flow.branches().len();
+                  let ran: Vec<usize> = tab.branches.iter().map(|branch| branch.index).collect();
+                  let remaining: Vec<usize> = (0..plan_total)
+                    .filter(|index| !ran.contains(index))
+                    .collect();
+                  if !remaining.is_empty() {
+                    let _ = self.wb.start_run_with_selection(
+                      &mut self.tasks,
+                      active_idx,
+                      locale,
+                      self.xan,
+                      Some(remaining),
+                    );
+                  }
+                }
+                if dock_actions.cancel_run {
+                  self.wb.cancel_run(&mut self.tasks, active_idx, locale);
                 }
               }
             } else {
@@ -4327,9 +4366,6 @@ impl App for NativeApp {
           .filter("CSV", &["csv", "tsv", "txt"])
           .title(t(locale, "open_file")),
       );
-    }
-    if clear_history {
-      self.tasks.clear_history();
     }
     if let Some(text) = export_logs_text {
       let dir = easycsv_core::config::get_resources_dir()

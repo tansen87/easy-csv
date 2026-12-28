@@ -356,8 +356,9 @@ pub struct SettingsState {
   pub plugin_uninstall_confirm: Option<String>,
   /// Actions queued by the group renderer (plugin install/uninstall, AI key).
   pub pending_actions: Vec<SettingsAction>,
-  /// First click on "restore defaults" arms this; second click resets.
-  pub confirm_reset: bool,
+  /// After "restore defaults" the button shows a confirmation label until this
+  /// instant (React shows a Check icon for 3s).
+  pub reset_ack_until: Option<Instant>,
   /// Armed destructive maintenance action (first click only asks for confirm).
   pub confirm_maintenance: Option<&'static str>,
   /// Groups that produced at least one search hit in the last rendered frame
@@ -406,7 +407,7 @@ impl Default for SettingsState {
       plugin_cancelling: BTreeSet::new(),
       plugin_uninstall_confirm: None,
       pending_actions: Vec::new(),
-      confirm_reset: false,
+      reset_ack_until: None,
       confirm_maintenance: None,
       matched_groups: std::collections::BTreeSet::new(),
     }
@@ -447,7 +448,7 @@ impl SettingsState {
         self.ai_key_loading = false;
         self.ai_key_saved = false;
         self.ai_key_error = None;
-        self.confirm_reset = false;
+        self.reset_ack_until = None;
         self.confirm_maintenance = None;
       }
       Err(error) => {
@@ -826,23 +827,29 @@ pub fn render_settings_dialog(
         .text_sm()
         .text_color(theme.danger);
       }
-      // Footer separator (React settings dialog action bar border-top).
+      // Footer band (React SettingsDialog): 56px tall, full border on top,
+      // left "changes take effect immediately" note, right only the reset
+      // button — every change writes itself, so there is no Save/Close here.
       ui.container(
         Style::row()
           .w_fill()
           .h(1.0)
-          .bg(theme.border.alpha(0.65)),
+          .bg(theme.border),
       )
       .children(|_| {});
-      ui.row().w_fill().gap(8).items_center().children(|ui| {
-        let note = if state.saving {
-          t(locale, "settings_auto_save_saving").to_string()
-        } else if let Some(at) = &state.last_saved_at {
-          format!("{} · {}", t(locale, "settings_auto_save_note"), at)
+      let now = Instant::now();
+      let reset_ack = state.reset_ack_until.is_some_and(|until| now < until);
+      if let Some(until) = state.reset_ack_until {
+        if now >= until {
+          state.reset_ack_until = None;
         } else {
-          t(locale, "settings_auto_save_note").to_string()
-        };
-        ui.text(note).text_sm().muted();
+          ui.request_repaint_after(until.saturating_duration_since(now));
+        }
+      }
+      ui.row().w_fill().h(56.0).gap(8).items_center().children(|ui| {
+        ui.text(t(locale, "settings_live_note"))
+          .text_size(11.5)
+          .muted();
         if let Some(_message) = &state.error {
           if ui
             .button(t(locale, "settings_retry_save"))
@@ -854,33 +861,21 @@ pub fn render_settings_dialog(
           }
         }
         ui.spacer();
-        if state.confirm_reset {
-          if ui
-            .button(t(locale, "settings_reset_confirm"))
-            .small()
-            .danger()
-            .disabled(state.loading || state.saving || active_tool_running)
-            .clicked()
-          {
-            state.confirm_reset = false;
-            reset_clicked = true;
-          }
-        } else if ui
-          .button(t(locale, "settings_reset_defaults"))
+        let label = if reset_ack {
+          t(locale, "settings_reset_done")
+        } else {
+          t(locale, "settings_reset_defaults")
+        };
+        if ui
+          .button(label)
           .small()
           .outline()
           .disabled(state.loading || state.saving || active_tool_running)
           .clicked()
         {
-          state.confirm_reset = true;
-        }
-        if ui
-          .button(t(locale, "convert_close"))
-          .small()
-          .outline()
-          .clicked()
-        {
-          close_clicked = true;
+          reset_clicked = true;
+          state.reset_ack_until = Some(Instant::now() + Duration::from_secs(3));
+          ui.request_repaint_after(Duration::from_secs(3));
         }
       });
             });

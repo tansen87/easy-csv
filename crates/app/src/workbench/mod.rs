@@ -20,44 +20,41 @@ pub mod viewdock;
 
 pub const MAX_CONCURRENT_LIMIT: usize = 16;
 pub const DEFAULT_MAX_CONCURRENT: usize = 4;
+/// React `DOCK_WIDTH_DEFAULT`: double-clicking the ViewDock grip restores it.
+pub const DEFAULT_VIEW_WIDTH: f32 = 320.0;
 
 /// Right-side view dock panels (design 076 A: single slot + tab strip).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ViewPanel {
   Profile,
   Versions,
-  Lineage,
   Variables,
   Ai,
 }
 
 impl ViewPanel {
-  /// Same order as the React rail (version, profile, variables, AI, then the
-  /// native-only lineage panel).
-  pub const ALL: [ViewPanel; 5] = [
+  /// Same order as the React rail (version, profile, variables, AI).
+  pub const ALL: [ViewPanel; 4] = [
     ViewPanel::Versions,
     ViewPanel::Profile,
     ViewPanel::Variables,
     ViewPanel::Ai,
-    ViewPanel::Lineage,
   ];
 
   pub fn title_key(self) -> &'static str {
     match self {
       ViewPanel::Profile => "view_profile",
       ViewPanel::Versions => "view_versions",
-      ViewPanel::Lineage => "view_lineage",
       ViewPanel::Variables => "view_variables",
       ViewPanel::Ai => "view_ai",
     }
   }
 
-  /// Lucide-equivalent rail icons: History / Table / Braces / MessageSquare / GitBranch.
+  /// Lucide-equivalent rail icons: History / Table / Braces / MessageSquare.
   pub fn icon(self) -> IconName {
     match self {
       ViewPanel::Profile => IconName::Table,
       ViewPanel::Versions => IconName::History,
-      ViewPanel::Lineage => IconName::GitBranch,
       ViewPanel::Variables => IconName::Braces,
       ViewPanel::Ai => IconName::MessageSquare,
     }
@@ -764,7 +761,7 @@ impl Workbench {
       simple_mode: false,
       simple_column_menu: None,
       view_panel: None,
-      view_width: 320.0,
+      view_width: DEFAULT_VIEW_WIDTH,
       view_drag_start: None,
       view_text_focused: false,
       ai: AiPanelState::default(),
@@ -1040,6 +1037,20 @@ impl Workbench {
     locale: Locale,
     xan_installed: Option<bool>,
   ) -> bool {
+    self.start_run_with_selection(tasks, tab_idx, locale, xan_installed, None)
+  }
+
+  /// Like `start_run`, but an explicit branch selection overrides the tab's
+  /// persisted `selected_branches` for this run only (React `handleRunTab`
+  /// per-run selection: rerun one branch / run remaining branches).
+  pub fn start_run_with_selection(
+    &mut self,
+    tasks: &mut TaskEngine,
+    tab_idx: usize,
+    locale: Locale,
+    xan_installed: Option<bool>,
+    selection: Option<Vec<usize>>,
+  ) -> bool {
     let Some(existing) = self.tabs.get(tab_idx) else {
       return false;
     };
@@ -1097,7 +1108,12 @@ impl Workbench {
         return false;
       }
       let total = branch_cmds.len();
-      let mut selected: Vec<usize> = if tab.selected_branches.is_empty() {
+      let mut selected: Vec<usize> = if let Some(explicit) = selection {
+        explicit
+          .into_iter()
+          .filter(|index| *index < total)
+          .collect()
+      } else if tab.selected_branches.is_empty() {
         (0..total).collect()
       } else {
         tab
@@ -1207,6 +1223,7 @@ impl Workbench {
         first_commands,
       );
     }
+    self.tabs[tab_idx].flow.mark_saved();
     true
   }
 

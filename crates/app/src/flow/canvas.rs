@@ -3,7 +3,7 @@
 //! offscreen snapshot), marquee selection, undo/redo and clipboard.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cpui::{
   CursorIcon, Font, IconName, Key, LineCap, Painter, Path, Rect, Shortcut, Sizing, StrokeStyle,
@@ -33,6 +33,44 @@ use super::model::{
 use super::snapshot::{render_falling_half, snapshot_step_card};
 
 /// Runtime status painted onto step node borders (set by the app each frame).
+fn now_unix() -> u64 {
+  SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .map(|duration| duration.as_secs())
+    .unwrap_or(0)
+}
+
+/// React FlowPanel `formatRelativeTime`: `just now` / `Ns` / `Nm ago` / `Nh ago`
+/// / `Nd ago`.
+fn relative_time_label(locale: Locale, saved_unix: u64) -> String {
+  let diff = now_unix().saturating_sub(saved_unix);
+  if diff < 5 {
+    t(locale, "flow_just_now").to_string()
+  } else if diff < 60 {
+    format!("{diff}s")
+  } else if diff < 3600 {
+    t(locale, "flow_minutes_ago").replace("{n}", &(diff / 60).to_string())
+  } else if diff < 86_400 {
+    t(locale, "flow_hours_ago").replace("{n}", &(diff / 3600).to_string())
+  } else {
+    t(locale, "flow_days_ago").replace("{n}", &(diff / 86_400).to_string())
+  }
+}
+
+/// Keycap chip matching React GestureLegend's `<kbd>`: 18px tall, radius 3,
+/// 1px border, mono 9.5px. Returns the chip width.
+fn draw_keycap(p: &mut Painter, font: Font, x: f32, y: f32, label: &str, theme: &Theme) -> f32 {
+  let width = p.measure(font, label) + 12.0;
+  p.rounded(Rect::new(x, y, width, 18.0), 3.0, theme.border);
+  p.rounded(
+    Rect::new(x + 1.0, y + 1.0, width - 2.0, 16.0),
+    2.0,
+    theme.background,
+  );
+  p.text(font, (x + 6.0, y + 3.5), label, theme.foreground);
+  width
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum RunVisualState {
   #[default]
@@ -356,6 +394,10 @@ pub struct FlowState {
   pub bottom_inset: f32,
   run_requested: bool,
   graph_changed: bool,
+  /// Unsaved edits since the last run / save (React FlowPanel `isDirty`).
+  dirty: bool,
+  /// Unix seconds of the last save/run, shown as relative time in the status row.
+  last_saved_unix: u64,
   pub expression_edit_request: Option<NodeId>,
   pub duckdb_edit_request: Option<(NodeId, String)>,
   /// Pending column renames on the input node preview (column index → new
@@ -431,6 +473,8 @@ impl FlowState {
       bottom_inset: 0.0,
       run_requested: false,
       graph_changed: false,
+      dirty: false,
+      last_saved_unix: now_unix(),
       expression_edit_request: None,
       duckdb_edit_request: None,
       input_renames: BTreeMap::new(),
@@ -482,6 +526,8 @@ impl FlowState {
     self.view_pan = (0.0, 0.0);
     self.tool = Tool::Pan;
     self.graph_changed = false;
+    self.dirty = false;
+    self.last_saved_unix = now_unix();
   }
 
   pub fn open_palette(&mut self) {
@@ -504,7 +550,7 @@ impl FlowState {
   pub fn pick_palette_command(&mut self, command_id: &str) {
     self.close_palette();
     self.add_command_node(command_id);
-    self.graph_changed = true;
+    self.touch();
   }
 
   pub fn take_run_request(&mut self) -> bool {
@@ -513,6 +559,18 @@ impl FlowState {
 
   pub fn take_changed(&mut self) -> bool {
     std::mem::take(&mut self.graph_changed)
+  }
+
+  /// Record an edit: schedule a graph write and mark the pipeline unsaved.
+  fn touch(&mut self) {
+    self.graph_changed = true;
+    self.dirty = true;
+  }
+
+  /// The pipeline was run or saved: clear the unsaved flag and stamp the time.
+  pub fn mark_saved(&mut self) {
+    self.dirty = false;
+    self.last_saved_unix = now_unix();
   }
 
   fn snapshot(&self) -> GraphSnapshot {
@@ -553,7 +611,7 @@ impl FlowState {
     self.column_menu = None;
     self.input_rename_edit = None;
     self.input_rename_focus = false;
-    self.graph_changed = true;
+    self.touch();
   }
 
   fn max_id_from_nodes(&mut self) {
@@ -630,7 +688,7 @@ impl FlowState {
       }
     }
     self.selected = pasted_ids;
-    self.graph_changed = true;
+    self.touch();
   }
 
   /// Duplicate a single step node (offset copy, selected after paste).
@@ -641,14 +699,14 @@ impl FlowState {
     self.copy_selection();
     self.selected = previous;
     self.paste_clipboard();
-    self.graph_changed = true;
+    self.touch();
   }
 
   /// Delete one step node and its incident edges.
   pub fn delete_node(&mut self, id: NodeId) {
     self.select_only(id);
     self.delete_selection();
-    self.graph_changed = true;
+    self.touch();
   }
 
   fn delete_selection(&mut self) {
@@ -671,7 +729,7 @@ impl FlowState {
     if self.panel_node.is_some_and(|id| set.contains(&id)) {
       self.panel_node = None;
     }
-    self.graph_changed = true;
+    self.touch();
   }
 
   fn cut_selection(&mut self) {
@@ -729,7 +787,7 @@ impl FlowState {
     self.nodes.push(FlowNode::filter(id, pos));
     self.selected.clear();
     self.selected.insert(id);
-    self.graph_changed = true;
+    self.touch();
   }
 
   /// Add a pre-configured catalog command without opening its panel or
@@ -758,7 +816,7 @@ impl FlowState {
     }
     self.nodes.push(node);
     self.selected.clear();
-    self.graph_changed = true;
+    self.touch();
     Some(id)
   }
 
@@ -781,7 +839,7 @@ impl FlowState {
     self.selected.clear();
     self.selected.insert(id);
     self.open_panel(id);
-    self.graph_changed = true;
+    self.touch();
     Some(id)
   }
 
@@ -815,7 +873,7 @@ impl FlowState {
         node.pos = pos;
       }
     }
-    self.graph_changed = true;
+    self.touch();
     true
   }
 
@@ -1374,7 +1432,7 @@ impl FlowState {
     self.palette_selected = 0;
     self.panel_node = None;
     self.notice = None;
-    self.graph_changed = true;
+    self.touch();
     Ok(())
   }
 
@@ -1398,7 +1456,7 @@ impl FlowState {
       let pos = self.nodes[index].pos;
       let zoom = self.view_zoom.max(0.01);
       self.view_pan = (240.0 - pos.0 * zoom, 170.0 - pos.1 * zoom);
-      self.graph_changed = true;
+      self.touch();
     }
   }
 
@@ -1418,7 +1476,7 @@ impl FlowState {
     let old = std::mem::replace(&mut self.nodes[index].expression, value);
     let now = Instant::now();
     self.record_expression_undo(id, old, now);
-    self.graph_changed = true;
+    self.touch();
   }
 
   #[allow(dead_code)]
@@ -1430,7 +1488,7 @@ impl FlowState {
     self.nodes.retain(|n| n.id != id);
     self.edges.retain(|e| e.from != id && e.to != id);
     self.selected.remove(&id);
-    self.graph_changed = true;
+    self.touch();
   }
 
   /// Simple mode keeps one linear chain input → filter → filter; rebuild those
@@ -1465,7 +1523,7 @@ impl FlowState {
       }
       prev = Some(id);
     }
-    self.graph_changed = true;
+    self.touch();
   }
 
   pub fn add_simple_filter(&mut self) {
@@ -1519,7 +1577,7 @@ impl FlowState {
     }
     self.nodes.push(node);
     self.selected.clear();
-    self.graph_changed = true;
+    self.touch();
     self.ensure_simple_chain();
     Some(id)
   }
@@ -1540,7 +1598,7 @@ impl FlowState {
     self.edges.retain(|e| e.from != id && e.to != id);
     self.selected.remove(&id);
     self.panel_node = None;
-    self.graph_changed = true;
+    self.touch();
     self.ensure_simple_chain();
   }
 
@@ -1583,7 +1641,7 @@ impl FlowState {
     } else {
       self.nodes[index].params.insert(name.to_string(), value);
     }
-    self.graph_changed = true;
+    self.touch();
   }
 
   fn record_expression_undo(&mut self, id: NodeId, old_expression: String, now: Instant) {
@@ -1643,7 +1701,7 @@ impl FlowState {
       }
     }
     if changed {
-      self.graph_changed = true;
+      self.touch();
     }
     changed
   }
@@ -1812,7 +1870,7 @@ impl FlowState {
       edges_removed: false,
       nodes_removed: false,
     });
-    self.graph_changed = true;
+    self.touch();
   }
 
   fn cancel_gesture(&mut self) {
@@ -3685,7 +3743,7 @@ impl FlowState {
     }
     if let Some((id, old_expr)) = edit_change {
       self.record_expression_undo(id, old_expr, now);
-      self.graph_changed = true;
+      self.touch();
       changed = true;
     }
     if let Some(request) = duckdb_edit_req {
@@ -3882,7 +3940,7 @@ impl FlowState {
           let _ = primary;
           if next_moved {
             self.record_snapshot_undo(undo_before);
-            self.graph_changed = true;
+            self.touch();
             changed = true;
           }
         }
@@ -3969,7 +4027,7 @@ impl FlowState {
                 } else {
                   self.record_undo();
                   self.edges.push(FlowEdge { from, to: target });
-                  self.graph_changed = true;
+                  self.touch();
                   changed = true;
                 }
               }
@@ -4368,9 +4426,8 @@ impl FlowState {
       draw_katana(p, s, e, alpha, sweep);
     }
 
-    // Canvas status (bottom-left): step count + gesture hint, plain muted text
-    // like the React canvas status indicator (design 084). The zoom readout sits
-    // bottom-right as plain text too (React keeps zoom inside the canvas menu).
+    // Canvas status (bottom-left): React FlowPanel status row — step count,
+    // saved/unsaved dot + label, relative time since the last save/run.
     let hint_font = Font::ui(11.0);
     let status_y = (h - self.bottom_inset - 22.0).max(8.0);
     let step_count = self.nodes.iter().filter(|n| n.is_step()).count();
@@ -4379,42 +4436,133 @@ impl FlowState {
     } else {
       format!("{step_count} {}", t(locale, "flow_steps"))
     };
-    let steps_w = p.measure(hint_font, &steps_label);
+    let mut cursor_x = 12.0;
     p.text(
       hint_font,
-      (12.0, status_y),
+      (cursor_x, status_y),
       &steps_label,
       theme.muted_foreground,
     );
-    if self.show_legend {
-      p.rect(
-        Rect::new(12.0 + steps_w + 8.0, status_y, 1.0, 12.0),
-        theme.muted_foreground.alpha(0.35),
-      );
-      let hint = if self.canvas_locked {
-        t(locale, "flow_hint_locked")
-      } else if self.swap_mouse_buttons {
-        t(locale, "flow_hint_swapped")
-      } else if self.tool == Tool::Marquee {
-        t(locale, "flow_hint_marquee")
-      } else {
-        t(locale, "flow_hint")
-      };
-      p.text(
-        hint_font,
-        (12.0 + steps_w + 17.0, status_y),
-        hint,
-        theme.muted_foreground,
-      );
-    }
-    let zoom_label = format!("{:.0}%", self.view_zoom * 100.0);
-    let zw = p.measure(hint_font, &zoom_label);
+    cursor_x += p.measure(hint_font, &steps_label) + 12.0;
+    p.rect(
+      Rect::new(cursor_x, status_y + 1.0, 1.0, 12.0),
+      theme.border.alpha(0.40),
+    );
+    cursor_x += 13.0;
+    let dirty = self.dirty;
+    let dot_color = if dirty {
+      theme.warning.alpha(0.70)
+    } else {
+      theme.success.alpha(0.60)
+    };
+    p.rounded(Rect::new(cursor_x, status_y + 5.0, 6.0, 6.0), 3.0, dot_color);
+    cursor_x += 11.0;
+    let saved_label = t(locale, if dirty { "flow_unsaved" } else { "flow_saved" });
     p.text(
       hint_font,
-      (w - zw - 12.0, status_y),
-      zoom_label,
+      (cursor_x, status_y),
+      saved_label,
       theme.muted_foreground,
     );
+    cursor_x += p.measure(hint_font, saved_label) + 12.0;
+    p.rect(
+      Rect::new(cursor_x, status_y + 1.0, 1.0, 12.0),
+      theme.border.alpha(0.40),
+    );
+    cursor_x += 13.0;
+    let relative = relative_time_label(locale, self.last_saved_unix);
+    p.text(
+      hint_font,
+      (cursor_x, status_y),
+      &relative,
+      theme.muted_foreground,
+    );
+
+    // Gesture legend (bottom-right): React GestureLegend keycaps; yields to
+    // the multi-select tray and toggles with the More menu's legend switch.
+    let show_selection_tray = self.selected.len() >= 2;
+    if self.show_legend && !show_selection_tray {
+      let primary = if self.swap_mouse_buttons {
+        t(locale, "mouse_right")
+      } else {
+        t(locale, "mouse_left")
+      };
+      let secondary = if self.swap_mouse_buttons {
+        t(locale, "mouse_left")
+      } else {
+        t(locale, "mouse_right")
+      };
+      let mut items: Vec<(Vec<&str>, &str)> = Vec::new();
+      if self.tool == Tool::Marquee {
+        items.push((vec![primary], t(locale, "gesture_select")));
+      } else {
+        items.push((vec![primary], t(locale, "gesture_pan")));
+      }
+      if !self.canvas_locked {
+        items.push((vec![secondary], t(locale, "gesture_cut")));
+      }
+      items.push((vec![t(locale, "gesture_wheel")], t(locale, "gesture_zoom")));
+      let legend_font = Font::ui(10.5);
+      let key_font = Font::mono(9.5);
+      let plus_font = Font::ui(9.0);
+      let mut total = 0.0;
+      for (index, (keys, label)) in items.iter().enumerate() {
+        if index > 0 {
+          total += 12.0 + 1.0 + 12.0;
+        }
+        for (key_index, key) in keys.iter().enumerate() {
+          if key_index > 0 {
+            total += 4.0 + p.measure(plus_font, "+") + 4.0;
+          }
+          total += p.measure(key_font, key) + 12.0;
+        }
+        total += 4.0 + p.measure(legend_font, label);
+      }
+      if self.canvas_locked {
+        total += 12.0 + 1.0 + 12.0 + p.measure(legend_font, t(locale, "gesture_locked"));
+      }
+      let mut lx = (w - 12.0 - total).max(12.0);
+      let key_y = status_y + 2.0;
+      for (index, (keys, label)) in items.iter().enumerate() {
+        if index > 0 {
+          lx += 12.0;
+          p.rect(Rect::new(lx, status_y + 1.0, 1.0, 12.0), theme.border);
+          lx += 13.0;
+        }
+        for (key_index, key) in keys.iter().enumerate() {
+          if key_index > 0 {
+            lx += 4.0;
+            p.text(
+              plus_font,
+              (lx, status_y + 3.0),
+              "+",
+              theme.muted_foreground.alpha(0.70),
+            );
+            lx += p.measure(plus_font, "+") + 4.0;
+          }
+          lx += draw_keycap(p, key_font, lx, key_y, key, &theme);
+        }
+        lx += 4.0;
+        p.text(
+          legend_font,
+          (lx, status_y + 2.0),
+          label,
+          theme.muted_foreground.alpha(0.70),
+        );
+        lx += p.measure(legend_font, label);
+      }
+      if self.canvas_locked {
+        lx += 12.0;
+        p.rect(Rect::new(lx, status_y + 1.0, 1.0, 12.0), theme.border);
+        lx += 13.0;
+        p.text(
+          legend_font,
+          (lx, status_y + 2.0),
+          t(locale, "gesture_locked"),
+          theme.foreground,
+        );
+      }
+    }
 
     // Transient notice (cycle rejected, duplicate edge, etc.).
     if let Some((text, _)) = &self.notice {

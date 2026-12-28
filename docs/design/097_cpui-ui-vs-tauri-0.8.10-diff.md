@@ -1,5 +1,7 @@
 # 097 · CPUI 原生 UI 与 Tauri v0.8.10 UI 差异清单
 
+> 后续二次核对与剩余项见 `098_cpui-ui-vs-main-alignment.md`（本文中部分 ◐/⏳ 标记已在 098 中更新）。
+
 > 基线：**Tauri UI = tag `v0.8.10`**（commit `b3ed213`，前端 `src/**` 与 `src/index.css`）；
 > **CPUI UI = `cpui` 分支**（起点 `2f65f9f`，含本次 UI 对齐改动）。
 > 对比方式：逐屏对照 v0.8.10 的 React 组件 / Tailwind class / CSS token 与 `crates/app/src/**` 的 CPUI 绘制代码；

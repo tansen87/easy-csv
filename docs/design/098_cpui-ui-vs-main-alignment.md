@@ -1,0 +1,124 @@
+# 098 · CPUI 原生 UI 与 main（v0.8.10）UI 对齐清单
+
+> 基线：**main = `b3ed213`（tag `v0.8.10`，Tauri + React 前端 `src/**`）**；
+> **cpui = `d0fcc63`（CPUI 原生壳 `crates/app/src/**`）**。
+> 对比方式：逐屏对照 main 的 React 组件 / Tailwind class / CSS token 与 `crates/app/src/**` 的 CPUI 绘制代码；
+> 状态：✅ 本轮已改　◐ 部分对齐　⏳ 待后续批次。
+>
+> 说明：097 已记录 CPUI 与 v0.8.10 的首轮对齐；本文是**在 097 之后的二次核对**，只列当前仍不一致的 UI 项，
+> 以及 097 中已过期、需要更正的标记。React 旧前端（`src/**`）在迁移期保持双轨（见 096），
+> 本文的「CPUI」均指原生壳 `crates/app`。
+
+---
+
+## 0. 总览
+
+| 区域 | 仍存在的差异 | 本轮处理 | 后续 |
+|---|---|---|---|
+| 右侧 ViewDock | 4 | ✅ 删除「血缘」面板；拖拽条双击恢复 320 宽 | 面板头部（DockHeader）结构、版本/概览/变量面板内部 |
+| 画布状态与图例 | 4 | ✅ 左下「步数 │ 已保存/未保存 │ 相对时间」；右下键帽手势图例；移除右下缩放读数 | 进度轨扫光与 2.5s 淡出 |
+| 底部停靠栏 | 4 | ✅ 运行页签改为分支时间线（RunPanel）+ 头部状态计数 + 重跑/运行剩余/取消 | 结果 meta 去描边、日志行内标签页复制 |
+| 设置对话框 | 3 | ✅ 底部动作栏对齐（无关闭按钮、恢复默认即时生效 + 3s 反馈） | 分组滚动联动 |
+| 标题栏 / 菜单 / 标签条 | 5 | — | 运行菜单按标签页分组、展开态高亮、更新绿点、标签完成/失败药丸底色 |
+| 工具 / 命令面板 | 2 | — | 目标格式卡片图标与描述、非连续子序列高亮 |
+
+---
+
+## 1. 右侧 ViewDock（设计 076）
+
+参考：main `src/modules/pipeline/ViewDock.tsx`、`viewPanels.ts`、`panels/VersionControlPanel.tsx`、`src/modules/data-preview/DataProfilePanel.tsx`、`DataProfileRow.tsx`、`src/modules/variables/VariablePanel.tsx`、`src/components/ui/DockHeader.tsx`。
+
+| # | 项 | main（v0.8.10） | CPUI 当前 | 状态 / 处置 |
+|---|---|---|---|---|
+| A1 | 面板集合 | 4 个：版本控制 / 数据概览 / 管道变量 / AI；**数据血缘面板已删除**（commit `5682ffc`，含导出与存储） | 5 个：版本 / 概览 / 变量 / AI / **血缘** | ✅ 本轮从 `ViewPanel::ALL`、`render_view_dock` 与 `viewdock.rs` 删除 `Lineage` 面板、`compute_column_lineage` 及相关单测/i18n key |
+| A2 | 拖拽条 | 左侧 6px 拖拽条，拖动 280–420；**双击恢复默认 320** | 4px 拖拽条，拖动 280–420，无双击恢复 | ✅ 本轮拖拽条支持双击恢复 `view_width = 320` |
+| A3 | 面板头部 | 统一 `DockHeader`：36px 行（13px medium 标题）+ 可选 24px meta 行（10.5px 数字）+ 专属 actions（版本保存、概览刷新）+ 26px 关闭按钮；底部 `border-border-soft` | 34px 行（12.5px medium 标题）+ 仅关闭按钮；65% 分隔线；无 meta / 专属 actions | ⏳ 批次 2：改为 36px + meta 行 + actions 槽 |
+| A4 | 版本控制面板 | 保存版本 composer（消息 + 标签 + 主按钮）、搜索、列表/时间线切换、当前版本标记、行展开 diff、行菜单（恢复/对比/打标签/重命名/删除）、清空全部 | `id` 行 + 名称输入 + 保存主按钮 + 简单列表（恢复/删除） | ⏳ 批次 2：补齐保存 composer、当前版本标记、标签/重命名/清空 |
+| A5 | 数据概览面板 | 行：chevron + 字段名 + 缺失计数（warning）+ 类型 + 完整度标尺；展开：min/mean/max 三列 + sum/非空，或文本长度标尺 + min/max；头部刷新按钮与 meta；排序（默认 / 缺失最多） | 卡片式折叠行 + 搜索框 + 简易统计文字（sum/mean 或 min/max） | ⏳ 批次 2：行样式、完整度标尺、排序、头部 meta/刷新 |
+| A6 | 管道变量面板 | 空态说明 + 添加按钮；按「待填写 / 已就绪 / 仅管道引用」分组；行展开引用、就地改默认值、类型下拉、行菜单（声明/删除）、面板菜单清空 | 引用列表 + `{{name}}` 胶囊 + 值输入框 | ⏳ 批次 3：添加/删除、分组、类型与引用展开 |
+| A7 | AI 面板图标 | 竖栏 Bot 图标 | CPUI 无 Bot 图标，使用 `MessageSquare` | ⏳ 低优先（可用 `Cpu` 近似） |
+
+---
+
+## 2. 画布状态与手势图例（设计 082 / 033）
+
+参考：main `src/modules/pipeline/FlowPanel.tsx`（状态行 1610–1645）、`overlays/GestureLegend.tsx`。
+
+| # | 项 | main（v0.8.10） | CPUI 当前 | 状态 / 处置 |
+|---|---|---|---|---|
+| B1 | 左下状态 | `N steps │ ● 未保存/已保存 │ 相对时间`（11px muted；未保存 warning 点、已保存 success 点；`刚刚 / Ns / N 分钟前 / N 小时前 / N 天前`） | `N 步 │ 手势提示` | ✅ 本轮改为步数 + 保存状态点/文字 + 相对时间；`FlowState` 新增 `dirty` 与 `last_saved_unix`，运行 / 保存脚本 / 导出工作流 / 保存版本时 `mark_saved()` |
+| B2 | 手势图例 | 右下角键帽：`[左键] 框选 · [右键] 划线 · [Space]+[左键] 平移 · [滚轮] 缩放`；平移工具时换成 `[左键] 平移 · [Shift]+[左键] 框选`；交换鼠标键/锁定后文案跟随；锁定追加「只读」；多选浮条出现时隐藏 | 左下纯文字提示，随锁定/交换/框选切换 | ✅ 本轮改为右下键帽图例（`<kbd>` 样式 18px 高、圆角 3、1px 边框、mono 9.5px），多选 ≥2 时隐藏 |
+| B3 | 缩放读数 | 画布右下无缩放徽标（缩放在画布菜单内显示） | 右下 `100%` 纯文字 | ✅ 本轮移除（画布 More 菜单已有 `重置缩放 100%`） |
+| B4 | 运行进度轨 | 2px 轨道 + 扫光动画；成功 2.5s 后淡出，失败保留 | 静态 2px 色条（运行中 accent / 成功 success / 失败 danger），一直保留 | ⏳ 批次 2：成功淡出计时 + 扫光 |
+| B5 | 命令面板高亮 | 非连续子序列模糊命中也会高亮 | 仅整段子串或按空白分词高亮 | ⏳ 批次 3 |
+
+---
+
+## 3. 底部停靠栏（设计 084 / 086）
+
+参考：main `src/components/layout/BottomDock.tsx`、`src/modules/runs/RunPanel.tsx`、`RunRow.tsx`、`src/modules/results/ResultsPanel.tsx`、`src/modules/logs/LogPanel.tsx`。
+
+| # | 项 | main（v0.8.10） | CPUI 当前 | 状态 / 处置 |
+|---|---|---|---|---|
+| C1 | 运行页签 | 仅当前标签页存在运行分支时出现；内容为 `RunPanel` 分支时间线：序号 / 步骤链 / 状态灯+文字 / 当前步或错误 / 耗时 / 「结果」「重跑」；底部：`{n} 条分支未运行` + 「运行剩余」，或运行中「取消执行」；头部 meta 显示运行中/完成/失败计数 | 页签常驻，计数为历史条数；内容为执行历史表（时间/标签/状态/行数/耗时/摘要 + 清空） | ✅ 本轮改为分支时间线（`render_run_panel`）；`DockActions` 新增 `open_branch_result / rerun_branch / run_remaining / cancel_run`；`Workbench::start_run_with_selection` 支持单次运行选择；执行历史仍由日志头部「历史」按钮打开对话框 |
+| C2 | 结果页签 meta | 无内部分割线，元信息直接排在标签行 | 结果区顶部仍有 badge/按钮描边 | ⏳ 批次 2 |
+| C3 | 日志行内标签页复制 | 行内标签页徽标可点击复制标签页名 | 整行双击/Enter 复制整行（制表符分隔） | ⏳ 批次 3 |
+| C4 | 结果表 | 13px 字号、表头吸顶、按需双向滚动条 | 12.5px、数值列右对齐、CPUI 原生表格（表头不吸顶） | ◐ 受 CPUI 表格能力限制，保留说明 |
+| C5 | 结果页签 | 每个结果分支一个页签（`result:i`），无结果时不出现结果页签 | 单个常驻「结果」页签，内部再用分支子页签切换 | ⏳ 批次 3：结果页签改为按分支生成并随结果出现/消失 |
+
+---
+
+## 4. 设置对话框（设计 091 / 030）
+
+参考：main `src/components/setting/SettingsDialog.tsx`（底部 330–345 行）。
+
+| # | 项 | main（v0.8.10） | CPUI 当前 | 状态 / 处置 |
+|---|---|---|---|---|
+| D1 | 底部动作栏 | 56px 高、顶部 1px `border-border`；左「改动即时生效并自动保存」；右**仅**「恢复默认」按钮（点击立即恢复，按钮显示对勾 3s）；**无关闭按钮** | 左自动保存提示（带时间）+ 右「恢复默认」（二次确认）+「关闭」 | ✅ 本轮：删除「关闭」按钮；文案改为 `settings_live_note`；恢复默认改为即时生效并在 3s 内显示「已恢复默认」（CPUI 无独立 Check 图标，以文案反馈） |
+| D2 | 分组滚动联动 | 右侧滚动时左侧当前分组自动跟随高亮 | 仅点击目录切换 | ⏳ 批次 3 |
+| D3 | 分组结构 | 9 组：常规 / 数据与画布 / 窗口与通知 / 并发与日志 / 快捷键 / 插件 / AI / 更新 / 维护与数据；单分组页面，搜索时展示全部命中组 | 同为 9 组、单分组、搜索灰化 + 命中组展示 | ✅ 已对齐（更正 097 §9.10 的滞后标记：窗口/通知/托盘项已在「窗口与通知」组） |
+
+---
+
+## 5. 标题栏 / 菜单 / 标签条
+
+参考：main `src/app/App.tsx`、`src/components/menu/MainMenu.tsx`、`src/modules/data-preview/HomeView.tsx`。
+
+| # | 项 | main（v0.8.10） | CPUI 当前 | 状态 / 处置 |
+|---|---|---|---|---|
+| E1 | 菜单触发按钮展开态 | 展开时 `bg-primary/12` | 仅 hover `accent/10` | ⏳ 批次 3 |
+| E2 | 更新菜单绿点 | 有新版本时菜单项显示绿点 | 显示版本号，无绿点 | ⏳ 批次 3 |
+| E3 | 运行菜单 | 按标签页分组（当前标签置顶 + 分隔线），分组 运行中/排队中/准备中/空闲；多分支打开 BranchPicker；底部并发提示 + `Ctrl R` 键帽 | 4 项当前标签菜单（运行当前 / 运行并导出 / 运行所有空闲 / 取消） | ⏳ 批次 3 |
+| E4 | 标签完成/失败徽标 | 药丸底色（完成 success-soft / 失败 destructive/10） | 仅 6px 状态圆点 | ⏳ 批次 3 |
+| E5 | 窗口按钮 hover | 46px 宽、标题栏空白 hover、关闭按钮红底 | 关闭按钮红底已对齐，其余为 CPUI 原生按钮 | ⏳ 低优先 |
+
+---
+
+## 6. 工具 / 命令面板
+
+| # | 项 | main（v0.8.10） | CPUI 当前 | 状态 / 处置 |
+|---|---|---|---|---|
+| F1 | 格式转换目标格式卡片 | 9 项目标格式：图标 + 名称 + 描述 + 选中描边 | 5 列 radio 卡片（名称 + 扩展名），无图标/描述 | ⏳ 批次 3 |
+| F2 | 命令面板模糊高亮 | 非连续子序列命中高亮 | 子串/按词高亮 | ⏳ 批次 3 |
+
+---
+
+## 7. 本轮实施记录（批次 1）
+
+| 文件 | 内容 |
+|---|---|
+| `crates/app/src/workbench/mod.rs` | `ViewPanel` 移除 `Lineage`；`start_run` 拆出 `start_run_with_selection`（单次选择，不改写 `selected_branches`） |
+| `crates/app/src/workbench/viewdock.rs` | 删除血缘面板渲染、`ColumnLineage` / `compute_column_lineage` 与相关单测；拖拽条双击恢复 320 宽 |
+| `crates/app/src/workbench/render.rs` | 运行页签改为分支时间线（`render_run_panel`）+ 头部运行状态计数；页签仅在存在分支时显示；`DockActions` 新增运行相关动作；移除历史表渲染 |
+| `crates/app/src/flow/canvas.rs` | `FlowState` 新增 `dirty` / `last_saved_unix` / `mark_saved()`；左下状态改为「步数 │ 已保存/未保存 │ 相对时间」；右下键帽手势图例；移除右下缩放读数 |
+| `crates/app/src/settings.rs` | 底部动作栏：删除「关闭」按钮，恢复默认即时生效 + 3s「已恢复默认」反馈，文案改 `settings_live_note` |
+| `crates/app/src/i18n.rs` | 新增保存状态/相对时间/手势图例/运行面板文案（中英）并加入完整性测试清单；移除血缘 key |
+
+**验证**：`cargo check --offline -p easycsv-app` 无错误无警告；`cargo test --offline -p easycsv-app` **83 passed**（原 85，删除 2 条血缘单测）；`pnpm check:index` 通过（182 paths）。
+
+---
+
+## 8. 后续批次顺序
+
+1. **批次 2（结构细节）**：DockHeader 统一头部（A3）+ 版本控制/数据概览面板内部（A4/A5）；画布进度轨扫光与成功淡出（B4）；结果页签 meta 去描边（C2）。
+2. **批次 3（交互补齐）**：变量面板添加/删除与分组（A6）；运行菜单按标签页分组（E3）；菜单展开态高亮与更新绿点（E1/E2）；标签完成/失败药丸底色（E4）；目标格式卡片图标描述（F1）；命令面板模糊高亮（B5/F2）；设置分组滚动联动（D2）；日志行内标签页复制（C3）。

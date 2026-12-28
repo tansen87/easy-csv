@@ -6,8 +6,7 @@ use crate::flow::model::NodeKind;
 use crate::flow::NodeId;
 use crate::i18n::{Locale, t, tr};
 use crate::workbench::{
-  DockTab, HistoryRecord, LogFilter, LogLevel, OutputSummary, SimpleColumnMenu, Workbench,
-  one_line,
+  BranchStatus, DockTab, LogFilter, LogLevel, SimpleColumnMenu, Workbench, one_line,
 };
 
 /// State of the simple-mode export confirmation (`SimpleExportDialog`).
@@ -120,17 +119,8 @@ fn log_level_style(_locale: Locale, level: LogLevel) -> &'static str {
   level.label()
 }
 
-fn history_status_label(locale: Locale, status: &str) -> &'static str {
-  match status {
-    "success" => t(locale, "history_status_success"),
-    "cancelled" => t(locale, "history_status_cancelled"),
-    _ => t(locale, "history_status_error"),
-  }
-}
-
 #[derive(Default)]
 pub struct DockActions {
-  pub clear_history: bool,
   /// Export CSV requested from the result tab's header meta.
   pub export_request: bool,
   /// Save the current log text to `data/logs/export-*.log`.
@@ -140,6 +130,14 @@ pub struct DockActions {
   /// Open the standalone execution-history dialog (log header "history").
   pub open_history: bool,
   pub open_logs_dir: bool,
+  /// Run panel: open a branch's result in the Result tab.
+  pub open_branch_result: Option<usize>,
+  /// Run panel: re-run one branch alone.
+  pub rerun_branch: Option<usize>,
+  /// Run panel: run the branches that were not selected for the last run.
+  pub run_remaining: bool,
+  /// Run panel: cancel the in-flight run.
+  pub cancel_run: bool,
 }
 
 pub fn render_bottom_dock(
@@ -153,7 +151,6 @@ pub fn render_bottom_dock(
   let mut actions = DockActions::default();
   let Workbench {
     tabs,
-    history,
     log_filter,
     log_scope_all,
     log_search,
@@ -193,7 +190,12 @@ pub fn render_bottom_dock(
   let canvas = crate::theme::canvas(&theme);
   let logs_count = tabs[tab_idx].logs.len();
   let result_count = usize::from(tabs[tab_idx].result.is_some());
-  let runs_count = history.len();
+  let runs_count = tabs[tab_idx].branches.len();
+  // React dockTabs: the Run tab only exists while the tab has run branches;
+  // a stale selection falls back to Logs.
+  if tabs[tab_idx].dock_tab == DockTab::Runs && runs_count == 0 {
+    tabs[tab_idx].dock_tab = DockTab::Logs;
+  }
   let mut pick_tab: Option<DockTab> = None;
   let mut close_dock = false;
   let mut toggle_maximize = false;
@@ -251,11 +253,13 @@ pub fn render_bottom_dock(
       )
       .children(|ui| {
         let dock_kind = tabs[tab_idx].dock_tab;
-        let tabs_def: [(DockTab, &str, usize); 3] = [
+        let mut tabs_def: Vec<(DockTab, &str, usize)> = vec![
           (DockTab::Logs, t(locale, "dock_logs"), logs_count),
           (DockTab::Result, t(locale, "dock_result"), result_count),
-          (DockTab::Runs, t(locale, "dock_runs"), runs_count),
         ];
+        if runs_count > 0 {
+          tabs_def.push((DockTab::Runs, t(locale, "dock_runs"), runs_count));
+        }
         ui.container(Style::row().gap(2.0).items_center()).children(|ui| {
           for (kind, label, count) in tabs_def {
             let active = dock_kind == kind;
@@ -385,6 +389,44 @@ pub fn render_bottom_dock(
           {
             actions.open_logs_dir = true;
           }
+        } else if dock_kind == DockTab::Runs {
+          // React RunMeta: quiet lamps + counts for the active run.
+          let branches = &tabs[tab_idx].branches;
+          let running = branches
+            .iter()
+            .filter(|branch| branch.status == BranchStatus::Running)
+            .count();
+          let done = branches
+            .iter()
+            .filter(|branch| branch.status == BranchStatus::Done)
+            .count();
+          let failed = branches
+            .iter()
+            .filter(|branch| branch.status == BranchStatus::Failed)
+            .count();
+          ui.container(Style::row().gap(10.0).items_center()).children(|ui| {
+            for (count, label, color) in [
+              (running, t(locale, "run_state_running"), theme.accent),
+              (done, t(locale, "run_state_done"), theme.success),
+              (failed, t(locale, "run_state_failed"), theme.danger),
+            ] {
+              if count == 0 {
+                continue;
+              }
+              ui.container(Style::row().gap(4.0).items_center()).children(|ui| {
+                ui.container(Style::row().w(6.0).h(6.0).rounded(3.0).bg(color))
+                  .children(|_| {});
+                ui.text(format!("{count}"))
+                  .mono()
+                  .text_size(10.0)
+                  .text_color(theme.foreground);
+                ui.text(label)
+                  .mono()
+                  .text_size(10.0)
+                  .text_color(theme.muted_foreground);
+              });
+            }
+          });
         }
         ui.spacer();
         if active_running {
@@ -473,7 +515,7 @@ pub fn render_bottom_dock(
             }
           }
           DockTab::Runs => {
-            actions.clear_history = render_runs(ui, history, locale);
+            render_run_panel(ui, &mut tabs[tab_idx], locale, active_running, &mut actions);
           }
         }
       });
@@ -839,63 +881,176 @@ fn render_result(
   export_request
 }
 
-fn render_runs(ui: &mut Ui<'_>, history: &[HistoryRecord], locale: Locale) -> bool {
-  let mut clear = false;
-  ui.row().w_fill().items_center().gap(8).children(|ui| {
-    ui.text(format_args!(
-      "{} {}",
-      history.len(),
-      t(locale, "history_count")
-    ))
-    .text_sm()
-    .muted();
-    ui.spacer();
-    if !history.is_empty()
-      && ui
-        .button(t(locale, "history_clear"))
-        .small()
-        .outline()
-        .clicked()
-    {
-      clear = true;
+fn format_elapsed_ms(ms: u64) -> String {
+  if ms == 0 {
+    return "—".to_string();
+  }
+  if ms < 1000 {
+    format!("{ms} ms")
+  } else {
+    format!("{:.1} s", ms as f64 / 1000.0)
+  }
+}
+
+/// React `RunPanel` + `RunRow` (design 086 · A2): the selected branches of the
+/// current run as 34px timeline rows, plus a footer for "run remaining" or
+/// cancel. The execution-history table moved out to the standalone dialog
+/// opened from the log header's History button.
+fn render_run_panel(
+  ui: &mut Ui<'_>,
+  tab: &mut crate::workbench::TabState,
+  locale: Locale,
+  active_running: bool,
+  actions: &mut DockActions,
+) {
+  let theme = ui.theme().clone();
+  let plan_total = tab.flow.branches().len();
+  let selected_indexes: Vec<usize> = tab.branches.iter().map(|branch| branch.index).collect();
+  let unselected: Vec<usize> = (0..plan_total)
+    .filter(|index| !selected_indexes.contains(index))
+    .collect();
+  let running = tab
+    .branches
+    .iter()
+    .any(|branch| branch.status == BranchStatus::Running);
+
+  ui.scroll().w_fill().h_fill().gap(0.0).children(|ui| {
+    for branch in tab.branches.iter() {
+      let (status_label, dot_color, pending) = match branch.status {
+        BranchStatus::Running => (t(locale, "run_state_running"), theme.accent, false),
+        BranchStatus::Done => (t(locale, "run_state_done"), theme.success, false),
+        BranchStatus::Failed => (t(locale, "run_state_failed"), theme.danger, false),
+        BranchStatus::Cancelled => (
+          t(locale, "branch_state_cancelled"),
+          theme.muted_foreground.alpha(0.40),
+          false,
+        ),
+        BranchStatus::Queued => (
+          t(locale, "branch_state_pending"),
+          theme.muted_foreground.alpha(0.40),
+          true,
+        ),
+      };
+      let mut row_style = Style::row().w_fill().h(34.0).px(2.0).items_center();
+      if branch.status == BranchStatus::Failed {
+        row_style = row_style.bg(theme.danger.alpha(0.05));
+      }
+      ui.container(row_style).children(|ui| {
+        ui.container(Style::row().w(34.0).items_center()).children(|ui| {
+          ui.text(format!("{:02}", branch.index + 1))
+            .mono()
+            .text_size(9.5)
+            .text_color(theme.muted_foreground);
+        });
+        ui.container(Style::row().fill().gap(6.0).items_center()).children(|ui| {
+          for (index, label) in branch.labels.iter().enumerate() {
+            if index > 0 {
+              ui.text("›")
+                .text_size(9.0)
+                .text_color(theme.muted_foreground.alpha(0.60));
+            }
+            ui.text(label.clone())
+              .text_size(11.5)
+              .text_color(theme.foreground);
+          }
+        });
+        ui.container(Style::row().w(84.0).gap(6.0).items_center()).children(|ui| {
+          if pending {
+            ui.container(
+              Style::row()
+                .w(6.0)
+                .h(6.0)
+                .rounded(3.0)
+                .border(1.0, theme.muted_foreground.alpha(0.40)),
+            )
+            .children(|_| {});
+          } else {
+            ui.container(Style::row().w(6.0).h(6.0).rounded(3.0).bg(dot_color))
+              .children(|_| {});
+          }
+          ui.text(status_label)
+            .text_size(10.5)
+            .text_color(theme.muted_foreground);
+        });
+        ui.container(Style::row().w(112.0).items_center()).children(|ui| {
+          let detail = branch.error.as_deref().unwrap_or("—");
+          ui.text(one_line(detail))
+            .text_size(9.5)
+            .text_color(theme.muted_foreground);
+        });
+        ui.container(Style::row().w(58.0).justify_end().items_center()).children(|ui| {
+          ui.text(format_elapsed_ms(branch.elapsed_ms))
+            .mono()
+            .text_size(10.0)
+            .text_color(theme.muted_foreground);
+        });
+        ui.container(Style::row().w(96.0).gap(10.0).justify_end().items_center()).children(|ui| {
+          if branch.status != BranchStatus::Running && branch.result.is_some()
+            && ui.button(t(locale, "dock_result")).small().ghost().clicked()
+          {
+            actions.open_branch_result = Some(branch.index);
+          }
+          if !running
+            && matches!(
+              branch.status,
+              BranchStatus::Done | BranchStatus::Failed | BranchStatus::Cancelled
+            )
+            && ui
+              .button(t(locale, "run_rerun_branch"))
+              .small()
+              .ghost()
+              .clicked()
+          {
+            actions.rerun_branch = Some(branch.index);
+          }
+        });
+      });
+      ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.40)))
+        .children(|_| {});
     }
   });
-  if history.is_empty() {
-    ui.text(t(locale, "history_empty")).text_sm().muted();
-    return clear;
-  }
-  let columns = vec![
-    TableColumn::new(t(locale, "history_col_time")).w(140.0),
-    TableColumn::new(t(locale, "history_col_tab")).w(130.0),
-    TableColumn::new(t(locale, "history_col_status")).w(78.0),
-    TableColumn::new(t(locale, "history_col_rows")).w(70.0),
-    TableColumn::new(t(locale, "history_col_duration")).w(84.0),
-    TableColumn::new(t(locale, "history_col_summary"))
-      .w(360.0)
-      .resizable(),
-  ];
-  ui.table(&columns, history.len())
-    .row_height(24.0)
-    .h_fill()
-    .show(|row, index| {
-      if let Some(record) = history.get(index) {
-        row.text(&record.started_at);
-        row.text(&record.tab_name);
-        row.text(history_status_label(locale, &record.status));
-        row.text(record.rows.to_string());
-        row.text(format!("{:.1}ms", record.duration_ms as f64));
-        if let Some(summary) = OutputSummary::parse(&record.output_summary) {
-          row.text(format!(
-            "{} {}",
-            summary.rows,
-            t(locale, "history_rows_unit")
-          ));
-        } else {
-          row.text(&record.output_summary);
+
+  if !unselected.is_empty() || (running && active_running) {
+    ui.container(
+      Style::row()
+        .w_fill()
+        .h(30.0)
+        .px(10.0)
+        .gap(8.0)
+        .items_center()
+        .bg(theme.muted.alpha(0.30)),
+    )
+    .children(|ui| {
+      if !unselected.is_empty() {
+        ui.text(
+          t(locale, "run_unselected_hint")
+            .replace("{count}", &unselected.len().to_string()),
+        )
+        .text_size(10.5)
+        .text_color(theme.muted_foreground);
+        ui.spacer();
+        if ui
+          .button(t(locale, "run_remaining"))
+          .small()
+          .ghost()
+          .disabled(running || active_running)
+          .clicked()
+        {
+          actions.run_remaining = true;
+        }
+      } else if running && active_running {
+        ui.spacer();
+        if ui
+          .button(t(locale, "run_cancel"))
+          .small()
+          .ghost()
+          .clicked()
+        {
+          actions.cancel_run = true;
         }
       }
     });
-  clear
+  }
 }
 
 #[derive(Default)]

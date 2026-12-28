@@ -30,7 +30,6 @@ fn view_panel_id(panel: ViewPanel) -> &'static str {
   match panel {
     ViewPanel::Profile => "profile",
     ViewPanel::Versions => "versions",
-    ViewPanel::Lineage => "lineage",
     ViewPanel::Variables => "variables",
     ViewPanel::Ai => "ai",
   }
@@ -40,7 +39,6 @@ fn parse_view_panel(value: &str) -> Option<ViewPanel> {
   match value {
     "profile" => Some(ViewPanel::Profile),
     "versions" => Some(ViewPanel::Versions),
-    "lineage" => Some(ViewPanel::Lineage),
     "variables" => Some(ViewPanel::Variables),
     "ai" => Some(ViewPanel::Ai),
     _ => None,
