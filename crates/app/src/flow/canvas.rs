@@ -170,6 +170,19 @@ fn clip_chars(text: &str, max: usize) -> String {
   out
 }
 
+/// Quote a command-line value the way the React `commandTokens` helper does:
+/// whitespace or quotes wrap it in double quotes (escaping inner quotes).
+fn quote_shell(value: &str) -> String {
+  if value
+    .chars()
+    .any(|ch| ch.is_whitespace() || ch == '"' || ch == '\'')
+  {
+    format!("\"{}\"", value.replace('"', "\\\""))
+  } else {
+    value.to_string()
+  }
+}
+
 /// Serialize one command's params according to the embedded metadata order.
 pub fn serialize_command_params(
   spec: &CommandSpec,
@@ -361,6 +374,9 @@ pub struct FlowState {
   pub palette_pointer: Option<(f32, f32)>,
   panel_node: Option<NodeId>,
   panel_editing: Option<String>,
+  /// Draft parameters edited in the open parameter panel; committed on
+  /// "Update" and discarded on close/cancel (React ParamSheet).
+  panel_draft: Option<BTreeMap<String, String>>,
   /// User-dragged offset of the parameter popover relative to its anchor.
   panel_offset: (f32, f32),
   /// Active popover header drag: `((pointer_x, pointer_y), offset_at_press)`.
@@ -456,6 +472,7 @@ impl FlowState {
       palette_pointer: None,
       panel_node: None,
       panel_editing: None,
+      panel_draft: None,
       panel_offset: (0.0, 0.0),
       panel_drag: None,
       node_rename: None,
@@ -514,6 +531,7 @@ impl FlowState {
     self.palette_selected = 0;
     self.panel_node = None;
     self.panel_editing = None;
+    self.panel_draft = None;
     self.panel_offset = (0.0, 0.0);
     self.panel_drag = None;
     self.node_rename = None;
@@ -606,6 +624,7 @@ impl FlowState {
     if self.panel_node.is_some_and(|id| !ids.contains(&id)) {
       self.panel_node = None;
       self.panel_editing = None;
+      self.panel_draft = None;
     }
     self.max_id_from_nodes();
     self.gesture = Gesture::Idle;
@@ -734,6 +753,7 @@ impl FlowState {
     self.selected.clear();
     if self.panel_node.is_some_and(|id| set.contains(&id)) {
       self.panel_node = None;
+      self.panel_draft = None;
     }
     self.touch();
   }
@@ -889,6 +909,7 @@ impl FlowState {
       if self.panel_node != Some(id) {
         self.panel_offset = (0.0, 0.0);
         self.panel_drag = None;
+        self.panel_draft = None;
       }
       self.panel_node = Some(id);
       self.panel_editing = self
@@ -1437,6 +1458,7 @@ impl FlowState {
     self.palette_query.clear();
     self.palette_selected = 0;
     self.panel_node = None;
+    self.panel_draft = None;
     self.notice = None;
     self.touch();
     Ok(())
@@ -1604,6 +1626,7 @@ impl FlowState {
     self.edges.retain(|e| e.from != id && e.to != id);
     self.selected.remove(&id);
     self.panel_node = None;
+    self.panel_draft = None;
     self.touch();
     self.ensure_simple_chain();
   }
@@ -1949,6 +1972,9 @@ impl FlowState {
     let mut delete_node: Option<NodeId> = None;
     let mut rename_node_request: Option<NodeId> = None;
     let mut panel_close = false;
+    let mut panel_commit = false;
+    let mut panel_cancel = false;
+    let mut panel_clear_editing = false;
     let mut param_edits: Vec<(NodeId, String, String)> = Vec::new();
     let mut panel_edit_request: Option<String> = None;
     let mut duckdb_edit_req: Option<(NodeId, String)> = None;
@@ -2658,12 +2684,20 @@ impl FlowState {
       // a compact "Can add" list and a 52px required-progress footer.
       if !self.palette_open {
         if let Some(pid) = self.panel_node {
-          if let Some((command_id, pos, node_w, mut params)) = self.node_by_id(pid).and_then(|n| {
+          if let Some((command_id, pos, node_w)) = self.node_by_id(pid).and_then(|n| {
             if n.kind != NodeKind::Command {
               return None;
             }
-            Some((n.command_id.clone(), n.pos, n.size().0, n.params.clone()))
+            Some((n.command_id.clone(), n.pos, n.size().0))
           }) {
+            if self.panel_draft.is_none() {
+              self.panel_draft = Some(
+                self.node_by_id(pid)
+                  .map(|node| node.params.clone())
+                  .unwrap_or_default(),
+              );
+            }
+            let mut params = self.panel_draft.clone().unwrap_or_default();
             if let Some(spec) = commands::find_command(&command_id) {
               let (nx, ny) = self.to_screen(pos);
               let panel_w = 480.0_f32.min((self.canvas_size.0 - 16.0).max(280.0));
@@ -2694,6 +2728,7 @@ impl FlowState {
               let footer_h = 52.0;
               let body_h = (panel_h - header_h - footer_h - 2.0).max(80.0);
               let zh = locale == Locale::Zh;
+              let missing_sep = if zh { "、" } else { ", " };
               let paper = theme.background.mix(theme.surface, 0.6);
               let hairline = theme.border.alpha(0.7);
               let missing_required = spec.missing_required(&params);
@@ -2719,12 +2754,41 @@ impl FlowState {
                 .parameters
                 .iter()
                 .find(|param| Some(&param.name) == editing_name.as_ref());
-              let other_params: Vec<&easycsv_core::commands::ParamSpec> = spec
+              let param_group = |param: &easycsv_core::commands::ParamSpec| -> u8 {
+                if param.required {
+                  0
+                } else if param.is_flag()
+                  || param.is_select()
+                  || !param.default_value().is_empty()
+                  || matches!(
+                    param.name.as_str(),
+                    "select"
+                      | "selection"
+                      | "columns"
+                      | "columns2"
+                      | "x"
+                      | "y"
+                      | "key"
+                      | "keys"
+                      | "sort"
+                      | "pattern"
+                      | "by"
+                      | "groupby"
+                  )
+                {
+                  1
+                } else {
+                  2
+                }
+              };
+              let mut other_params: Vec<&easycsv_core::commands::ParamSpec> = spec
                 .parameters
                 .iter()
                 .filter(|param| Some(&param.name) != editing_name.as_ref())
                 .collect();
-              let mut tokens: Vec<(String, String)> = Vec::new();
+              other_params.sort_by_key(|param| param_group(param));
+              // `(name, flag_or_name, value, is_flag)` for the token line.
+              let mut tokens: Vec<(String, String, String, bool)> = Vec::new();
               for param in &spec.parameters {
                 let raw = params
                   .get(&param.name)
@@ -2732,25 +2796,52 @@ impl FlowState {
                   .unwrap_or_else(|| param.default_value());
                 if param.is_flag() {
                   if raw == "true" || raw == "1" {
-                    tokens.push((param.name.clone(), format!("--{}", param.name)));
+                    tokens.push((
+                      param.name.clone(),
+                      format!("--{}", param.name),
+                      String::new(),
+                      true,
+                    ));
                   }
                 } else if !raw.trim().is_empty() {
-                  tokens.push((
-                    param.name.clone(),
-                    format!("{}={}", param.name, clip_chars(raw.trim(), 14)),
-                  ));
+                  let flag = if param.is_positional() {
+                    param.name.clone()
+                  } else {
+                    format!("--{}", param.name)
+                  };
+                  tokens.push((param.name.clone(), flag, raw.trim().to_string(), false));
                 }
               }
-              let next_inactive = spec
-                .parameters
-                .iter()
-                .find(|param| !tokens.iter().any(|(name, _)| name == &param.name))
-                .map(|param| param.name.clone());
               let prefix = if spec.native == Some(true) {
                 spec.name.clone()
               } else {
                 format!("xan {}", spec.name)
               };
+              let command_line_text = {
+                let mut parts = vec![prefix.clone()];
+                for (_, flag, value, is_flag) in &tokens {
+                  if *is_flag {
+                    parts.push(flag.clone());
+                  } else if flag.starts_with("--") {
+                    parts.push(flag.clone());
+                    parts.push(quote_shell(value));
+                  } else {
+                    parts.push(quote_shell(value));
+                  }
+                }
+                parts.join(" ")
+              };
+              let copied_since = ui.local(("panel-copied", pid), || None::<Instant>);
+              let copied_now =
+                copied_since.is_some_and(|at| at.elapsed().as_secs_f32() < 1.5);
+              if let Some(at) = copied_since {
+                let elapsed = at.elapsed().as_secs_f32();
+                if elapsed < 1.5 {
+                  ui.request_repaint_after(Duration::from_millis(
+                    (((1.5 - elapsed) * 1000.0) as u64).max(16),
+                  ));
+                }
+              }
               let param_description = |param: &easycsv_core::commands::ParamSpec| -> String {
                 let text = if zh {
                   param
@@ -2869,66 +2960,146 @@ impl FlowState {
                             .bg(paper),
                         )
                         .children(|ui| {
-                          ui.flow().w_fill().gap(5.0).items_center().children(|ui| {
+                          ui.flow().w_fill().gap(6.0).items_center().children(|ui| {
                             ui.text(prefix.clone())
                               .mono()
                               .text_size(11.5)
                               .text_color(theme.muted_foreground);
-                            for (name, display) in &tokens {
+                            for (name, flag, value, is_flag) in &tokens {
                               let active = editing_name.as_deref() == Some(name.as_str());
-                              let ((), token_resp) = ui
-                                .container(
-                                  Style::row()
-                                    .h(24.0)
-                                    .px(6.0)
-                                    .items_center()
-                                    .rounded(6.0)
-                                    .border(
-                                      1.0,
-                                      if active {
-                                        theme.accent.alpha(0.55)
-                                      } else {
-                                        theme.border
-                                      },
-                                    )
-                                    .bg(if active {
-                                      theme.accent.alpha(0.10)
-                                    } else {
-                                      theme.surface
-                                    }),
-                                )
-                                .children_with_response(|ui| {
-                                  ui.text(display.clone()).mono().text_size(11.0).text_color(
+                              ui.container(
+                                Style::row()
+                                  .h(24.0)
+                                  .items_center()
+                                  .rounded(6.0)
+                                  .border(
+                                    1.0,
                                     if active {
-                                      theme.accent
+                                      theme.accent.alpha(0.55)
                                     } else {
-                                      theme.foreground
+                                      theme.border
                                     },
-                                  );
-                                });
-                              if token_resp.clicked() {
-                                panel_edit_request = Some(name.clone());
-                              }
+                                  )
+                                  .bg(if active {
+                                    theme.accent.alpha(0.10)
+                                  } else {
+                                    theme.surface
+                                  }),
+                              )
+                              .children(|ui| {
+                                let ((), body_resp) = ui
+                                  .container(
+                                    Style::row()
+                                      .h(24.0)
+                                      .pl(6.0)
+                                      .pr(4.0)
+                                      .gap(4.0)
+                                      .items_center(),
+                                  )
+                                  .children_with_response(|ui| {
+                                    ui.text(flag.clone())
+                                      .mono()
+                                      .text_size(11.5)
+                                      .text_color(if active {
+                                        theme.accent.alpha(0.70)
+                                      } else {
+                                        theme.muted_foreground
+                                      });
+                                    if !*is_flag {
+                                      ui.container(
+                                        Style::row().max_w(180.0).items_center(),
+                                      )
+                                      .children(|ui| {
+                                        let text = value
+                                          .split_whitespace()
+                                          .collect::<Vec<_>>()
+                                          .join(" ");
+                                        ui.text(text)
+                                          .mono()
+                                          .text_size(11.5)
+                                          .text_color(if active {
+                                            theme.accent
+                                          } else {
+                                            theme.foreground
+                                          })
+                                          .truncate();
+                                      });
+                                    }
+                                  });
+                                let ((), remove_resp) = ui
+                                  .container(
+                                    Style::row().h(24.0).px(4.0).items_center(),
+                                  )
+                                  .hover(|s| s.bg(theme.muted.alpha(0.45)))
+                                  .children_with_response(|ui| {
+                                    ui.text("×")
+                                      .text_size(11.0)
+                                      .text_color(if active {
+                                        theme.accent.alpha(0.60)
+                                      } else {
+                                        theme.muted_foreground.alpha(0.50)
+                                      });
+                                  });
+                                ui.tooltip(
+                                  &remove_resp,
+                                  format!("{} {}", t(locale, "param_remove"), name),
+                                );
+                                if !locked && remove_resp.clicked() {
+                                  params.insert(name.clone(), String::new());
+                                  param_edits.push((pid, name.clone(), String::new()));
+                                  if editing_name.as_deref() == Some(name.as_str()) {
+                                    panel_clear_editing = true;
+                                  }
+                                } else if body_resp.clicked() {
+                                  panel_edit_request = Some(name.clone());
+                                }
+                              });
                             }
-                            if let Some(next) = next_inactive.clone() {
-                              let ((), add_resp) = ui
-                                .container(
-                                  Style::row()
-                                    .h(24.0)
-                                    .px(7.0)
-                                    .items_center()
-                                    .rounded(6.0)
-                                    .border(1.0, theme.border.alpha(0.7)),
-                                )
-                                .hover(|s| s.bg(theme.muted.alpha(0.35)))
-                                .children_with_response(|ui| {
-                                  ui.text(format!("+ {}", t(locale, "param_add")))
-                                    .mono()
-                                    .text_size(11.0)
-                                    .text_color(theme.muted_foreground);
-                                });
-                              if add_resp.clicked() {
-                                panel_edit_request = Some(next);
+                            let can_add = !other_params.is_empty();
+                            let ((), add_resp) = ui
+                              .container(
+                                Style::row()
+                                  .h(24.0)
+                                  .px(8.0)
+                                  .items_center()
+                                  .rounded(6.0)
+                                  .border(1.0, theme.border)
+                                  .border_dashed(),
+                              )
+                              .hover(|s| {
+                                if can_add {
+                                  s.bg(theme.muted.alpha(0.35))
+                                } else {
+                                  s
+                                }
+                              })
+                              .children_with_response(|ui| {
+                                ui.text(format!("+ {}", t(locale, "param_add")))
+                                  .mono()
+                                  .text_size(11.0)
+                                  .text_color(if can_add {
+                                    theme.muted_foreground
+                                  } else {
+                                    theme.muted_foreground.alpha(0.40)
+                                  });
+                              });
+                            if can_add && !locked && add_resp.clicked() {
+                              if let Some(param) = other_params.first() {
+                                if param.is_flag() {
+                                  params.insert(param.name.clone(), "true".to_string());
+                                  param_edits.push((
+                                    pid,
+                                    param.name.clone(),
+                                    "true".to_string(),
+                                  ));
+                                } else {
+                                  let default = param.default_value();
+                                  if !default.is_empty() {
+                                    params.insert(param.name.clone(), default.clone());
+                                    param_edits.push((pid, param.name.clone(), default));
+                                  }
+                                }
+                                panel_edit_request = Some(param.name.clone());
                               }
                             }
                           });
@@ -2970,45 +3141,64 @@ impl FlowState {
                                 .text_size(11.0)
                                 .text_color(theme.foreground);
                               if !description.is_empty() && description != flag_of(param) {
-                                ui.text(description.clone())
-                                  .text_size(11.5)
-                                  .text_color(theme.muted_foreground);
-                              }
-                              ui.spacer();
-                              if param.required {
-                                ui.container(
-                                  Style::row()
-                                    .h(17.0)
-                                    .px(5.0)
-                                    .items_center()
-                                    .rounded(3.0)
-                                    .border(1.0, theme.accent.alpha(0.35))
-                                    .bg(theme.accent.alpha(0.10)),
-                                )
-                                .children(|ui| {
-                                  ui.text(t(locale, "param_required_badge"))
-                                    .text_size(10.0)
-                                    .text_color(theme.accent);
+                                ui.container(Style::row().w_fill().items_center()).children(|ui| {
+                                  ui.text(description.clone())
+                                    .text_size(12.0)
+                                    .text_color(theme.muted_foreground)
+                                    .truncate();
                                 });
+                              } else {
+                                ui.spacer();
+                              }
+                              if param.is_flag() {
+                                let on = current == "true" || current == "1";
+                                let mut track = Style::row()
+                                  .w(30.0)
+                                  .h(17.0)
+                                  .rounded(8.5)
+                                  .border(1.0, if on { theme.accent } else { theme.border })
+                                  .bg(if on { theme.accent } else { theme.muted })
+                                  .px(2.0)
+                                  .items_center();
+                                track = if on {
+                                  track.justify_end()
+                                } else {
+                                  track.justify_start()
+                                };
+                                let ((), sw) = ui.container(track).children_with_response(|ui| {
+                                  ui.container(
+                                    Style::row()
+                                      .w(11.0)
+                                      .h(11.0)
+                                      .rounded(5.5)
+                                      .bg(crate::theme::popover(&theme)),
+                                  )
+                                  .children(|_| {});
+                                });
+                                control_rects.push(sw.rect());
+                                ui.tooltip(&sw, description.clone());
+                                if !locked && sw.clicked() {
+                                  let next = if on { "" } else { "true" }.to_string();
+                                  params.insert(param.name.clone(), next.clone());
+                                  param_edits.push((pid, param.name.clone(), next));
+                                }
+                              }
+                              let ((), remove_resp) = ui
+                                .container(Style::row().h(22.0).px(4.0).items_center())
+                                .hover(|s| s.bg(theme.muted.alpha(0.45)))
+                                .children_with_response(|ui| {
+                                  ui.text(t(locale, "param_remove"))
+                                    .text_size(11.0)
+                                    .text_color(theme.muted_foreground);
+                                });
+                              if !locked && remove_resp.clicked() {
+                                params.insert(param.name.clone(), String::new());
+                                param_edits.push((pid, param.name.clone(), String::new()));
+                                panel_clear_editing = true;
                               }
                             });
 
-                            if param.is_flag() {
-                              let mut checked = current == "true" || current == "1";
-                              let resp = ui
-                                .checkbox(&mut checked, t(locale, "param_flag_enabled"))
-                                .disabled(locked)
-                                .response();
-                              control_rects.push(resp.rect());
-                              if resp.focused() {
-                                editing_node = Some(pid);
-                              }
-                              if resp.changed() {
-                                let next = if checked { "true" } else { "" }.to_string();
-                                params.insert(param.name.clone(), next.clone());
-                                param_edits.push((pid, param.name.clone(), next));
-                              }
-                            } else if param.is_select() {
+                            if param.is_select() {
                               let mut value = current;
                               let mut options: Vec<(String, String)> = Vec::new();
                               if !param.required {
@@ -3086,23 +3276,36 @@ impl FlowState {
                           });
                         }
 
-                        if !other_params.is_empty() {
-                          ui.row().w_fill().gap(8.0).items_center().children(|ui| {
-                            ui.text(t(locale, "param_more"))
-                              .mono()
-                              .text_size(10.5)
-                              .text_color(theme.muted_foreground.alpha(0.75));
-                            ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.55)))
-                              .children(|_| {});
-                            if !missing_required.is_empty() {
-                              ui.text(
-                                t(locale, "param_missing")
-                                  .replace("{names}", &missing_required.join(", ")),
-                              )
-                              .text_size(10.5)
-                              .text_color(theme.warning);
-                            }
+                        let missing_sep = if zh { "、" } else { ", " };
+                        ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+                          ui.text(t(locale, "param_more"))
+                            .mono()
+                            .text_size(10.5)
+                            .text_color(theme.muted_foreground.alpha(0.70));
+                          ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.55)))
+                            .children(|_| {});
+                          if !missing_required.is_empty() {
+                            ui.text(
+                              t(locale, "param_missing").replace(
+                                "{names}",
+                                &missing_required.join(missing_sep),
+                              ),
+                            )
+                            .text_size(10.5)
+                            .text_color(theme.warning);
+                          }
+                        });
+                        if other_params.is_empty() {
+                          ui.container(Style::row().w_fill().py(10.0)).children(|ui| {
+                            ui.text(t(locale, "param_all_added"))
+                              .text_size(11.0)
+                              .text_color(theme.muted_foreground.alpha(0.70));
                           });
+                        } else {
+                          ui.container(
+                            Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.35)),
+                          )
+                          .children(|_| {});
                           ui.container(Style::column().w_fill()).children(|ui| {
                             for param in &other_params {
                               let desc = param_description(param);
@@ -3124,23 +3327,29 @@ impl FlowState {
                                 String::new()
                               };
                               let ((), row_resp) = ui
-                                .container(Style::row().w_fill().h(38.0).gap(8.0).items_center())
+                                .container(Style::row().w_fill().h(38.0).gap(10.0).items_center())
                                 .hover(|s| s.bg(theme.muted.alpha(0.35)))
                                 .children_with_response(|ui| {
-                                  ui.text("+")
-                                    .text_size(12.0)
-                                    .text_color(theme.muted_foreground.alpha(0.6));
+                                  ui.icon(IconName::Plus)
+                                    .size(12.0)
+                                    .text_color(theme.muted_foreground.alpha(0.60));
                                   ui.container(Style::row().w(104.0)).children(|ui| {
                                     ui.text(param.name.clone())
                                       .mono()
                                       .text_size(10.5)
-                                      .text_color(theme.foreground);
+                                      .text_color(theme.foreground)
+                                      .truncate();
                                   });
-                                  if !desc.is_empty() && desc != param.name {
-                                    ui.text(clip_chars(&desc, 30))
-                                      .text_size(12.0)
-                                      .text_color(theme.muted_foreground);
-                                  }
+                                  ui.container(Style::row().w_fill().items_center()).children(
+                                    |ui| {
+                                      if !desc.is_empty() && desc != param.name {
+                                        ui.text(desc.clone())
+                                          .text_size(12.0)
+                                          .text_color(theme.muted_foreground)
+                                          .truncate();
+                                      }
+                                    },
+                                  );
                                   if param.required {
                                     ui.container(
                                       Style::row()
@@ -3157,11 +3366,10 @@ impl FlowState {
                                         .text_color(theme.accent);
                                     });
                                   }
-                                  ui.spacer();
                                   if !default_text.is_empty() {
                                     ui.text(default_text.clone())
                                       .text_size(11.0)
-                                      .text_color(theme.muted_foreground.alpha(0.75));
+                                      .text_color(theme.muted_foreground.alpha(0.60));
                                   }
                                 });
                               if row_resp.clicked() {
@@ -3198,11 +3406,88 @@ impl FlowState {
                           .text_color(theme.muted_foreground);
                         if !missing_required.is_empty() {
                           ui.text(
-                            t(locale, "param_missing")
-                              .replace("{names}", &missing_required.join(", ")),
+                            t(locale, "param_missing").replace(
+                              "{names}",
+                              &missing_required.join(missing_sep),
+                            ),
                           )
                           .text_size(11.0)
                           .text_color(theme.warning);
+                        }
+                        if spec.native != Some(true) {
+                          ui.container(Style::row().w(1.0).h(12.0).bg(theme.border))
+                            .children(|_| {});
+                          let can_copy = missing_required.is_empty();
+                          let copy_label = if copied_now {
+                            t(locale, "param_copied")
+                          } else {
+                            t(locale, "param_copy")
+                          };
+                          let ((), copy_resp) = ui
+                            .container(
+                              Style::row()
+                                .h(26.0)
+                                .min_w(48.0)
+                                .px(8.0)
+                                .items_center()
+                                .justify_center()
+                                .rounded(6.0)
+                                .bg(if copied_now {
+                                  theme.accent.alpha(0.10)
+                                } else {
+                                  theme.accent.alpha(0.0)
+                                }),
+                            )
+                            .hover(|s| {
+                              if can_copy && !copied_now {
+                                s.bg(theme.muted.alpha(0.35))
+                              } else {
+                                s
+                              }
+                            })
+                            .children_with_response(|ui| {
+                              ui.text(copy_label)
+                                .text_size(11.0)
+                                .text_color(if copied_now {
+                                  theme.accent
+                                } else if can_copy {
+                                  theme.muted_foreground
+                                } else {
+                                  theme.muted_foreground.alpha(0.50)
+                                });
+                            });
+                          if !can_copy {
+                            ui.tooltip(&copy_resp, t(locale, "param_copy_disabled"));
+                          } else if copy_resp.clicked() {
+                            ui.copy_text(command_line_text.clone());
+                            ui.local_mut(
+                              ("panel-copied", pid),
+                              || None::<Instant>,
+                              |slot| {
+                                *slot = Some(Instant::now());
+                              },
+                            );
+                            ui.request_repaint_after(Duration::from_millis(1600));
+                          }
+                        }
+                        ui.spacer();
+                        if ui
+                          .button(t(locale, "cancel"))
+                          .small()
+                          .ghost()
+                          .disabled(locked)
+                          .clicked()
+                        {
+                          panel_cancel = true;
+                        }
+                        if ui
+                          .button(t(locale, "param_update"))
+                          .small()
+                          .primary()
+                          .disabled(locked)
+                          .clicked()
+                        {
+                          panel_commit = true;
                         }
                       });
                   });
@@ -3213,6 +3498,22 @@ impl FlowState {
                 panel_w,
                 panel_h,
               ));
+              if panel_commit {
+                for (name, value) in &params {
+                  self.set_command_param(pid, name, value.clone());
+                }
+                self.panel_node = None;
+                self.panel_editing = None;
+                self.panel_draft = None;
+                changed = true;
+              } else if panel_close || panel_cancel {
+                self.panel_node = None;
+                self.panel_editing = None;
+                self.panel_draft = None;
+                changed = true;
+              } else {
+                self.panel_draft = Some(params);
+              }
             }
           }
         }
@@ -3766,6 +4067,10 @@ impl FlowState {
       }
     }
 
+    if panel_clear_editing {
+      self.panel_editing = None;
+      changed = true;
+    }
     if let Some(name) = panel_edit_request {
       self.panel_editing = Some(name);
       changed = true;
@@ -3796,10 +4101,7 @@ impl FlowState {
     if panel_close {
       self.panel_node = None;
       self.panel_editing = None;
-      changed = true;
-    }
-    for (id, name, value) in param_edits {
-      self.set_command_param(id, &name, value);
+      self.panel_draft = None;
       changed = true;
     }
     if let Some((id, old_expr)) = edit_change {
@@ -3895,6 +4197,8 @@ impl FlowState {
         }
       } else if self.panel_node.is_some() {
         self.panel_node = None;
+        self.panel_editing = None;
+        self.panel_draft = None;
       } else if !matches!(self.gesture, Gesture::Idle) {
         self.cancel_gesture();
       }

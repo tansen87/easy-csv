@@ -24,7 +24,7 @@ use crate::shortcuts::{ShortcutAction, ShortcutMap, combo_to_shortcut};
 use crate::task::{self, AppEvent, TaskEngine};
 use crate::tools::ToolsState;
 use crate::tools::convert::{CONVERT_DIALOG_KEY, LastConvertRecord, render_convert_dialog};
-use crate::tools::duckdb::{DUCKDB_DIALOG_KEY, DUCKDB_PICK_FILE_KEY, render_duckdb_dialog};
+use crate::tools::duckdb::{DUCKDB_PICK_FILE_KEY, render_duckdb_dialog};
 use crate::tools::simple::{
   PICK_A_KEY, PICK_B_KEY, PICK_OUT_DIR_KEY, PICK_OUT_FILE_KEY, PICK_ROOTS_FILES_KEY,
   PICK_ROOTS_FOLDER_KEY, PickTarget, SimpleTool, render_simple_dialog,
@@ -97,6 +97,90 @@ fn menu_trigger<'a>(
         .text_size(12.0)
         .font_medium()
         .text_color(color);
+    });
+  resp
+}
+
+/// Execute button (React MainMenu): opens the per-tab run panel; disabled
+/// when the current pipeline is empty, muted with a pulsing 2px bottom line
+/// while the active tab runs, and a 6px accent dot when another tab is active.
+#[allow(clippy::too_many_arguments)]
+fn run_menu_trigger<'a>(
+  ui: &mut Ui<'a>,
+  theme: &Theme,
+  label: &str,
+  enabled: bool,
+  open: bool,
+  busy: bool,
+  busy_since: Option<std::time::Instant>,
+  dot: bool,
+) -> Response {
+  let color = if !enabled {
+    theme.foreground.alpha(0.40)
+  } else if open {
+    theme.accent
+  } else if busy {
+    theme.muted_foreground
+  } else {
+    theme.accent
+  };
+  let busy_phase = if enabled && busy && !open {
+    busy_since.map(|since| {
+      let elapsed = since.elapsed().as_secs_f32();
+      ui.request_repaint_after(std::time::Duration::from_millis(33));
+      (elapsed * 5.5).sin() * 0.5 + 0.5
+    })
+  } else {
+    None
+  };
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .h(26.0)
+        .px(12.0)
+        .gap(6.0)
+        .items_center()
+        .rounded(6.0)
+        .bg(if enabled && open {
+          theme.accent.alpha(0.12)
+        } else {
+          theme.accent.alpha(0.0)
+        }),
+    )
+    .hover(|s| {
+      if enabled && !open {
+        s.bg(theme.accent.alpha(0.10))
+      } else {
+        s
+      }
+    })
+    .children_with_response(|ui| {
+      ui.text(label)
+        .text_size(12.0)
+        .font_medium()
+        .text_color(color);
+      if dot {
+        ui.container(
+          Style::row()
+            .w(6.0)
+            .h(6.0)
+            .rounded(3.0)
+            .bg(theme.accent),
+        )
+        .children(|_| {});
+      }
+      if let Some(phase) = busy_phase {
+        ui.container(
+          Style::row()
+            .absolute()
+            .left(0.0)
+            .right(0.0)
+            .bottom(0.0)
+            .h(2.0)
+            .bg(theme.accent.alpha(0.20 + 0.60 * phase)),
+        )
+        .children(|_| {});
+      }
     });
   resp
 }
@@ -384,6 +468,7 @@ enum PaletteResult {
   None,
   Close,
   PickCommand(String),
+  ShowCommandHelp(String),
   FocusNode(crate::flow::NodeId),
   OpenRecent(String),
   SwitchTab(usize),
@@ -408,6 +493,35 @@ enum PaletteEntry {
   },
 }
 
+/// Source ordering for equal search scores (React `SOURCE_ORDER`).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum PaletteSource {
+  Command,
+  Step,
+  Tab,
+  Recent,
+}
+
+/// 711 Han characters → pinyin initials, ported from React
+/// `src/utils/pinyinInitials.ts` so `dk` matches 「打开文件」.
+const PINYIN_CHARS: &str = "一三上下不与且丢两严个中串临为主举么义之也习书乱了二于云互五交享亮什仅今仍从仓他代令以件任份众会传估似但位低体何余作使例供依侧便保信修值假偏做停像允元充先克免兜入全共关其具典兼内再冒写冲决况准减几出击函分切划列则刚创删判别到制刷刻前剩剪割力功加务动助势勾匀包化匹区升单占卡印即卸历压原去参及双反发取变叠口句另只可史右号各合同名后向吗否含启告员周命和咒哈哪售唯商器四回因围国图在地址均坏块型域基堆填增墨声处备复外多够大天夫失头夹套好如始子字存学它安完定容宽密对寻导射将小少尚尝就尽尾屏展嵌工左差己已布希带帮常平年并序库应底度建开异式引张弹强归当录形征径待心必志快忽态怎思性总恢息您情想意慢成我或截户所扁手才打托执扩扫批找把抓折报拆拉拒拖拟择括拷拼拽持指按换据捷掉排接控推描提插搜撤操支收改放效散数整文斜断新方旁无日旧时明星映昨是显景暂暗暴更替最月有服望期未末本机权束杠条来板构析枚果查柱标栏树校样核根格框档检概模次止正此步殊段母每比永求汇没法泳洛流浅测浏浮消涉深混添清渐源溢滚滤点热然照片版牌特状独率环现理生用由画界留略疑白百的盖盘目直相省看着知短石码础确碧磁示禁离种称移程稍稳空突窗竖端符第等筛签简算管箭箱簿类粒粘精糊系素索累纠红级线组细终经结绘给络绝统继绪续缀缓编缘缩缺网置考而耗联聚背胭能脂脚自至致舍航色节英范莲获菜蓝藏虑虚血行补表被装裹要覆见规视览解言警计认记许设访证评诅识词试话询该详语误说请读调象贝败贴赖赭走起超跑距跟路跳踪身车转软轴载较辑输边达过运近返还这进远连述追退送适逆选透逐递途逗通速造遍道避部都配采里重量金钟钥链销锁错键长闭问闲间阅队降限除随隐隔集零需露青静非靠面音页项顺须预频题颜额风饼馈首验骤高默齐";
+const PINYIN_INITIALS: &str = "yssxbyqdlygzclwzjmyzyxslleyyhwjxlsjjrcctdlyjrfzhcgsdwdthyzslgycbbxxzjpztxyycxkmdrqggqjdjnzmxcjkzjjcjhfqhlzgcspbdzskqsjglgjwdzsgybhpqsdzkyjxlyyqcjsffqbdkjlzksyhghtmhxmfhqgyzmhzhnswsqshywgtzdzjhkxyjdtzmscbfwdgdtfstjthrszzcxtawdrkmdxdsjxsscjjwpzqgzcjybxdbcpnbxkyddjkysyzdqgdlxzjdxbzkhtzsxzhxnqxymcwhjhsbscdtzkspzbzzbcljtnzkkpzczahjjdpjktmtcscczsgfxsszwxdxfpwrjsmxyzsxjzabgtzyyfwqwmbjqsgtlbgxmgczblsxyhggkdjgmczzcbsdmmbyqhmfyllqclfxsshtqjyygldrrzpbptzdlhxlsyyhjllybbdgpmzxskzzdsmcqbcsjlzcycswktcsdfddsqjsgjxbllzjhxssljhjxzxzjjhgljtjxxzhbysqwzkehljbynzjzzzshsjyflhclclxxxbbbzgyfjgsljyjjrjxsfzpzscshxgxywsqddxbbtlzzqcpjgltzsczrzzjjsbdgyjfhzjylsztssnxtzdtdtszbdbbdpclzljzylxscjzbwxjydjxcsygjlxlqjfkmyyxsxyptyefbksyzgmq";
+
+fn pinyin_initials(text: &str) -> String {
+  let mut out = String::new();
+  for ch in text.chars() {
+    if let Some(initial) = PINYIN_CHARS
+      .chars()
+      .zip(PINYIN_INITIALS.chars())
+      .find(|(candidate, _)| *candidate == ch)
+      .map(|(_, initial)| initial)
+    {
+      out.push(initial);
+    }
+  }
+  out
+}
+
 impl PaletteEntry {
   fn label(&self) -> String {
     match self {
@@ -427,51 +541,92 @@ impl PaletteEntry {
     }
   }
 
-  fn runnable(&self) -> bool {
+  fn description_display(&self, zh: bool) -> String {
     match self {
-      PaletteEntry::Command(spec) => crate::flow::canvas::command_runnable(spec),
-      _ => true,
+      PaletteEntry::Command(spec) => spec.description_for(zh).to_string(),
+      _ => self.description(),
     }
   }
 
-  fn search_score(&self, query: &str) -> Option<u8> {
-    let label = self.label().to_lowercase();
-    let desc = self.description().to_lowercase();
+  fn source(&self) -> PaletteSource {
     match self {
-      PaletteEntry::Command(spec) => {
-        let id = spec.id.to_lowercase();
-        if label == query || id == query || label == query {
-          Some(0)
-        } else if label.starts_with(query) || id.starts_with(query) {
-          Some(1)
-        } else if label.contains(query) || id.contains(query) {
-          Some(2)
-        } else if desc.contains(query)
-          || spec
-            .description_cn
-            .as_deref()
-            .is_some_and(|cn| cn.to_lowercase().contains(query))
-        {
-          Some(3)
-        } else if spec.category.to_lowercase().contains(query) {
-          Some(4)
-        } else {
-          None
-        }
+      PaletteEntry::Command(_) => PaletteSource::Command,
+      PaletteEntry::Step { .. } => PaletteSource::Step,
+      PaletteEntry::Tab { .. } => PaletteSource::Tab,
+      PaletteEntry::Recent { .. } => PaletteSource::Recent,
+    }
+  }
+
+  fn source_label_key(&self) -> &'static str {
+    match self {
+      PaletteEntry::Command(_) => "palette_commands",
+      PaletteEntry::Step { .. } => "palette_steps",
+      PaletteEntry::Tab { .. } => "palette_tabs",
+      PaletteEntry::Recent { .. } => "recent_files",
+    }
+  }
+
+  fn has_help(&self) -> bool {
+    matches!(self, PaletteEntry::Command(_))
+  }
+
+  fn keywords(&self) -> String {
+    match self {
+      PaletteEntry::Command(spec) => format!(
+        "{} {} {} {} {}",
+        spec.id,
+        spec.name,
+        spec.category,
+        spec.description,
+        spec.description_cn.as_deref().unwrap_or("")
+      ),
+      PaletteEntry::Step {
+        label, description, ..
+      } => format!("{label} {description}"),
+      PaletteEntry::Recent { path, label, .. } => format!("{label} {path}"),
+      PaletteEntry::Tab {
+        label, description, ..
+      } => format!("{label} {description}"),
+    }
+  }
+
+  /// React `matchItem`: label exact/prefix/contains, pinyin initials, then
+  /// description / keywords / group metadata.
+  fn match_score(&self, query: &str, locale: Locale, zh: bool) -> Option<i32> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+      return Some(0);
+    }
+    if q.chars().count() > 128 {
+      return None;
+    }
+    let label = self.label().to_lowercase();
+    if label == q {
+      return Some(100);
+    }
+    if label.starts_with(&q) {
+      return Some(80);
+    }
+    if label.contains(&q) {
+      return Some(60);
+    }
+    if q.chars().all(|ch| ch.is_ascii_alphabetic()) {
+      let initials = pinyin_initials(&self.label()).to_lowercase();
+      if initials.len() >= q.len() && initials.contains(&q) {
+        return Some(55);
       }
-      _ => {
-        if label == query {
-          Some(0)
-        } else if label.starts_with(query) {
-          Some(1)
-        } else if label.contains(query) {
-          Some(2)
-        } else if desc.contains(query) {
-          Some(3)
-        } else {
-          None
-        }
-      }
+    }
+    let meta = format!(
+      "{} {} {}",
+      self.description_display(zh),
+      self.keywords(),
+      t(locale, self.source_label_key())
+    )
+    .to_lowercase();
+    if meta.contains(&q) {
+      Some(30)
+    } else {
+      None
     }
   }
 }
@@ -498,7 +653,8 @@ fn palette_keycap(ui: &mut Ui<'_>, label: &str, theme: &Theme) {
   ui.container(
     Style::row()
       .h(18.0)
-      .px(5.0)
+      .min_w(18.0)
+      .px(4.0)
       .items_center()
       .justify_center()
       .rounded(3.0)
@@ -508,7 +664,7 @@ fn palette_keycap(ui: &mut Ui<'_>, label: &str, theme: &Theme) {
     ui.text(label)
       .mono()
       .text_size(10.0)
-      .text_color(theme.muted_foreground);
+      .text_color(theme.muted_foreground.alpha(0.70));
   });
 }
 
@@ -524,13 +680,9 @@ fn palette_label(
   label: &str,
   query: &str,
   theme: &Theme,
-  runnable: bool,
+  mono: bool,
 ) {
-  let base_color = if runnable {
-    theme.foreground
-  } else {
-    theme.muted_foreground
-  };
+  let base_color = theme.foreground;
   let chars: Vec<char> = label.chars().collect();
   let lower: Vec<char> = chars
     .iter()
@@ -606,10 +758,16 @@ fn palette_label(
     }
   }
   if !found_any {
-    ui.text(label)
-      .mono()
-      .text_size(12.5)
-      .text_color(base_color);
+    let mut text = ui.text(label);
+    text = if mono {
+      text.mono().text_size(12.5).text_color(base_color)
+    } else {
+      text
+        .text_size(13.0)
+        .font_medium()
+        .text_color(base_color)
+    };
+    text.truncate();
     return;
   }
   ui.row().gap(0.0).items_center().children(|ui| {
@@ -621,18 +779,19 @@ fn palette_label(
         end += 1;
       }
       let segment: String = chars[index..end].iter().collect();
-      if matched {
-        ui.text(segment)
-          .mono()
-          .text_size(12.5)
-          .font_medium()
-          .text_color(theme.accent);
+      let mut text = ui.text(segment);
+      text = if mono {
+        text.mono().text_size(12.5)
       } else {
-        ui.text(segment)
-          .mono()
-          .text_size(12.5)
-          .text_color(base_color);
-      }
+        text.text_size(13.0)
+      };
+      text = if matched {
+        text.font_semibold().text_color(theme.accent)
+      } else if mono {
+        text.text_color(base_color)
+      } else {
+        text.font_medium().text_color(base_color)
+      };
       index = end;
     }
   });
@@ -673,13 +832,11 @@ fn render_command_palette(
     ("Batch method", "13", "批量", "Batch"),
     ("Plugins", "14", "插件", "Plugins"),
   ];
-  let query = flow.palette_query.trim().to_lowercase();
+  let trimmed_query = flow.palette_query.trim().to_string();
+  let query = trimmed_query.to_lowercase();
   let searching = !query.is_empty();
   let zh = locale == Locale::Zh;
   let all = easycsv_core::commands::all_commands();
-
-  let mut entries: Vec<PaletteEntry> = Vec::new();
-  let mut rows: Vec<PaletteRow> = Vec::new();
 
   // Contextual entries: current pipeline steps, recent files, open tabs.
   let mut step_entries: Vec<PaletteEntry> = Vec::new();
@@ -699,6 +856,12 @@ fn render_command_palette(
     if command_name.trim().is_empty() {
       continue;
     }
+    let alias = node.label.trim();
+    let label = if alias.is_empty() {
+      command_name.clone()
+    } else {
+      alias.to_string()
+    };
     let mut params: Vec<String> = Vec::new();
     if !node.expression.trim().is_empty() {
       params.push(node.expression.trim().to_string());
@@ -718,7 +881,7 @@ fn render_command_palette(
     };
     step_entries.push(PaletteEntry::Step {
       node_id,
-      label: command_name,
+      label,
       description,
     });
   }
@@ -740,85 +903,59 @@ fn render_command_palette(
     })
     .collect();
 
+  // Unified entry list: all commands in catalog order, then steps, tabs and
+  // recent files (React `[...steps, ...tabs, ...recent, ...commands]`).
+  let mut entries: Vec<PaletteEntry> = Vec::new();
+  let mut command_entries: Vec<(usize, &'static CommandSpec)> = Vec::new();
+  for spec in all {
+    command_entries.push((entries.len(), spec));
+    entries.push(PaletteEntry::Command(spec));
+  }
+  let mut step_indices = Vec::with_capacity(step_entries.len());
+  for entry in step_entries {
+    step_indices.push(entries.len());
+    entries.push(entry);
+  }
+  let mut tab_indices = Vec::with_capacity(tab_entries.len());
+  for entry in tab_entries {
+    tab_indices.push(entries.len());
+    entries.push(entry);
+  }
+  let mut recent_indices = Vec::with_capacity(recent_entries.len());
+  for entry in recent_entries {
+    recent_indices.push(entries.len());
+    entries.push(entry);
+  }
+
+  let mut rows: Vec<PaletteRow> = Vec::new();
   if searching {
-    for (label_key, source) in [
-      ("palette_steps", &step_entries),
-      ("palette_tabs", &tab_entries),
-      ("recent_files", &recent_entries),
-    ] {
-      let matched: Vec<PaletteEntry> = source
-        .iter()
-        .filter(|entry| entry.search_score(&query).is_some())
-        .map(|entry| match entry {
-          PaletteEntry::Step {
-            node_id,
-            label,
-            description,
-          } => PaletteEntry::Step {
-            node_id: *node_id,
-            label: label.clone(),
-            description: description.clone(),
-          },
-          PaletteEntry::Recent {
-            path,
-            label,
-            description,
-          } => PaletteEntry::Recent {
-            path: path.clone(),
-            label: label.clone(),
-            description: description.clone(),
-          },
-          PaletteEntry::Tab {
-            index,
-            label,
-            description,
-          } => PaletteEntry::Tab {
-            index: *index,
-            label: label.clone(),
-            description: description.clone(),
-          },
-          PaletteEntry::Command(spec) => PaletteEntry::Command(spec),
-        })
-        .collect();
-      if matched.is_empty() {
-        continue;
-      }
-      rows.push(PaletteRow::Group {
-        index: None,
-        label: t(locale, label_key).to_string(),
-        count: matched.len(),
-      });
-      for entry in matched {
-        rows.push(PaletteRow::Item(entries.len()));
-        entries.push(entry);
-      }
-    }
-    let mut matched: Vec<(u8, usize, &'static CommandSpec)> = all
+    // A query collapses the directory into one flat ranked list (React
+    // `searchItems`): score desc, source order, then catalog order.
+    let mut results: Vec<(usize, i32)> = entries
       .iter()
       .enumerate()
-      .filter_map(|(index, spec)| {
-        PaletteEntry::Command(spec)
-          .search_score(&query)
-          .map(|score| (score, index, spec))
+      .filter_map(|(index, entry)| {
+        entry
+          .match_score(&query, locale, zh)
+          .map(|score| (index, score))
       })
       .collect();
-    matched.sort_by_key(|(score, index, _)| (*score, *index));
-    if !matched.is_empty() {
-      rows.push(PaletteRow::Group {
-        index: None,
-        label: t(locale, "palette_commands").to_string(),
-        count: matched.len(),
-      });
-      for (_, _, spec) in matched {
-        rows.push(PaletteRow::Item(entries.len()));
-        entries.push(PaletteEntry::Command(spec));
-      }
+    results.sort_by(|a, b| {
+      b.1.cmp(&a.1)
+        .then_with(|| entries[a.0].source().cmp(&entries[b.0].source()))
+        .then_with(|| a.0.cmp(&b.0))
+    });
+    for (index, _) in results {
+      rows.push(PaletteRow::Item(index));
     }
   } else {
     let mut known: Vec<&str> = Vec::new();
     for (key, index, zh_label, en_label) in CATEGORIES {
-      let group: Vec<&'static CommandSpec> =
-        all.iter().filter(|spec| spec.category == key).collect();
+      let group: Vec<usize> = command_entries
+        .iter()
+        .filter(|(_, spec)| spec.category == key)
+        .map(|(entry_index, _)| *entry_index)
+        .collect();
       if group.is_empty() {
         continue;
       }
@@ -828,14 +965,14 @@ fn render_command_palette(
         label: if zh { zh_label } else { en_label }.to_string(),
         count: group.len(),
       });
-      for spec in group {
-        rows.push(PaletteRow::Item(entries.len()));
-        entries.push(PaletteEntry::Command(spec));
+      for entry_index in group {
+        rows.push(PaletteRow::Item(entry_index));
       }
     }
-    let rest: Vec<&'static CommandSpec> = all
+    let rest: Vec<usize> = command_entries
       .iter()
-      .filter(|spec| !known.iter().any(|key| *key == spec.category))
+      .filter(|(_, spec)| !known.iter().any(|key| *key == spec.category))
+      .map(|(entry_index, _)| *entry_index)
       .collect();
     if !rest.is_empty() {
       rows.push(PaletteRow::Group {
@@ -843,37 +980,45 @@ fn render_command_palette(
         label: t(locale, "palette_commands").to_string(),
         count: rest.len(),
       });
-      for spec in rest {
-        rows.push(PaletteRow::Item(entries.len()));
-        entries.push(PaletteEntry::Command(spec));
+      for entry_index in rest {
+        rows.push(PaletteRow::Item(entry_index));
       }
     }
-    for (label_key, source, icon_index) in [
-      ("palette_steps", step_entries, Some("15")),
-      ("recent_files", recent_entries, Some("16")),
-      ("palette_tabs", tab_entries, Some("17")),
+    for (label_key, indices) in [
+      ("palette_steps", &step_indices),
+      ("recent_files", &recent_indices),
+      ("palette_tabs", &tab_indices),
     ] {
-      if source.is_empty() {
+      if indices.is_empty() {
         continue;
       }
       rows.push(PaletteRow::Group {
-        index: icon_index,
+        index: None,
         label: t(locale, label_key).to_string(),
-        count: source.len(),
+        count: indices.len(),
       });
-      for entry in source {
-        rows.push(PaletteRow::Item(entries.len()));
-        entries.push(entry);
+      for entry_index in indices {
+        rows.push(PaletteRow::Item(*entry_index));
       }
     }
   }
+  let flat_indices: Vec<usize> = rows
+    .iter()
+    .filter_map(|row| match row {
+      PaletteRow::Item(index) => Some(*index),
+      PaletteRow::Group { .. } => None,
+    })
+    .collect();
+  let available_count = entries.len();
 
   let keys = ui.input().keys.clone();
   let preedit = !ui.input().preedit.is_empty();
-  let mut selected = flow.palette_selected.min(entries.len().saturating_sub(1));
-  if !entries.is_empty() {
+  let shift = ui.input().shift;
+  let flat_len = flat_indices.len();
+  let mut selected = flow.palette_selected.min(flat_len.saturating_sub(1));
+  if flat_len > 0 {
     if keys.contains(&Key::Down) {
-      selected = if selected + 1 >= entries.len() {
+      selected = if selected + 1 >= flat_len {
         0
       } else {
         selected + 1
@@ -881,17 +1026,20 @@ fn render_command_palette(
     }
     if keys.contains(&Key::Up) {
       selected = if selected == 0 {
-        entries.len() - 1
+        flat_len - 1
       } else {
         selected - 1
       };
     }
   }
   let mut picked: Option<usize> = None;
+  let mut picked_help: Option<usize> = None;
   if keys.contains(&Key::Enter) && !preedit {
-    if let Some(entry) = entries.get(selected) {
-      if entry.runnable() {
-        picked = Some(selected);
+    if let Some(entry_index) = flat_indices.get(selected) {
+      if shift && entries[*entry_index].has_help() {
+        picked_help = Some(*entry_index);
+      } else if !shift {
+        picked = Some(*entry_index);
       }
     }
   }
@@ -901,6 +1049,9 @@ fn render_command_palette(
   let mut panel_rect = Rect::new(0.0, 0.0, 0.0, 0.0);
   let mut closed = false;
   let mut query_changed = false;
+  let window_size = ui.window_size();
+  let panel_w = 620.0_f32.min((window_size.0 - 24.0).max(240.0));
+  let max_list_h = 352.0_f32.min((window_size.1 - 180.0).max(60.0));
   let list_height = if rows.is_empty() {
     96.0
   } else {
@@ -911,7 +1062,7 @@ fn render_command_palette(
         PaletteRow::Item(_) => 34.0,
       };
     }
-    height.clamp(60.0, 352.0)
+    height.clamp(60.0, max_list_h)
   };
   let mut item_idx = 0usize;
   ui.stack().absolute().inset(0.0).children(|ui| {
@@ -923,9 +1074,9 @@ fn render_command_palette(
             let ((), panel_resp) = ui
               .container(
                 Style::column()
-                  .w(620.0)
+                  .w(panel_w)
                   .rounded(12.0)
-                  .bg(theme.surface)
+                  .bg(crate::theme::popover(&theme))
                   .border(1.0, theme.border)
                   .shadow(36.0, 12.0, theme.foreground.alpha(0.20)),
               )
@@ -961,49 +1112,62 @@ fn render_command_palette(
                 .w_fill()
                 .h(34.0)
                 .px(12.0)
-                .gap(6.0)
+                .gap(12.0)
                 .items_center()
                 .children(|ui| {
+                  let (scope, detail) = if searching {
+                    (
+                      t(locale, "palette_search_scope").to_string(),
+                      trimmed_query.clone(),
+                    )
+                  } else {
+                    (
+                      t(locale, "palette_directory").to_string(),
+                      t(locale, "palette_directory_hint").to_string(),
+                    )
+                  };
+                  ui.text(scope)
+                    .text_size(10.5)
+                    .font_medium()
+                    .text_color(theme.foreground);
+                  ui.text("·")
+                    .text_size(10.5)
+                    .text_color(theme.muted_foreground);
+                  ui.container(Style::row().w_fill().items_center()).children(|ui| {
+                    ui.text(detail)
+                      .text_size(10.5)
+                      .text_color(theme.muted_foreground)
+                      .truncate();
+                  });
                   if searching {
-                    ui.text(t(locale, "palette_search_scope"))
-                      .text_size(10.5)
-                      .text_color(theme.foreground);
-                    ui.text("·")
-                      .text_size(10.5)
-                      .text_color(theme.muted_foreground);
-                    ui.text(query.clone())
-                      .text_size(10.5)
-                      .text_color(theme.muted_foreground);
-                    ui.spacer();
-                    ui.text(format!("{} / {}", entries.len(), all.len()))
+                    ui.text(format!("{} / {}", flat_indices.len(), available_count))
                       .mono()
                       .text_size(10.0)
-                      .text_color(theme.muted_foreground);
-                  } else {
-                    ui.text(t(locale, "palette_directory"))
-                      .text_size(10.5)
-                      .text_color(theme.foreground);
-                    ui.text("·")
-                      .text_size(10.5)
-                      .text_color(theme.muted_foreground);
-                    ui.text(t(locale, "palette_directory_hint"))
-                      .text_size(10.5)
-                      .text_color(theme.muted_foreground);
+                      .text_color(theme.muted_foreground.alpha(0.60));
                   }
                 });
               ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.55)))
                 .children(|_| {});
 
               ui.scroll().w_fill().h(list_height).gap(0.0).children(|ui| {
-                if rows.is_empty() {
-                  ui.column().w_fill().p(10.0).gap(4.0).children(|ui| {
-                    ui.text(format!("{}: {}", t(locale, "palette_no_match"), query))
+                if flat_indices.is_empty() {
+                  ui.column()
+                    .w_fill()
+                    .px(10.0)
+                    .pt(24.0)
+                    .pb(28.0)
+                    .gap(6.0)
+                    .children(|ui| {
+                      ui.text(
+                        t(locale, "palette_empty_title")
+                          .replace("{query}", &trimmed_query),
+                      )
                       .text_size(13.0)
                       .text_color(theme.foreground);
-                    ui.text(t(locale, "palette_empty_hint"))
-                      .text_size(11.5)
-                      .text_color(theme.muted_foreground);
-                  });
+                      ui.text(t(locale, "palette_empty_hint"))
+                        .text_size(11.5)
+                        .text_color(theme.muted_foreground);
+                    });
                 } else {
                   for row in &rows {
                     match row {
@@ -1024,17 +1188,18 @@ fn render_command_palette(
                                 ui.text(*index)
                                   .mono()
                                   .text_size(9.5)
-                                  .text_color(theme.muted_foreground.alpha(0.55));
+                                  .text_color(theme.muted_foreground.alpha(0.50));
                               });
                             }
                             ui.text(label.clone())
                               .text_size(11.0)
+                              .font_medium()
                               .text_color(theme.muted_foreground);
                             ui.spacer();
                             ui.text(count.to_string())
                               .mono()
                               .text_size(10.0)
-                              .text_color(theme.muted_foreground);
+                              .text_color(theme.muted_foreground.alpha(0.70));
                           });
                       }
                       PaletteRow::Item(entry_index) => {
@@ -1042,32 +1207,24 @@ fn render_command_palette(
                           continue;
                         };
                         let is_active = item_idx == selected;
-                        let runnable = entry.runnable();
-                        let mut label = entry.label();
-                        match entry {
-                          PaletteEntry::Command(spec) => {
-                            if spec.is_plugin() {
-                              label = format!("{} ({})", label, t(locale, "palette_plugin_tag"));
-                            } else if !runnable {
-                              label = format!("{} ({})", label, t(locale, "palette_native_tag"));
-                            }
-                          }
-                          _ => {}
-                        }
-                        let desc = match entry {
-                          PaletteEntry::Command(spec) => truncate_chars(
-                            &one_line(spec.description_for(zh)),
-                            52,
-                          ),
-                          _ => truncate_chars(&one_line(&entry.description()), 46),
-                        };
+                        let label = entry.label();
+                        let desc = one_line(&entry.description_display(zh));
+                        let mono = matches!(
+                          entry,
+                          PaletteEntry::Command(_) | PaletteEntry::Step { .. }
+                        );
+                        let is_path = matches!(
+                          entry,
+                          PaletteEntry::Recent { .. } | PaletteEntry::Tab { .. }
+                        );
+                        let desc_mono = is_path || matches!(entry, PaletteEntry::Step { .. });
                         let ((), row_resp) = ui
                           .container(
                             Style::row()
                               .w_fill()
                               .h(34.0)
-                              .px(8.0)
-                              .gap(8.0)
+                              .px(10.0)
+                              .gap(12.0)
                               .items_center()
                               .rounded(6.0)
                               .bg(if is_active {
@@ -1077,7 +1234,7 @@ fn render_command_palette(
                               }),
                           )
                           .children_with_response(|ui| {
-                            ui.container(Style::row().w(2.0).h(16.0).rounded(1.0).bg(
+                            ui.container(Style::row().w(2.0).h(18.0).rounded(1.0).bg(
                               if is_active {
                                 theme.accent
                               } else {
@@ -1085,16 +1242,41 @@ fn render_command_palette(
                               },
                             ))
                             .children(|_| {});
-                            ui.container(Style::row().w(148.0)).children(|ui| {
-                              palette_label(ui, &label, &query, &theme, runnable);
-                            });
-                            ui.text(desc.clone())
-                              .text_size(11.5)
-                              .text_color(theme.muted_foreground);
+                            ui.container(Style::row().w_fill().items_center()).children(
+                              |ui| {
+                                palette_label(ui, &label, &query, &theme, mono);
+                              },
+                            );
+                            ui.container(Style::row().max_w(220.0).items_center()).children(
+                              |ui| {
+                                let text = ui.text(desc.clone()).truncate();
+                                let text = if desc_mono {
+                                  text.mono().text_size(10.5)
+                                } else {
+                                  text.text_size(11.5)
+                                };
+                                text.text_color(if is_path {
+                                  theme.muted_foreground.alpha(0.70)
+                                } else {
+                                  theme.muted_foreground
+                                });
+                              },
+                            );
+                            if searching {
+                              ui.container(
+                                Style::row().min_w(26.0).justify_end(),
+                              )
+                              .children(|ui| {
+                                ui.text(t(locale, entry.source_label_key()).to_string())
+                                  .mono()
+                                  .text_size(10.0)
+                                  .text_color(theme.muted_foreground.alpha(0.80));
+                              });
+                            }
                           });
                         row_rects.push((item_idx, row_resp.rect()));
-                        if row_resp.clicked() && runnable {
-                          clicked_item = Some(item_idx);
+                        if row_resp.clicked() {
+                          clicked_item = Some(*entry_index);
                         }
                         item_idx += 1;
                       }
@@ -1108,26 +1290,45 @@ fn render_command_palette(
                 .w_fill()
                 .h(34.0)
                 .px(12.0)
-                .gap(6.0)
+                .gap(14.0)
                 .items_center()
                 .children(|ui| {
-                  if !entries.is_empty() {
-                    palette_keycap(ui, "↑", theme);
-                    palette_keycap(ui, "↓", theme);
-                    ui.text(t(locale, "palette_navigate_hint"))
-                      .text_size(11.0)
-                      .text_color(theme.muted_foreground);
-                    ui.container(Style::row().w(8.0)).children(|_| {});
-                    palette_keycap(ui, "↵", theme);
-                    ui.text(t(locale, "palette_select_hint"))
-                      .text_size(11.0)
-                      .text_color(theme.muted_foreground);
-                    ui.container(Style::row().w(8.0)).children(|_| {});
+                  if flat_len > 0 {
+                    ui.row().gap(6.0).items_center().children(|ui| {
+                      ui.row().gap(2.0).items_center().children(|ui| {
+                        palette_keycap(ui, "↑", theme);
+                        palette_keycap(ui, "↓", theme);
+                      });
+                      ui.text(t(locale, "palette_navigate_hint"))
+                        .text_size(11.0)
+                        .text_color(theme.muted_foreground);
+                    });
+                    ui.row().gap(6.0).items_center().children(|ui| {
+                      palette_keycap(ui, "↵", theme);
+                      ui.text(t(locale, "palette_select_hint"))
+                        .text_size(11.0)
+                        .text_color(theme.muted_foreground);
+                    });
+                    let can_docs = flat_indices
+                      .get(selected)
+                      .is_some_and(|entry_index| entries[*entry_index].has_help());
+                    ui.row().gap(6.0).items_center().children(|ui| {
+                      palette_keycap(ui, "⇧↵", theme);
+                      ui.text(t(locale, "command_docs"))
+                        .text_size(11.0)
+                        .text_color(if can_docs {
+                          theme.muted_foreground
+                        } else {
+                          theme.muted_foreground.alpha(0.35)
+                        });
+                    });
                   }
-                  palette_keycap(ui, "esc", theme);
-                  ui.text(t(locale, "palette_close_hint"))
-                    .text_size(11.0)
-                    .text_color(theme.muted_foreground);
+                  ui.row().gap(6.0).items_center().children(|ui| {
+                    palette_keycap(ui, "esc", theme);
+                    ui.text(t(locale, "palette_close_hint"))
+                      .text_size(11.0)
+                      .text_color(theme.muted_foreground);
+                  });
                 });
             });
             panel_rect = panel_resp.rect();
@@ -1157,7 +1358,7 @@ fn render_command_palette(
   }
   if pointer_moved {
     if let Some((px, py)) = pointer {
-      let header_h = if with_input { 79.0 } else { 35.0 };
+      let header_h = if with_input { 80.0 } else { 35.0 };
       let viewport_y = panel_rect.y + header_h;
       let in_viewport = panel_rect.w > 0.0
         && px >= panel_rect.x
@@ -1180,9 +1381,21 @@ fn render_command_palette(
       }
     }
   }
-  if let Some(index) = clicked_item.or(picked) {
-    flow.palette_selected = index;
-    let Some(entry) = entries.get(index) else {
+  if let Some(entry_index) = picked_help {
+    flow.close_palette();
+    return match entries.get(entry_index) {
+      Some(PaletteEntry::Command(spec)) => {
+        PaletteResult::ShowCommandHelp(spec.id.clone())
+      }
+      _ => PaletteResult::None,
+    };
+  }
+  if let Some(entry_index) = clicked_item.or(picked) {
+    flow.palette_selected = flat_indices
+      .iter()
+      .position(|index| *index == entry_index)
+      .unwrap_or(selected);
+    let Some(entry) = entries.get(entry_index) else {
       return PaletteResult::None;
     };
     return match entry {
@@ -1993,6 +2206,8 @@ pub struct NativeApp {
   tab_rename: Option<(usize, String)>,
   about_open: bool,
   help_open: bool,
+  /// Command id shown in the help dialog (palette Shift+Enter / panel help).
+  command_help: Option<String>,
   /// AI panel "Open settings": opened before the settings dialog renders on
   /// the following frame (CPUI dialog keys are consumed per frame).
   open_settings_from_ai: bool,
@@ -2005,6 +2220,8 @@ pub struct NativeApp {
   run_picker_tab: Option<usize>,
   /// Open title-bar menu (trigger expanded-state highlight).
   open_menu: Option<TitleMenu>,
+  /// Start of the active tab's in-flight run (Execute button busy line).
+  run_busy_since: Option<std::time::Instant>,
   panel_state: crate::panel_state::PanelState,
 }
 
@@ -2083,6 +2300,7 @@ impl NativeApp {
       tab_rename: None,
       about_open: false,
       help_open: false,
+      command_help: None,
       open_settings_from_ai: false,
       history_dialog: HistoryDialogState::default(),
       export_dialog_tab: None,
@@ -2091,6 +2309,7 @@ impl NativeApp {
       pending_simple_export: None,
       run_picker_tab: None,
       open_menu: None,
+      run_busy_since: None,
       panel_state: initial_panel,
     }
   }
@@ -2749,9 +2968,9 @@ impl App for NativeApp {
     let mut mode_switched_to: Option<bool> = None;
     let mut add_step_palette = false;
     let mut flow_changed = false;
-    let mut run_requested =
-      shortcut_hits.contains(&ShortcutAction::Execute) && has_file && !active_running;
-    let mut run_clicked = false;
+    let mut run_requested = shortcut_hits.contains(&ShortcutAction::Execute)
+      && self.wb.tabs[active_idx].flow.step_commands().len() > 0
+      && !active_running;
     let mut run_tab: Option<usize> = None;
     let mut cancel_tab: Option<usize> = None;
     let mut run_and_export_clicked = false;
@@ -2765,7 +2984,6 @@ impl App for NativeApp {
     let mut open_convert_excel = false;
     let mut open_simple_tool: Option<SimpleTool> = None;
     let mut open_templates = shortcut_hits.contains(&ShortcutAction::OpenTemplates);
-    let mut open_duckdb = false;
     let mut open_settings = false;
     let mut undo_clicked = false;
     let mut redo_clicked = false;
@@ -3074,13 +3292,6 @@ impl App for NativeApp {
                 if ui.menu_item(merge_label).clicked() {
                   open_simple_tool = Some(SimpleTool::MergeExcel);
                 }
-                ui.menu_separator();
-                if ui.menu_item(t(locale, "tool_templates")).clicked() {
-                  open_templates = true;
-                }
-                if ui.menu_item(t(locale, "tool_duckdb_tables")).clicked() {
-                  open_duckdb = true;
-                }
               });
               if tools_panel.is_none() && open_menu == Some(TitleMenu::Tools) {
                 open_menu = None;
@@ -3169,39 +3380,38 @@ impl App for NativeApp {
                 open_menu = None;
               }
 
-              // Execute (React shell's 运行 entry; accent text, disabled without a file
-              // or while the active tab is already running)
-              let run_enabled = has_file && !active_running;
-              let run_resp = menu_trigger(
+              // Execute (React MainMenu): the button itself opens the per-tab
+              // run panel (it no longer runs immediately); disabled when the
+              // current pipeline has no steps; muted with a busy line while the
+              // active tab runs; accent dot when another tab is active.
+              let pipeline_steps = self.wb.tabs[active_idx].flow.step_commands().len();
+              let run_enabled = pipeline_steps > 0;
+              let has_other_active = self
+                .wb
+                .tabs
+                .iter()
+                .enumerate()
+                .any(|(index, tab)| index != active_idx && tab.run.is_some());
+              if active_running {
+                if self.run_busy_since.is_none() {
+                  self.run_busy_since = Some(std::time::Instant::now());
+                }
+              } else {
+                self.run_busy_since = None;
+              }
+              let run_open = open_menu == Some(TitleMenu::Run);
+              let run_resp = run_menu_trigger(
                 ui,
                 &theme,
                 t(locale, "run"),
                 run_enabled,
-                !active_running,
-                open_menu == Some(TitleMenu::Run),
+                run_open,
+                active_running,
+                self.run_busy_since,
+                has_other_active,
               );
               if run_enabled && run_resp.clicked() {
-                run_clicked = true;
-              }
-              // Execute menu (React MainMenu per-tab run panel, design 086):
-              // current tab first inside each state group, per-row actions and
-              // a footer with the concurrency limit + Ctrl R key cap.
-              let any_file = self.wb.tabs.iter().any(|tab| tab.file.is_some());
-              let run_caret = ui
-                .button("")
-                .icon(IconName::ChevronDown)
-                .small()
-                .ghost()
-                .icon_only()
-                .tooltip(t(locale, "run_menu_tooltip"))
-                .disabled(!any_file)
-                .response();
-              if run_caret.clicked() {
-                open_menu = if open_menu == Some(TitleMenu::Run) {
-                  None
-                } else {
-                  Some(TitleMenu::Run)
-                };
+                open_menu = if run_open { None } else { Some(TitleMenu::Run) };
                 self.run_picker_tab = None;
               }
               let mut picker_open: Option<usize> = None;
@@ -3209,8 +3419,8 @@ impl App for NativeApp {
               let mut picker_toggle: Option<usize> = None;
               let mut picker_all = false;
               let mut picker_run = false;
-              let popover_open = ui
-                .popover(&run_caret)
+              let popover_open = if run_enabled {
+                ui.popover(&run_resp)
                 .w(320.0)
                 .side(Side::Bottom)
                 .align(Align::Start)
@@ -3423,8 +3633,22 @@ impl App for NativeApp {
                                 }
                               });
                             if main_resp.clicked() {
-                              switch_tab = Some(index);
-                              ui.close_popover();
+                              // Row click (React activate): in-flight tabs just
+                              // switch; idle multi-branch opens the picker; idle
+                              // single-branch runs at once.
+                              if state == "running" || state == "queued" {
+                                switch_tab = Some(index);
+                                ui.close_popover();
+                              } else if multi_branch && has_file_here {
+                                picker_open = Some(index);
+                                switch_tab = Some(index);
+                              } else if has_file_here {
+                                run_tab = Some(index);
+                                ui.close_popover();
+                              } else {
+                                switch_tab = Some(index);
+                                ui.close_popover();
+                              }
                             }
                             if state == "running" || state == "queued" {
                               if run_action_button(
@@ -3498,7 +3722,18 @@ impl App for NativeApp {
                       kbd_chip(ui, &theme, "Ctrl R");
                     });
                   }
-                });
+                })
+              } else {
+                if open_menu == Some(TitleMenu::Run) {
+                  // The pipeline became empty while the run menu was open:
+                  // drop CPUI's popup state so it cannot reappear later.
+                  let _ = ui.popover(&run_resp).children(|ui| {
+                    ui.close_popover();
+                  });
+                  open_menu = None;
+                }
+                None
+              };
               if popover_open.is_none() {
                 self.run_picker_tab = None;
                 if open_menu == Some(TitleMenu::Run) {
@@ -3880,7 +4115,7 @@ impl App for NativeApp {
                       ui.copy_text(values.join("\n"));
                     }
                     if let Some(command) = self.wb.tabs[active_idx].flow.help_request.take() {
-                      let _ = command;
+                      self.command_help = Some(command);
                       self.help_open = true;
                       ui.open_dialog(HELP_DIALOG_KEY);
                     }
@@ -4169,6 +4404,13 @@ impl App for NativeApp {
           self.wb.invalidate_result(active_idx);
           ui.request_repaint();
         }
+        PaletteResult::ShowCommandHelp(id) => {
+          self.wb.tabs[active_idx].flow.close_palette();
+          self.command_help = Some(id);
+          self.help_open = true;
+          ui.open_dialog(HELP_DIALOG_KEY);
+          ui.request_repaint();
+        }
         PaletteResult::FocusNode(node_id) => {
           let flow = &mut self.wb.tabs[active_idx].flow;
           flow.close_palette();
@@ -4341,9 +4583,6 @@ impl App for NativeApp {
 
     if open_templates {
       ui.open_dialog(TEMPLATES_DIALOG_KEY);
-    }
-    if open_duckdb {
-      ui.open_dialog(DUCKDB_DIALOG_KEY);
     }
     if open_settings {
       self.settings.open();
@@ -4608,25 +4847,101 @@ impl App for NativeApp {
       let mut open_docs = false;
       let mut close_help = false;
       let dialog_theme = ui.theme();
+      let command_help = self.command_help.clone();
+      let zh = locale == Locale::Zh;
       ui.dialog(HELP_DIALOG_KEY)
-        .title(t(locale, "menu_help_center"))
+        .title(if command_help.is_some() {
+          t(locale, "command_help")
+        } else {
+          t(locale, "menu_help_center")
+        })
         .children(|ui| {
           ui.column().w(440.0).gap(8).children(|ui| {
-            ui.text(t(locale, "help_intro"))
-              .text_sm()
-              .text_color(dialog_theme.foreground);
-            for line in [
-              t(locale, "help_tip_open"),
-              t(locale, "help_tip_run"),
-              t(locale, "help_tip_palette"),
-              t(locale, "help_tip_pipeline"),
-            ] {
-              ui.text(format!("• {line}"))
+            if let Some(id) = command_help.as_deref() {
+              if let Some(spec) = easycsv_core::commands::find_command(id) {
+                ui.text(spec.name.clone())
+                  .text_size(14.0)
+                  .font_semibold()
+                  .text_color(dialog_theme.foreground);
+                ui.text(spec.description_for(zh).to_string())
+                  .text_sm()
+                  .text_color(dialog_theme.foreground);
+                ui.text(format!("{} · {}", t(locale, "palette_commands"), spec.category))
+                  .text_size(11.0)
+                  .text_color(dialog_theme.muted_foreground);
+                if !spec.parameters.is_empty() {
+                  ui.container(
+                    Style::row().w_fill().h(1.0).bg(dialog_theme.border.alpha(0.6)),
+                  )
+                  .children(|_| {});
+                  ui.scroll().w_fill().max_h(260.0).gap(4.0).children(|ui| {
+                    for param in &spec.parameters {
+                      ui.row().w_fill().gap(8.0).items_start().children(|ui| {
+                        ui.container(Style::row().w(110.0)).children(|ui| {
+                          ui.text(param.name.clone())
+                            .mono()
+                            .text_size(11.5)
+                            .text_color(dialog_theme.foreground);
+                        });
+                        let desc = if zh {
+                          param
+                            .description_cn
+                            .as_deref()
+                            .filter(|value| !value.is_empty())
+                            .unwrap_or(&param.description)
+                        } else {
+                          &param.description
+                        };
+                        ui.container(Style::column().w_fill().gap(1.0)).children(|ui| {
+                          ui.text(desc.to_string())
+                            .text_size(11.5)
+                            .text_color(dialog_theme.muted_foreground);
+                          let mut meta = String::new();
+                          if param.required {
+                            meta.push_str(t(locale, "param_required"));
+                          }
+                          let default_value = param.default_value();
+                          if !default_value.is_empty() {
+                            if !meta.is_empty() {
+                              meta.push_str(" · ");
+                            }
+                            meta.push_str(&format!("default {default_value}"));
+                          }
+                          if !meta.is_empty() {
+                            ui.text(meta)
+                              .mono()
+                              .text_size(10.0)
+                              .text_color(dialog_theme.muted_foreground.alpha(0.70));
+                          }
+                        });
+                      });
+                    }
+                  });
+                }
+              } else {
+                ui.text(t(locale, "palette_empty_title").replace("{query}", id))
+                  .text_sm()
+                  .text_color(dialog_theme.muted_foreground);
+              }
+            } else {
+              ui.text(t(locale, "help_intro"))
                 .text_sm()
-                .text_color(dialog_theme.muted_foreground);
+                .text_color(dialog_theme.foreground);
+              for line in [
+                t(locale, "help_tip_open"),
+                t(locale, "help_tip_run"),
+                t(locale, "help_tip_palette"),
+                t(locale, "help_tip_pipeline"),
+              ] {
+                ui.text(format!("• {line}"))
+                  .text_sm()
+                  .text_color(dialog_theme.muted_foreground);
+              }
             }
             ui.row().gap(8).items_center().children(|ui| {
-              if ui.button(t(locale, "help_open_docs")).small().outline().clicked() {
+              if command_help.is_none()
+                && ui.button(t(locale, "help_open_docs")).small().outline().clicked()
+              {
                 open_docs = true;
               }
               ui.spacer();
@@ -4642,6 +4957,7 @@ impl App for NativeApp {
       if close_help {
         ui.close_dialog(HELP_DIALOG_KEY);
         self.help_open = false;
+        self.command_help = None;
       }
     }
     if let Some((title, description, persistent)) = self.pending_update_toast.take() {
@@ -4736,6 +5052,7 @@ impl App for NativeApp {
       ui.show_file_dialog("workflow-export", dialog);
     }
     if help_center_clicked {
+      self.command_help = None;
       self.help_open = true;
       ui.open_dialog(HELP_DIALOG_KEY);
     }
@@ -4826,7 +5143,7 @@ impl App for NativeApp {
         self.auto_export_tab = Some(tab_id);
       }
     }
-    if (run_clicked || run_requested) && !active_running {
+    if run_requested && !active_running {
       let idx = self.wb.active;
       self.wb.start_run(&mut self.tasks, idx, locale, self.xan);
     }

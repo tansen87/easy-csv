@@ -88,7 +88,7 @@
 |---|---|---|---|---|
 | E1 | 菜单触发按钮展开态 | 展开时 `bg-primary/12` | 仅 hover `accent/10` | ✅ 批次 5：`NativeApp.open_menu` 跟踪当前展开菜单（点击触发按钮切换、`dropdown_menu`/运行 popover 返回 `None` 时清除），`menu_trigger` 展开时 `accent/12` 底 + accent 文字；运行按钮随 popover 展开态高亮 |
 | E2 | 更新菜单绿点 | 有新版本时菜单项显示绿点 | 显示版本号，无绿点 | ✅ 批次 5：Help 菜单「检查更新」改为自绘行（hover `muted`、检查中灰化），有新版本时显示 6px success 绿点 + 版本号；说明：自绘行不触发 `menu_item` 自动关闭，点击后菜单需 Esc/点击外部关闭 |
-| E3 | 运行菜单 | 按标签页分组（当前标签置顶 + 分隔线），分组 运行中/排队中/准备中/空闲；多分支打开 BranchPicker；底部并发提示 + `Ctrl R` 键帽 | 4 项当前标签菜单（运行当前 / 运行并导出 / 运行所有空闲 / 取消）+ 分支勾选列表 | ✅ 批次 4：下拉改为 320px popover；按运行中/排队中/空闲分组（CPUI 无 preparing 状态），组内当前标签置顶；行 = 状态点 + 标签名 + 只读进度/失败/分支数 + 尾部动作（停止 / 分支 › / 执行），点击行切换标签；多分支行进入分支选择子视图（勾选/全选/返回/运行，写回 `selected_branches`）；底部并发提示 `最多同时 N 个` + `Ctrl R` 键帽；保留「运行并导出当前标签页」入口 |
+| E3 | 运行菜单 | 按标签页分组（当前标签置顶 + 分隔线），分组 运行中/排队中/准备中/空闲；多分支打开 BranchPicker；底部并发提示 + `Ctrl R` 键帽；运行按钮本身打开菜单（非立即运行），流水线为空禁用，运行中 muted + 底部忙碌线，其他标签运行中显示圆点 | 4 项当前标签菜单（运行当前 / 运行并导出 / 运行所有空闲 / 取消）+ 分支勾选列表 | ✅ 批次 4：下拉改为 320px popover；按运行中/排队中/空闲分组（CPUI 无 preparing 状态），组内当前标签置顶；行 = 状态点 + 标签名 + 只读进度/失败/分支数 + 尾部动作（停止 / 分支 › / 执行）；多分支行进入分支选择子视图（勾选/全选/返回/运行，写回 `selected_branches`）；底部并发提示 `最多同时 N 个` + `Ctrl R` 键帽；保留「运行并导出当前标签页」入口。后续对齐 Tauri：删除独立下拉箭头，运行按钮本身作为菜单触发（点击只开/关菜单，不再立即运行）；当前流水线无步骤时禁用；当前标签运行中按钮变 muted + 底部 2px 呼吸忙碌线；其他标签运行/排队时标签后显示 6px accent 圆点；行点击按状态切换标签 / 打开分支选择 / 直接运行；`Ctrl R` 仅在当前流水线非空且未运行时触发 |
 | E4 | 标签完成/失败徽标 | 药丸底色（完成 success-soft / 失败 destructive/10） | 仅 6px 状态圆点 | ✅ 批次 3：完成/失败改为 16px 药丸（success/10、danger/10 + 文字 + tooltip） |
 | E5 | 窗口按钮 hover | 46px 宽、标题栏空白 hover、关闭按钮红底 | 关闭按钮红底已对齐，其余为 CPUI 原生按钮 | ✅ 批次 5：最小化/最大化改为 46×36 自定义按钮（整块 hover `foreground/8` + 14px 图标 + tooltip）；关闭仍用 CPUI `TitleCloseButton`（红底 hover）。说明：不再使用 CPUI `.maximize_button()` 的原生贴靠提示 |
 
@@ -99,7 +99,7 @@
 | # | 项 | main（v0.8.10） | CPUI 当前 | 状态 / 处置 |
 |---|---|---|---|---|
 | F1 | 格式转换目标格式卡片 | 9 项目标格式卡片：名称 + 扩展名 + 选中描边（main 亦无图标/描述） | 5 列卡片（名称 + 扩展名 + 选中描边） | ✅ 批次 3 复核：已对齐，无需改动 |
-| F2 | 命令面板模糊高亮 | 非连续子序列命中高亮 | 子串/按词高亮 | ✅ 批次 3：同 B5 |
+| F2 | 命令面板 | 620px 浮层；空查询按 14 类命令目录（仅命令类带 `01`–`14` 编号，当前管道/最近文件/标签页无编号）；输入后合并为单列扁平排序结果（分数：精确 100 / 前缀 80 / 包含 60 / 拼音首字母 55 / 元信息 30；同分按 命令→步骤→标签页→文件 排序）；搜索行右侧显示来源；行 34px、名称自适应、描述最多 220px、命令/步骤等宽字体；`⇧↵ 文档` 打开命令文档；空态标题「没有匹配「{query}」的入口」+ 拼音提示；面板底色 `--popover` | 分组搜索结果、固定 148px 名称列、无来源列、无拼音首字母、无文档快捷键、带原生/插件标签 | ✅ 后续对齐：空查询目录与编号、搜索扁平排序（含拼音首字母与元信息匹配）、行布局/字体/来源列、`⇧↵ 文档`（命令文档对话框：描述 + 参数列表，参数浮层帮助按钮共用）、空态与页脚文案/键帽、面板 `popover` 底色与响应式宽度/高度 |
 
 ---
 
@@ -181,6 +181,29 @@
 | `crates/app/src/i18n.rs` | 新增日志标签页复制 tooltip 与 toast 文案（中英）并加入完整性测试清单 |
 
 **验证**：`cargo check --offline -p easycsv-app` 无错误无警告；`cargo test --offline -p easycsv-app` **83 passed**；`pnpm check:index` 通过（182 paths）。
+
+---
+
+## 7.6 命令面板对齐（Ctrl F）
+
+| 文件 | 内容 |
+|---|---|
+| `crates/app/src/app.rs` | `PaletteEntry` 新增 `PaletteSource` 排序、`description_display` / `keywords` / `match_score`（精确/前缀/包含/拼音首字母/元信息）；移植 `pinyinInitials` 字符表；空查询目录仅命令分类带 `01`–`14` 编号，步骤/文件/标签页组无编号；搜索模式合并为单列扁平排序结果并显示来源列；行布局改为自适应名称 + 最多 220px 描述 + 来源列 + 34px 高/10px 内边距；去掉原生/插件后缀标签；空态改用 `palette_empty_title` + 新提示；页脚新增 `⇧↵ 文档` 与 `Shift+Enter` 命令文档（`PaletteResult::ShowCommandHelp`）；参数浮层帮助按钮复用命令文档；面板宽度/高度响应窗口 |
+| `crates/app/src/theme.rs` | 复用 `theme::popover` 作为命令面板底色 |
+| `crates/app/src/i18n.rs` | 新增 `palette_empty_title`、`command_docs`、`param_required`，更新 `palette_empty_hint`（中英）并加入完整性测试清单 |
+
+**验证**：`cargo check --offline -p easycsv-app` 无错误无警告；`cargo test --offline -p easycsv-app` **83 passed**。
+
+---
+
+## 7.7 参数浮层对齐（ParamSheet）
+
+| 文件 | 内容 |
+|---|---|
+| `crates/app/src/flow/canvas.rs` | 命令 token 改为 `--flag value` 分段显示 + 每个 token 带 `×` 移除；`+ 参数` 改为虚线边框、无更多参数时禁用、点击按 必填→常用→高级 顺序激活首个参数（flag 置 true、带默认值写入默认）；编辑卡标题加 `移除` 与 flag 开关（30×17 滑块，替代原复选框），去掉标题必填徽标；「还能加」列表始终显示标题，空时显示「这个命令的参数都已在命令行上」，缺失项中文用「、」分隔，行改为 Plus 图标 + 自适应描述 + 默认值；页脚新增「复制命令」按钮（必填未补齐禁用并 tooltip，复制 `xan …` 命令行，1.5s「已复制」反馈）；参数编辑改为草稿 `FlowState.panel_draft`，页脚新增「取消 / 更新」，更新时一次提交到节点并关闭，取消/关闭/Esc 丢弃草稿 |
+| `crates/app/src/i18n.rs` | 新增 `param_copy` / `param_copied` / `param_copy_disabled` / `param_update`（中英）并加入完整性测试清单 |
+
+**验证**：`cargo check --offline -p easycsv-app` 无错误无警告；`cargo test --offline -p easycsv-app` **83 passed**。
 
 ---
 

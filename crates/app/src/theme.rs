@@ -66,6 +66,11 @@ pub fn light_for(accent: &str) -> Theme {
   t.warning = Color::hex(0x956725);
   t.warning_foreground = Color::hex(0xFFFFFF);
   t.selection = t.accent.mix(t.surface, 0.22);
+  // Tooltip follows the appearance (React `bg-popover` / `text-popover-foreground`):
+  // light background with dark text in light mode, dark background with light text
+  // in dark mode — not CPUI's default inverted tooltip palette.
+  t.tooltip = Color::hex(0xF5F5F5);
+  t.tooltip_foreground = Color::hex(0x0A0A0A);
   t.radius_sm = 4.0;
   t.radius = 6.0;
   t.radius_lg = 10.0;
@@ -97,6 +102,9 @@ pub fn dark_for(accent: &str) -> Theme {
   t.warning = Color::hex(0xE1AD63);
   t.warning_foreground = Color::hex(0x171717);
   t.selection = t.accent.alpha(0.30);
+  // Dark popover surface with light text, matching `--popover` (0.27).
+  t.tooltip = Color::hex(0x2A2926);
+  t.tooltip_foreground = Color::hex(0xF2F2F0);
   t.radius_sm = 4.0;
   t.radius = 6.0;
   t.radius_lg = 10.0;
