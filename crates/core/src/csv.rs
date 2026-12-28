@@ -2604,6 +2604,58 @@ pub async fn parse_csv_text(
   .map_err(|e| format!("Task join error: {e}"))?
 }
 
+/// Re-serialize CSV text from one delimiter to another (used by the simple
+/// mode Export dialog: the pipeline runs with the source delimiter, export
+/// writes the chosen CSV delimiter).
+pub fn reserialize_csv_delimiter(
+  text: &str,
+  from: &str,
+  to: &str,
+) -> Result<String, String> {
+  fn delim(value: &str) -> Result<u8, String> {
+    if value.is_empty() || value == "," {
+      return Ok(b',');
+    }
+    if value == "\\t" || value == "\t" || value.eq_ignore_ascii_case("tab") {
+      return Ok(b'\t');
+    }
+    let bytes = value.as_bytes();
+    if bytes.len() == 1 {
+      return Ok(bytes[0]);
+    }
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed == "," {
+      return Ok(b',');
+    }
+    Err(format!("invalid delimiter: {value}"))
+  }
+  let from = delim(from)?;
+  let to = delim(to)?;
+  if from == to {
+    return Ok(text.to_string());
+  }
+  let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+  let mut reader = csv::ReaderBuilder::new()
+    .has_headers(false)
+    .flexible(true)
+    .delimiter(from)
+    .from_reader(text.as_bytes());
+  let mut writer = csv::WriterBuilder::new()
+    .has_headers(false)
+    .delimiter(to)
+    .from_writer(Vec::new());
+  for record in reader.records() {
+    let record = record.map_err(|error| format!("could not parse CSV: {error}"))?;
+    writer
+      .write_record(&record)
+      .map_err(|error| format!("could not write CSV: {error}"))?;
+  }
+  let bytes = writer
+    .into_inner()
+    .map_err(|error| format!("could not finish CSV: {error}"))?;
+  String::from_utf8(bytes).map_err(|error| format!("output is not UTF-8: {error}"))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -4380,5 +4432,45 @@ mod tests {
     let parsed = parse_csv_text_sync(text, None, true, 100).unwrap();
     assert_eq!(parsed.rows.len(), 2);
     assert_eq!(parsed.rows[1].len(), 2);
+  }
+
+  #[test]
+  fn reserialize_csv_delimiter_round_trips_quotes_and_bom() {
+    let text = "\u{feff}name,note\nAda,\"a,b\"\nLinus,plain\n";
+    let out = reserialize_csv_delimiter(text, ",", ";").unwrap();
+    assert!(!out.starts_with('\u{feff}'));
+    assert!(out.contains("name;note"));
+    assert!(out.contains("Ada;a,b"));
+    let mut reader = csv::ReaderBuilder::new()
+      .has_headers(false)
+      .delimiter(b';')
+      .from_reader(out.as_bytes());
+    let rows: Vec<Vec<String>> = reader
+      .records()
+      .map(|record| record.unwrap().iter().map(|cell| cell.to_string()).collect())
+      .collect();
+    assert_eq!(
+      rows,
+      vec![
+        vec!["name".to_string(), "note".to_string()],
+        vec!["Ada".to_string(), "a,b".to_string()],
+        vec!["Linus".to_string(), "plain".to_string()],
+      ]
+    );
+  }
+
+  #[test]
+  fn reserialize_csv_delimiter_accepts_tab_alias_and_rejects_junk() {
+    let text = "a,b\n1,2\n";
+    let tabbed = reserialize_csv_delimiter(text, ",", "\\t").unwrap();
+    assert_eq!(tabbed, "a\tb\n1\t2\n");
+    let tabs = reserialize_csv_delimiter(&tabbed, "\t", ",").unwrap();
+    assert_eq!(tabs, "a,b\n1,2\n");
+    // Same delimiter is a byte-for-byte passthrough (including a BOM).
+    assert_eq!(
+      reserialize_csv_delimiter("\u{feff}a,b\n", ",", ",").unwrap(),
+      "\u{feff}a,b\n"
+    );
+    assert!(reserialize_csv_delimiter(text, ",", "::").is_err());
   }
 }

@@ -18,7 +18,7 @@ use crate::flow::{FlowFileInfo, FlowState, Tool};
 use crate::history_dialog::{
   HISTORY_DIALOG_KEY, HistoryDialogAction, HistoryDialogState, render_history_dialog,
 };
-use crate::i18n::{Language, Locale, t};
+use crate::i18n::{Language, Locale, t, tr};
 use crate::settings::{SETTINGS_DIALOG_KEY, SettingsAction, SettingsState, render_settings_dialog};
 use crate::shortcuts::{ShortcutAction, ShortcutMap, combo_to_shortcut};
 use crate::task::{self, AppEvent, TaskEngine};
@@ -32,7 +32,10 @@ use crate::tools::simple::{
 use crate::tools::templates::{
   TEMPLATES_DIALOG_KEY, TemplateAction, TemplateEntry, render_templates_dialog,
 };
-use crate::workbench::render::{SimpleActions, render_bottom_dock, render_simple};
+use crate::workbench::render::{
+  SimpleActions, SimpleExportDialogResult, SimpleExportDialogState, build_simple_export_path,
+  render_bottom_dock, render_simple, render_simple_export_dialog,
+};
 use crate::workbench::viewdock::{ViewDockActions, render_view_dock};
 use crate::workbench::{
   DockTab, LogLevel, RunPhase, ViewPanel, Workbench, one_line, parse_versions,
@@ -1856,7 +1859,18 @@ pub struct NativeApp {
   history_dialog: HistoryDialogState,
   export_dialog_tab: Option<String>,
   auto_export_tab: Option<String>,
+  simple_export: Option<SimpleExportDialogState>,
+  pending_simple_export: Option<PendingSimpleExport>,
   panel_state: crate::panel_state::PanelState,
+}
+
+#[derive(Clone)]
+struct PendingSimpleExport {
+  tab_id: String,
+  format: String,
+  delimiter: String,
+  path: String,
+  source_delimiter: String,
 }
 
 impl NativeApp {
@@ -1929,6 +1943,8 @@ impl NativeApp {
       history_dialog: HistoryDialogState::default(),
       export_dialog_tab: None,
       auto_export_tab: None,
+      simple_export: None,
+      pending_simple_export: None,
       panel_state: initial_panel,
     }
   }
@@ -2101,6 +2117,26 @@ impl NativeApp {
         }
         AppEvent::SimpleToolFinished { tool_id, result } => {
           self.tools.simple.apply_finished(&tool_id, result);
+        }
+        AppEvent::SimpleExportFinished {
+          tab_id,
+          path,
+          result,
+        } => {
+          if let Some(idx) = self.wb.tab_index(&tab_id) {
+            let tab = &mut self.wb.tabs[idx];
+            tab.exporting = false;
+            match result {
+              Ok(_) => {
+                tab.run_error = None;
+                tab.status = tr(locale, "已导出到 {path}", "Exported to {path}")
+                  .replace("{path}", &path);
+              }
+              Err(error) => {
+                tab.run_error = Some(error);
+              }
+            }
+          }
         }
         AppEvent::TemplatesLoaded(result) => {
           self.tools.templates.apply_loaded(result);
@@ -3690,6 +3726,44 @@ impl App for NativeApp {
     if let Some((tool_id, job)) = render_simple_dialog(ui, &mut self.tools.simple, locale) {
       self.tasks.run_simple_tool(tool_id, locale, job);
     }
+    if let Some(path) = self.tools.simple.take_open_request() {
+      self.tasks.reveal_paths(vec![path]);
+    }
+    let export_dialog_result = self
+      .simple_export
+      .as_mut()
+      .map(|state| render_simple_export_dialog(ui, state, locale));
+    match export_dialog_result {
+      Some(SimpleExportDialogResult::Cancel) => {
+        self.simple_export = None;
+      }
+      Some(SimpleExportDialogResult::Submit {
+        format,
+        delimiter,
+        path,
+      }) => {
+        if let Some(state) = self.simple_export.take() {
+          if let Some(idx) = self.wb.tab_index(&state.tab_id) {
+            let source_delimiter = self.wb.tabs[idx]
+              .file
+              .as_ref()
+              .map(|file| file.data.delimiter.clone())
+              .unwrap_or_else(|| ",".to_string());
+            self.pending_simple_export = Some(PendingSimpleExport {
+              tab_id: state.tab_id.clone(),
+              format,
+              delimiter,
+              path,
+              source_delimiter,
+            });
+            if !self.wb.start_run(&mut self.tasks, idx, locale, self.xan) {
+              self.pending_simple_export = None;
+            }
+          }
+        }
+      }
+      _ => {}
+    }
 
     if open_templates {
       ui.open_dialog(TEMPLATES_DIALOG_KEY);
@@ -4131,11 +4205,29 @@ impl App for NativeApp {
     if simple_actions.open_file {
       open_clicked = true;
     }
-    if simple_actions.run_export && !active_running {
-      let idx = self.wb.active;
-      let tab_id = self.wb.tabs[idx].id.clone();
-      if self.wb.start_run(&mut self.tasks, idx, locale, self.xan) {
-        self.auto_export_tab = Some(tab_id);
+    if simple_actions.open_export && !active_running {
+      let offer = {
+        let tab = &self.wb.tabs[self.wb.active];
+        tab.file.as_ref().map(|file| {
+          let file_name = std::path::Path::new(&file.path)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| tab.title.clone());
+          let stamp: String = crate::workbench::now_local_string()
+            .chars()
+            .filter(|ch| ch.is_ascii_digit())
+            .collect();
+          let path = build_simple_export_path(&file.path, &file_name, "csv", &stamp);
+          (tab.id.clone(), path)
+        })
+      };
+      if let Some((tab_id, path)) = offer {
+        self.simple_export = Some(SimpleExportDialogState {
+          tab_id,
+          format: "csv".to_string(),
+          delimiter: self.fallback_delimiter.clone(),
+          path,
+        });
       }
     }
     if cancel_clicked {
@@ -4305,7 +4397,52 @@ impl App for NativeApp {
       self.open_settings_from_ai = true;
     }
 
-    // Simple-mode "Run & export": once the run succeeds, open the save dialog.
+    // Simple-mode "Run & export": once the run succeeds, write the result to the
+    // path confirmed in SimpleExportDialog (CSV re-delimited / XLSX via core).
+    let mut simple_export_ready: Option<PendingSimpleExport> = None;
+    if let Some(pending) = self.pending_simple_export.clone() {
+      if let Some(idx) = self.wb.tab_index(&pending.tab_id) {
+        let tab = &self.wb.tabs[idx];
+        if tab.run.is_none() {
+          let success = tab.result.as_ref().is_some_and(|result| {
+            result.execution.success && !result.execution.output.is_empty()
+          });
+          if success {
+            if !tab.exporting {
+              simple_export_ready = Some(pending);
+            }
+          } else {
+            self.pending_simple_export = None;
+          }
+        }
+      } else {
+        self.pending_simple_export = None;
+      }
+    }
+    if let Some(pending) = simple_export_ready {
+      self.pending_simple_export = None;
+      if let Some(idx) = self.wb.tab_index(&pending.tab_id) {
+        if let Some(output) = self.wb.tabs[idx]
+          .result
+          .as_ref()
+          .map(|result| result.execution.output.clone())
+        {
+          self.wb.tabs[idx].exporting = true;
+          self.wb.tabs[idx].status =
+            tr(locale, "正在导出…", "Exporting…").to_string();
+          self.tasks.export_simple_result(
+            pending.tab_id.clone(),
+            output,
+            pending.source_delimiter.clone(),
+            pending.format.clone(),
+            pending.delimiter.clone(),
+            pending.path.clone(),
+          );
+        }
+      }
+    }
+
+    // Advanced-mode "Run & export": once the run succeeds, open the save dialog.
     let mut auto_export_ready: Option<String> = None;
     if let Some(tab_id) = self.auto_export_tab.clone() {
       if let Some(idx) = self.wb.tab_index(&tab_id) {

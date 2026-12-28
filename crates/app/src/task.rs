@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use easycsv_core::config::AppConfig;
 use easycsv_core::convert::{
@@ -21,6 +21,7 @@ use easycsv_core::tabular::{DuckdbTableInfo, TabularData};
 use easycsv_core::update::UpdateInfo;
 
 use crate::i18n::{Locale, t};
+use crate::tools::simple::SimpleToolOutcome;
 use tokio::runtime::Runtime;
 
 pub struct PipelineOutcome {
@@ -69,6 +70,11 @@ pub enum AppEvent {
   },
   SimpleToolFinished {
     tool_id: String,
+    result: Result<SimpleToolOutcome, String>,
+  },
+  SimpleExportFinished {
+    tab_id: String,
+    path: String,
     result: Result<String, String>,
   },
   TemplatesLoaded(Result<String, String>),
@@ -708,52 +714,7 @@ impl TaskEngine {
         SimpleToolJob::MergeExcel(request) => {
           easycsv_core::excel_merge::merge_excel_sources(request)
             .await
-            .map(|result| {
-              let mut lines = vec![
-                format!(
-                  "{}: {}",
-                  t(locale, "tool_result_output"),
-                  result.output_path
-                ),
-                format!(
-                  "{}: {} · {}: {} · {}: {}",
-                  t(locale, "tool_result_sources"),
-                  result.source_file_count,
-                  t(locale, "tool_result_sheets"),
-                  result.sheet_count,
-                  t(locale, "tool_result_rows"),
-                  result.total_rows
-                ),
-                format!(
-                  "{}: {}",
-                  t(locale, "tool_result_cols"),
-                  result.header.join(", ")
-                ),
-                format!(
-                  "{}: {:.2}s",
-                  t(locale, "tool_result_elapsed"),
-                  result.elapsed_ms as f32 / 1000.0
-                ),
-              ];
-              for output in result.outputs.iter().skip(1) {
-                lines.push(format!(
-                  "{}: {}",
-                  t(locale, "tool_result_output"),
-                  output.path
-                ));
-              }
-              for warning in result.warnings.iter().take(3) {
-                lines.push(format!(
-                  "{}: {}",
-                  t(locale, "tool_result_warnings"),
-                  warning
-                ));
-              }
-              for skipped in result.skipped.iter().take(3) {
-                lines.push(format!("{}: {}", t(locale, "tool_result_skipped"), skipped));
-              }
-              lines.join("\n")
-            })
+            .map(SimpleToolOutcome::Merge)
         }
         SimpleToolJob::Separate {
           path,
@@ -773,21 +734,7 @@ impl TaskEngine {
           Some(no_headers),
         )
         .await
-        .map(|result| {
-          format!(
-            "{}: {} ({})\n{}: {} ({})\n{}: {}\n{}: {:.2}s",
-            t(locale, "tool_result_good"),
-            result.good_rows,
-            result.good_path,
-            t(locale, "tool_result_bad"),
-            result.bad_rows,
-            result.bad_path,
-            t(locale, "tool_result_cols"),
-            result.expected_columns,
-            t(locale, "tool_result_elapsed"),
-            result.elapsed_ms as f32 / 1000.0
-          )
-        }),
+        .map(SimpleToolOutcome::Separate),
         SimpleToolJob::SplitLines {
           path,
           lines_per_file,
@@ -795,25 +742,7 @@ impl TaskEngine {
           no_headers,
         } => easycsv_core::csv::split_lines(path, lines_per_file, out_dir, Some(no_headers))
           .await
-          .map(|result| {
-            let mut lines = vec![
-              format!(
-                "{}: {} → {}",
-                t(locale, "tool_result_files"),
-                result.file_count,
-                result.output_dir
-              ),
-              format!(
-                "{}: {} · {}: {:.2}s",
-                t(locale, "tool_result_rows"),
-                result.total_rows,
-                t(locale, "tool_result_elapsed"),
-                result.elapsed_ms as f32 / 1000.0
-              ),
-            ];
-            lines.extend(result.output_paths.iter().take(5).cloned());
-            lines.join("\n")
-          }),
+          .map(SimpleToolOutcome::SplitLines),
         SimpleToolJob::Encoding {
           input_path,
           output_path,
@@ -826,18 +755,7 @@ impl TaskEngine {
           target_encoding,
         )
         .await
-        .map(|result| {
-          format!(
-            "{}: {}\n{}: {} B / {} B · {}: {:.2}s",
-            t(locale, "tool_result_output"),
-            result.output_path,
-            t(locale, "tool_result_bytes"),
-            result.bytes_read,
-            result.bytes_written,
-            t(locale, "tool_result_elapsed"),
-            result.elapsed_ms as f32 / 1000.0
-          )
-        }),
+        .map(SimpleToolOutcome::Encoding),
         SimpleToolJob::CsvDiff {
           file_a,
           file_b,
@@ -847,30 +765,7 @@ impl TaskEngine {
         } => {
           easycsv_core::csv::diff_csv_files(file_a, file_b, delimiter_a, delimiter_b, key_columns)
             .await
-            .map(|result| {
-              format!(
-                "{}: {}\n{}: {} · {}: {} · {}: {} · {}: {}",
-                t(locale, "tool_result_same"),
-                result.equal_count,
-                t(locale, "tool_result_removed"),
-                result.removed_count,
-                t(locale, "tool_result_added"),
-                result.added_count,
-                t(locale, "tool_result_modified"),
-                result.modified_count,
-                t(locale, "tool_result_key_cols"),
-                if result.key_cols.is_empty() {
-                  "-".to_string()
-                } else {
-                  result
-                    .key_cols
-                    .iter()
-                    .map(|index| index.to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-                }
-              )
-            })
+            .map(SimpleToolOutcome::CsvDiff)
         }
         SimpleToolJob::Clean {
           path,
@@ -892,23 +787,7 @@ impl TaskEngine {
           Some(merge_quoted_newlines),
         )
         .await
-        .map(|result| {
-          format!(
-            "{}: {}\n{}: {} · {}: {} · {}: {}\n{}: {} · {}: {:.2}s",
-            t(locale, "tool_result_output"),
-            result.output_path,
-            t(locale, "tool_result_rows"),
-            result.rows,
-            t(locale, "tool_result_removed_chars"),
-            result.removed_chars,
-            t(locale, "tool_result_replaced_chars"),
-            result.replaced_chars,
-            t(locale, "tool_result_unclosed"),
-            result.unclosed_lines,
-            t(locale, "tool_result_elapsed"),
-            result.elapsed_ms as f32 / 1000.0
-          )
-        }),
+        .map(SimpleToolOutcome::Clean),
         SimpleToolJob::GroupEnum {
           path,
           group_by_column,
@@ -931,21 +810,7 @@ impl TaskEngine {
           out_dir,
         )
         .await
-        .map(|result| {
-          format!(
-            "{}: {}\n{}: {} · {}: {} · {}: {}\n{}: {:.2}s",
-            t(locale, "tool_result_output"),
-            result.output_path,
-            t(locale, "tool_result_rows"),
-            result.total_rows,
-            t(locale, "tool_result_groups"),
-            result.group_count,
-            t(locale, "tool_result_cols"),
-            format!("{} → {}", result.group_by_column, result.index_column),
-            t(locale, "tool_result_elapsed"),
-            result.elapsed_ms as f32 / 1000.0
-          )
-        }),
+        .map(SimpleToolOutcome::GroupEnum),
         SimpleToolJob::BatchSearch(config) => {
           let zh = locale == crate::i18n::Locale::Zh;
           let text = crate::tools::batch_cat::BatchText {
@@ -959,7 +824,9 @@ impl TaskEngine {
             elapsed: t(locale, "tool_result_elapsed"),
             last_error: if zh { "错误" } else { "Error" },
           };
-          crate::tools::batch_cat::run_batch_filter(config, &text).await
+          crate::tools::batch_cat::run_batch_filter(config, &text)
+            .await
+            .map(SimpleToolOutcome::Text)
         }
         SimpleToolJob::CatCsv {
           roots,
@@ -969,7 +836,7 @@ impl TaskEngine {
         } => crate::tools::batch_cat::run_cat_csv(roots, recursive, output_path, union)
           .await
           .map(|(output, files, elapsed)| {
-            format!(
+            SimpleToolOutcome::Text(format!(
               "{}: {}\n{}: {}\n{}: {:.2}s",
               t(locale, "tool_result_output"),
               output,
@@ -977,7 +844,7 @@ impl TaskEngine {
               files,
               t(locale, "tool_result_elapsed"),
               elapsed
-            )
+            ))
           })
           .map_err(|error| {
             if error == "no_csv_files" {
@@ -990,6 +857,120 @@ impl TaskEngine {
           }),
       };
       let _ = tx.send(AppEvent::SimpleToolFinished { tool_id, result });
+    });
+  }
+
+  /// Write a simple-mode pipeline result to the path chosen in
+  /// `SimpleExportDialog`: CSV is re-delimited with the selected delimiter,
+  /// XLSX is rendered through core's CSV→XLSX writer (temporary CSV beside the
+  /// chosen file name).
+  pub fn export_simple_result(
+    &mut self,
+    tab_id: String,
+    content: String,
+    source_delimiter: String,
+    format: String,
+    delimiter: String,
+    path: String,
+  ) {
+    self.pending += 1;
+    let tx = self.tx.clone();
+    self.runtime.spawn(async move {
+      let target_path = path.clone();
+      let result: Result<String, String> = async {
+        if target_path.trim().is_empty() {
+          return Err("missing export path".to_string());
+        }
+        let content_for_csv = content;
+        let source_for_csv = source_delimiter;
+        let delim_for_csv = delimiter.clone();
+        let csv_text = tokio::task::spawn_blocking(move || {
+          easycsv_core::csv::reserialize_csv_delimiter(
+            &content_for_csv,
+            &source_for_csv,
+            &delim_for_csv,
+          )
+        })
+        .await
+        .map_err(|error| format!("export task failed: {error}"))??;
+
+        if format == "xlsx" {
+          let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+          let dir = std::env::temp_dir().join(format!(
+            "easycsv-simple-export-{}-{stamp}",
+            std::process::id()
+          ));
+          let stem = Path::new(&target_path)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .filter(|stem| !stem.is_empty())
+            .unwrap_or("export")
+            .to_string();
+          let temp_sort_csv = dir.join(format!("{stem}.csv"));
+          let temp_csv = temp_sort_csv.clone();
+          let dir_for_write = dir.clone();
+          let csv_for_write = csv_text.clone();
+          tokio::task::spawn_blocking(move || -> Result<(), String> {
+            std::fs::create_dir_all(&dir_for_write).map_err(|error| error.to_string())?;
+            std::fs::write(&temp_sort_csv, csv_for_write.as_bytes()).map_err(|error| error.to_string())
+          })
+          .await
+          .map_err(|error| format!("export task failed: {error}"))??;
+          let xlsx_result = easycsv_core::csv_excel::csv_to_xlsx(
+            temp_csv.display().to_string(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(delimiter.clone()),
+            Some(dir.display().to_string()),
+          )
+          .await?;
+          let produced = xlsx_result.output_path;
+          let target_for_move = target_path.clone();
+          tokio::task::spawn_blocking(move || -> Result<(), String> {
+            if let Some(parent) = Path::new(&target_for_move).parent() {
+              if !parent.as_os_str().is_empty() {
+                let _ = std::fs::create_dir_all(parent);
+              }
+            }
+            let _ = std::fs::remove_file(&target_for_move);
+            if std::fs::rename(&produced, &target_for_move).is_err() {
+              std::fs::copy(&produced, &target_for_move)
+                .map(|_| ())
+                .map_err(|error| error.to_string())?;
+            }
+            Ok(())
+          })
+          .await
+          .map_err(|error| format!("export task failed: {error}"))??;
+          let _ = std::fs::remove_dir_all(&dir);
+        } else {
+          let target_for_write = target_path.clone();
+          tokio::task::spawn_blocking(move || -> Result<(), String> {
+            if let Some(parent) = Path::new(&target_for_write).parent() {
+              if !parent.as_os_str().is_empty() {
+                let _ = std::fs::create_dir_all(parent);
+              }
+            }
+            std::fs::write(&target_for_write, csv_text.as_bytes())
+              .map_err(|error| error.to_string())
+          })
+          .await
+          .map_err(|error| format!("export task failed: {error}"))??;
+        }
+        Ok(target_path)
+      }
+      .await;
+      let _ = tx.send(AppEvent::SimpleExportFinished {
+        tab_id,
+        path,
+        result,
+      });
     });
   }
 

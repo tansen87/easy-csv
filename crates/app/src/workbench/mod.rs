@@ -619,6 +619,13 @@ impl Default for AiPanelState {
   }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct SimpleColumnMenu {
+  pub col: usize,
+  pub x: f32,
+  pub y: f32,
+}
+
 pub struct Workbench {
   pub tabs: Vec<TabState>,
   pub active: usize,
@@ -636,6 +643,7 @@ pub struct Workbench {
   /// Active resize drag: `(pointer_y_at_press, height_at_press)`.
   pub dock_drag_start: Option<(f32, f32)>,
   pub simple_mode: bool,
+  pub simple_column_menu: Option<SimpleColumnMenu>,
   pub view_panel: Option<ViewPanel>,
   /// ViewDock width (default 320, drag range 280..420).
   pub view_width: f32,
@@ -754,6 +762,7 @@ impl Workbench {
       dock_maximized: false,
       dock_drag_start: None,
       simple_mode: false,
+      simple_column_menu: None,
       view_panel: None,
       view_width: 320.0,
       view_drag_start: None,

@@ -36,6 +36,15 @@ impl Language {
   }
 }
 
+/// Inline bilingual label for one-off labels (result cards, column menu) that
+/// do not need a dictionary entry.
+pub fn tr(locale: Locale, zh: &'static str, en: &'static str) -> &'static str {
+  match locale {
+    Locale::Zh => zh,
+    Locale::En => en,
+  }
+}
+
 pub fn t(locale: Locale, key: &str) -> &'static str {
   match (locale, key) {
     (Locale::Zh, "native_preview") => "原生壳 M3",

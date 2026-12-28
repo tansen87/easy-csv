@@ -6,13 +6,14 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Instant;
 
-use cpui::{FileDialog, Ui};
+use cpui::{FileDialog, Style, Ui};
 use easycsv_core::convert::{
   ConvertProgressEvent, ConvertRequest, ConvertScanResult, ConvertSourceFile, ConvertSummary,
   ConvertToOptions,
 };
 
-use crate::i18n::{Locale, t};
+use crate::i18n::{Locale, t, tr};
+use super::modal::{tool_modal, tool_section};
 use crate::workbench::now_local_string;
 
 pub const CONVERT_DIALOG_KEY: &str = "convert-format";
@@ -550,8 +551,8 @@ fn format_badge(format: Option<&str>, supported: bool, locale: Locale) -> String
     .to_ascii_uppercase()
 }
 
-/// Render the modal conversion dialog; the caller opens it with
-/// `ui.open_dialog(CONVERT_DIALOG_KEY)` and drains the returned actions.
+/// Render the wide conversion sheet (v0.8.10 `ConvertFormatDialog`: 720px,
+/// 85vh / max 720, three numbered section cards + result card).
 pub fn render_convert_dialog(
   ui: &mut Ui<'_>,
   tool: &mut ConvertToolState,
@@ -561,7 +562,7 @@ pub fn render_convert_dialog(
   if !ui.is_dialog_open(CONVERT_DIALOG_KEY) {
     return actions;
   }
-  let theme = ui.theme();
+  let theme = ui.theme().clone();
   let mut remove_index: Option<usize> = None;
   let mut rescan = false;
   let mut clear_sources = false;
@@ -576,285 +577,536 @@ pub fn render_convert_dialog(
   let mut switch_custom = false;
   let mut switch_same = false;
   let mut choose_target: Option<String> = None;
+  let running = tool.running;
+  let cancelling = tool.cancelling;
+  let can_start = !tool.scanning
+    && tool.scan_error.is_none()
+    && tool.supported_count() > 0
+    && !(tool.out_custom && tool.out_dir.trim().is_empty());
+  let scan_busy = tool.scanning;
+  let can_open_output = !tool.reveal_targets().is_empty();
+  let scroll_to_end = std::mem::take(&mut tool.scroll_to_result);
+  let title = t(locale, "convert_title").to_string();
 
-  ui.dialog(CONVERT_DIALOG_KEY)
-    .title(t(locale, "convert_title"))
-    .children(|ui| {
-      ui.column().w(480.0).gap(10).children(|ui| {
-        ui.text(t(locale, "convert_subtitle"))
-          .text_sm()
-          .text_color(theme.muted_foreground);
+  let target_label = TARGET_FORMATS
+    .iter()
+    .find(|(id, _)| *id == tool.target)
+    .map(|(_, key)| t(locale, key))
+    .unwrap_or("");
+  let footer_note = if running {
+    format!(
+      "{} {} → {}",
+      t(locale, "convert_will_convert"),
+      tool.run_paths.len(),
+      target_label
+    )
+  } else {
+    format!(
+      "{} {} {} → {}",
+      t(locale, "convert_will_convert"),
+      tool.supported_count(),
+      t(locale, "convert_files_unit"),
+      target_label
+    )
+  };
 
-        let (_, scroll_area) = ui
-          .scroll()
-          .w_fill()
-          .h(440.0)
-          .gap(10)
-          .children_with_response(|ui| {
-            // ---- 1. sources ----
-            ui.text(t(locale, "convert_sources"))
-              .font_medium()
-              .text_color(theme.foreground);
-            ui.row().w_fill().gap(6).items_center().children(|ui| {
-              if ui
-                .button(t(locale, "convert_add_files"))
-                .small()
-                .outline()
-                .disabled(tool.running)
-                .clicked()
-              {
-                add_files = true;
-              }
-              if ui
-                .button(t(locale, "convert_add_folder"))
-                .small()
-                .outline()
-                .disabled(tool.running)
-                .clicked()
-              {
-                add_folder = true;
-              }
-              if ui
-                .checkbox(&mut tool.recursive, t(locale, "convert_recursive"))
-                .disabled(tool.running)
-                .changed()
-              {
-                rescan = true;
-              }
-              ui.spacer();
-              if !tool.roots.is_empty() && !tool.running {
-                if ui
-                  .button(t(locale, "convert_clear"))
-                  .small()
-                  .outline()
-                  .clicked()
-                {
-                  clear_sources = true;
-                }
-              }
+  let closed = tool_modal(
+    ui,
+    CONVERT_DIALOG_KEY,
+    locale,
+    &title,
+    720.0,
+    0.85,
+    720.0,
+    !running,
+    scroll_to_end,
+    |ui| {
+      // ---- 1 · files ----
+      tool_section(ui, &theme, Some(1), t(locale, "convert_sources"), |ui| {
+        ui.row().w_fill().gap(6).items_center().children(|ui| {
+          if ui
+            .button(t(locale, "convert_add_files"))
+            .small()
+            .outline()
+            .disabled(running)
+            .clicked()
+          {
+            add_files = true;
+          }
+          if ui
+            .button(t(locale, "convert_add_folder"))
+            .small()
+            .outline()
+            .disabled(running)
+            .clicked()
+          {
+            add_folder = true;
+          }
+          if ui
+            .checkbox(&mut tool.recursive, t(locale, "convert_recursive"))
+            .disabled(running)
+            .changed()
+          {
+            rescan = true;
+          }
+          ui.spacer();
+          if !tool.roots.is_empty() && !running
+            && ui
+              .button(t(locale, "convert_clear"))
+              .small()
+              .outline()
+              .clicked()
+          {
+            clear_sources = true;
+          }
+        });
+        ui.container(
+          Style::column()
+            .w_fill()
+            .h(132.0)
+            .rounded(6.0)
+            .border(1.0, theme.border.alpha(0.5))
+            .bg(theme.background.alpha(0.5)),
+        )
+        .overflow_hidden()
+        .children(|ui| {
+          if tool.files.is_empty() && !scan_busy {
+            ui.container(
+              Style::row()
+                .w_fill()
+                .h(132.0)
+                .items_center()
+                .justify_center(),
+            )
+            .children(|ui| {
+              ui.text(t(locale, "convert_no_files"))
+                .text_size(11.5)
+                .text_color(theme.muted_foreground);
             });
-            if tool.scanning {
-              ui.row().gap(8).items_center().children(|ui| {
-                let _ = ui.spinner();
-                ui.text(t(locale, "convert_scanning")).text_sm().muted();
-              });
-            }
-            if let Some(error) = &tool.scan_error {
-              ui.text(format!("{}: {}", t(locale, "convert_scan_failed"), error))
-                .text_sm()
-                .text_color(theme.danger);
-            }
-            for warning in tool.warnings.iter().take(2) {
-              ui.text(warning.clone()).text_sm().muted();
-            }
-            ui.text(format_args!(
-              "{} {} · {} {}",
-              tool.files.len(),
-              t(locale, "convert_files_unit"),
-              t(locale, "convert_supported"),
-              tool.supported_count()
-            ))
-            .text_sm()
-            .muted();
+          } else {
             ui.scroll()
               .w_fill()
-              .h(108.0)
-              .p(6)
-              .gap(4)
-              .rounded(8)
-              .border(1.0, theme.border)
+              .h_fill()
+              .p(4.0)
+              .gap(2.0)
               .children(|ui| {
-                if tool.files.is_empty() && !tool.scanning {
-                  ui.text(t(locale, "convert_no_files")).text_sm().muted();
-                }
                 for (index, file) in tool.files.iter().enumerate() {
-                  ui.row().w_fill().gap(6).items_center().children(|ui| {
-                    ui.text(file.name.clone())
-                      .text_sm()
-                      .text_color(if file.supported {
-                        theme.foreground
-                      } else {
-                        theme.muted_foreground
+                  ui.row()
+                    .w_fill()
+                    .h(24.0)
+                    .px(6.0)
+                    .gap(6.0)
+                    .items_center()
+                    .children(|ui| {
+                      ui.text(file.name.clone())
+                        .text_size(11.5)
+                        .text_color(if file.supported {
+                          theme.foreground
+                        } else {
+                          theme.muted_foreground
+                        });
+                      ui.spacer();
+                      let badge = format_badge(file.format.as_deref(), file.supported, locale);
+                      ui.container(
+                        Style::row()
+                          .h(18.0)
+                          .px(6.0)
+                          .items_center()
+                          .rounded(4.0)
+                          .bg(if file.supported {
+                            theme.muted.alpha(0.60)
+                          } else {
+                            theme.danger.alpha(0.12)
+                          }),
+                      )
+                      .children(|ui| {
+                        ui.text(badge)
+                          .text_size(10.0)
+                          .text_color(if file.supported {
+                            theme.muted_foreground
+                          } else {
+                            theme.danger
+                          });
                       });
-                    ui.spacer();
-                    let badge = format_badge(file.format.as_deref(), file.supported, locale);
-                    ui.badge(badge);
-                    if !tool.running {
-                      if ui
-                        .button("×")
-                        .small()
-                        .outline()
-                        .disabled(tool.running)
-                        .clicked()
-                      {
+                      if !running && ui.button("×").small().ghost().clicked() {
                         remove_index = Some(index);
                       }
-                    }
-                  });
+                    });
                 }
               });
+          }
+        });
+        ui.row().w_fill().gap(12.0).items_center().children(|ui| {
+          ui.text(format!(
+            "{} {} · {} {}",
+            tool.files.len(),
+            t(locale, "convert_files_unit"),
+            t(locale, "convert_supported"),
+            tool.supported_count()
+          ))
+          .text_size(11.0)
+          .text_color(theme.muted_foreground);
+          if scan_busy {
+            let _ = ui.spinner();
+            ui.text(t(locale, "convert_scanning"))
+              .text_size(11.0)
+              .text_color(theme.muted_foreground);
+          }
+        });
+        if let Some(error) = &tool.scan_error {
+          ui.text(format!("{}: {}", t(locale, "convert_scan_failed"), error))
+            .text_size(11.0)
+            .text_color(theme.danger);
+        }
+        for warning in tool.warnings.iter().take(2) {
+          ui.text(warning.clone())
+            .text_size(11.0)
+            .text_color(theme.warning);
+        }
+      });
 
-            // ---- 2. target ----
-            ui.text(t(locale, "convert_target"))
-              .font_medium()
-              .text_color(theme.foreground);
-            for chunk in TARGET_FORMATS.chunks(4) {
-              ui.row().w_fill().gap(6).children(|ui| {
-                for (id, key) in chunk {
-                  let active = tool.target == *id;
-                  let clicked = if active {
-                    ui.button(t(locale, key))
-                      .small()
-                      .primary()
-                      .disabled(tool.running)
-                      .clicked()
-                  } else {
-                    ui.button(t(locale, key))
-                      .small()
-                      .outline()
-                      .disabled(tool.running)
-                      .clicked()
-                  };
-                  if clicked {
-                    choose_target = Some((*id).to_string());
-                  }
-                }
-              });
+      // ---- 2 · target format ----
+      tool_section(ui, &theme, Some(2), t(locale, "convert_target"), |ui| {
+        for chunk in TARGET_FORMATS.chunks(5) {
+          ui.row().w_fill().gap(8.0).children(|ui| {
+            for (id, key) in chunk {
+              let active = tool.target == *id;
+              let ((), resp) = ui
+                .container(
+                  Style::column()
+                    .w(124.0)
+                    .h(46.0)
+                    .px(9.0)
+                    .justify_center()
+                    .gap(1.0)
+                    .rounded(8.0)
+                    .border(
+                      1.0,
+                      if active {
+                        theme.accent
+                      } else {
+                        theme.border.alpha(0.6)
+                      },
+                    )
+                    .bg(if active {
+                      theme.accent.alpha(0.10)
+                    } else {
+                      theme.background.alpha(0.4)
+                    }),
+                )
+                .children_with_response(|ui| {
+                  ui.text(t(locale, key))
+                    .font_medium()
+                    .text_size(11.5)
+                    .text_color(if active {
+                      theme.accent
+                    } else {
+                      theme.foreground
+                    });
+                  ui.text(format!(".{id}"))
+                    .mono()
+                    .text_size(10.0)
+                    .text_color(theme.muted_foreground);
+                });
+              if resp.clicked() && !running {
+                choose_target = Some((*id).to_string());
+              }
             }
+          });
+        }
+        ui.text(tr(
+          locale,
+          "CSV / Excel 多工作表源文件默认只转换第一个工作表",
+          "For CSV / Excel multi-sheet sources, only the first sheet is converted",
+        ))
+          .text_size(11.0)
+          .text_color(theme.muted_foreground);
+      });
 
-            // ---- 3. output ----
-            ui.text(t(locale, "convert_output"))
+      // ---- 3 · output ----
+      tool_section(ui, &theme, Some(3), t(locale, "convert_output"), |ui| {
+        ui.row().w_fill().gap(16.0).items_center().children(|ui| {
+          let same_selected = !tool.out_custom;
+          let custom_selected = tool.out_custom;
+          let ((), same_resp) = ui
+            .container(Style::row().h(24.0).gap(6.0).items_center())
+            .children_with_response(|ui| {
+              ui.container(
+                Style::row()
+                  .w(12.0)
+                  .h(12.0)
+                  .rounded(6.0)
+                  .border(
+                    1.0,
+                    if same_selected {
+                      theme.accent
+                    } else {
+                      theme.muted_foreground.alpha(0.6)
+                    },
+                  )
+                  .bg(if same_selected {
+                    theme.accent
+                  } else {
+                    theme.foreground.alpha(0.0)
+                  }),
+              )
+              .children(|_| {});
+              ui.text(t(locale, "convert_out_same"))
+                .text_size(11.5)
+                .text_color(if same_selected {
+                  theme.foreground
+                } else {
+                  theme.muted_foreground
+                });
+            });
+          if same_resp.clicked() && !running {
+            switch_same = true;
+          }
+          let ((), custom_resp) = ui
+            .container(Style::row().h(24.0).gap(6.0).items_center())
+            .children_with_response(|ui| {
+              ui.container(
+                Style::row()
+                  .w(12.0)
+                  .h(12.0)
+                  .rounded(6.0)
+                  .border(
+                    1.0,
+                    if custom_selected {
+                      theme.accent
+                    } else {
+                      theme.muted_foreground.alpha(0.6)
+                    },
+                  )
+                  .bg(if custom_selected {
+                    theme.accent
+                  } else {
+                    theme.foreground.alpha(0.0)
+                  }),
+              )
+              .children(|_| {});
+              ui.text(t(locale, "convert_out_custom"))
+                .text_size(11.5)
+                .text_color(if custom_selected {
+                  theme.foreground
+                } else {
+                  theme.muted_foreground
+                });
+            });
+          if custom_resp.clicked() && !running {
+            switch_custom = true;
+          }
+        });
+        if tool.out_custom {
+          ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+            ui.text_input(&mut tool.out_dir)
+              .placeholder(t(locale, "convert_out_placeholder"))
+              .w_fill()
+              .disabled(running)
+              .response();
+            if ui
+              .button(t(locale, "convert_out_pick"))
+              .small()
+              .outline()
+              .disabled(running)
+              .clicked()
+            {
+              pick_out_dir = true;
+            }
+          });
+        }
+        ui.text(t(locale, "convert_overwrite_hint"))
+          .text_size(11.0)
+          .text_color(theme.muted_foreground);
+      });
+
+      // ---- progress / result card ----
+      let show_result = running
+        || tool.error.is_some()
+        || tool.summary.is_some()
+        || tool.last.is_some()
+        || !tool.run_paths.is_empty();
+      if show_result {
+        tool_section(ui, &theme, None, "", |ui| {
+          if running {
+            let elapsed = tool
+              .started_at
+              .map(|started| started.elapsed().as_secs_f32())
+              .unwrap_or(0.0);
+            let progress_text = match &tool.progress {
+              Some(event) if event.status == "started" => format!(
+                "{} {}/{} · {} {} · {:.1}s",
+                t(locale, "convert_running"),
+                event.index,
+                event.total,
+                t(locale, "convert_current"),
+                event.name,
+                elapsed
+              ),
+              Some(event) => format!(
+                "{} {}/{} · {:.1}s",
+                t(locale, "convert_running"),
+                event.index,
+                event.total,
+                elapsed
+              ),
+              None => format!("{} · {:.1}s", t(locale, "convert_running"), elapsed),
+            };
+            ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+              let _ = ui.spinner();
+              ui.text(progress_text)
+                .font_medium()
+                .text_size(12.0)
+                .text_color(theme.foreground);
+              if tool.cancelling {
+                ui.spacer();
+                ui.text(t(locale, "convert_cancel_requested"))
+                  .text_size(11.0)
+                  .text_color(theme.danger);
+              }
+            });
+          }
+          if let Some(summary) = &tool.summary {
+            ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+              ui.container(
+                Style::row()
+                  .w(8.0)
+                  .h(8.0)
+                  .rounded(4.0)
+                  .bg(if summary.failed > 0 || summary.cancelled {
+                    theme.warning
+                  } else {
+                    theme.success
+                  }),
+              )
+              .children(|_| {});
+              ui.text(if summary.cancelled {
+                t(locale, "convert_cancelled")
+              } else {
+                t(locale, "convert_complete")
+              })
               .font_medium()
+              .text_size(12.0)
               .text_color(theme.foreground);
-            ui.row().w_fill().gap(6).items_center().children(|ui| {
-              if !tool.out_custom {
-                if ui
-                  .button(t(locale, "convert_out_same"))
-                  .small()
-                  .primary()
-                  .disabled(tool.running)
-                  .clicked()
-                {
-                  switch_same = true;
-                }
-              } else if ui
-                .button(t(locale, "convert_out_same"))
-                .small()
-                .outline()
-                .disabled(tool.running)
-                .clicked()
-              {
-                switch_same = true;
-              }
-              if tool.out_custom {
-                if ui
-                  .button(t(locale, "convert_out_custom"))
-                  .small()
-                  .primary()
-                  .disabled(tool.running)
-                  .clicked()
-                {
-                  switch_custom = true;
-                }
-              } else if ui
-                .button(t(locale, "convert_out_custom"))
-                .small()
-                .outline()
-                .disabled(tool.running)
-                .clicked()
-              {
-                switch_custom = true;
-              }
+              ui.text(format!(
+                "· {} {} · {} {} · {} {} · {:.1}s",
+                t(locale, "convert_success"),
+                summary.success,
+                t(locale, "convert_failed"),
+                summary.failed,
+                t(locale, "convert_skipped"),
+                summary.skipped,
+                summary.elapsed_ms as f32 / 1000.0,
+              ))
+              .text_size(11.5)
+              .text_color(theme.muted_foreground);
             });
-            ui.row().w_fill().gap(6).items_center().children(|ui| {
-              let resp = ui
-                .text_input(&mut tool.out_dir)
-                .placeholder(t(locale, "convert_out_placeholder"))
-                .w_fill()
-                .disabled(!tool.out_custom || tool.running)
-                .response();
-              if ui
-                .button(t(locale, "convert_out_pick"))
-                .small()
-                .outline()
-                .disabled(!tool.out_custom || tool.running)
-                .clicked()
-              {
-                pick_out_dir = true;
-              }
-              let _ = resp;
-            });
-            ui.text(t(locale, "convert_overwrite_hint"))
+          } else if let Some(error) = &tool.error {
+            ui.text(format!("{}: {}", t(locale, "convert_failed_prefix"), error))
               .text_sm()
               .text_color(theme.danger);
-
-            // ---- progress / result ----
-            if tool.running {
-              let elapsed = tool
-                .started_at
-                .map(|started| started.elapsed().as_secs_f32())
-                .unwrap_or(0.0);
-              let progress_text = match &tool.progress {
-                Some(event) if event.status == "started" => format!(
-                  "{} {}/{} · {} {} · {:.1}s",
-                  t(locale, "convert_running"),
-                  event.index,
-                  event.total,
-                  t(locale, "convert_current"),
-                  event.name,
-                  elapsed
-                ),
-                Some(event) => format!(
-                  "{} {}/{} · {:.1}s",
-                  t(locale, "convert_running"),
-                  event.index,
-                  event.total,
-                  elapsed
-                ),
-                None => format!("{} · {:.1}s", t(locale, "convert_running"), elapsed),
-              };
-              ui.row().w_fill().gap(8).items_center().children(|ui| {
-                let _ = ui.spinner();
-                ui.text(progress_text).text_sm().muted();
-                if tool.cancelling {
-                  ui.spacer();
-                  ui.text(t(locale, "convert_cancel_requested"))
-                    .text_sm()
-                    .text_color(theme.danger);
-                }
-              });
-            }
-            if let Some(error) = &tool.error {
-              ui.text(format!("{}: {}", t(locale, "convert_failed_prefix"), error))
-                .text_sm()
-                .text_color(theme.danger);
-            }
-            if let Some(summary) = &tool.summary {
-              ui.row().w_fill().gap(8).items_center().children(|ui| {
-                ui.text(format!(
-                  "{} · {} {} · {} {} · {} {} · {:.1}s",
-                  if summary.cancelled {
-                    t(locale, "convert_cancelled")
-                  } else {
-                    t(locale, "convert_finished")
-                  },
-                  t(locale, "convert_success"),
-                  summary.success,
-                  t(locale, "convert_failed"),
-                  summary.failed,
-                  t(locale, "convert_skipped"),
-                  summary.skipped,
-                  summary.elapsed_ms as f32 / 1000.0,
-                ))
+          } else if let (Some(last), false) = (&tool.last, running) {
+            let last_target = TARGET_FORMATS
+              .iter()
+              .find(|(id, _)| *id == last.target_format)
+              .map(|(_, key)| t(locale, key))
+              .unwrap_or("");
+            ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+              ui.text(t(locale, "convert_last"))
                 .font_medium()
+                .text_size(12.0)
                 .text_color(theme.foreground);
-              });
-              if !tool.reveal_targets().is_empty()
-                && ui
-                  .button(t(locale, "convert_open_output"))
-                  .small()
-                  .outline()
-                  .clicked()
+              ui.text(format!(
+                "· {} {} → {last_target} · {} {} · {} {} · {} {} · {:.1}s · {}",
+                last.total,
+                t(locale, "convert_files_unit"),
+                t(locale, "convert_success"),
+                last.success,
+                t(locale, "convert_failed"),
+                last.failed,
+                t(locale, "convert_skipped"),
+                last.skipped,
+                last.elapsed_ms as f32 / 1000.0,
+                last.finished_at
+              ))
+              .text_size(11.5)
+              .text_color(theme.muted_foreground);
+            });
+          }
+          if !tool.run_paths.is_empty() && (running || tool.summary.is_some()) {
+            ui.container(
+              Style::column()
+                .w_fill()
+                .h(104.0)
+                .rounded(6.0)
+                .border(1.0, theme.border.alpha(0.5)),
+            )
+            .children(|ui| {
+              ui.scroll()
+                .w_fill()
+                .h_fill()
+                .p(4.0)
+                .gap(2.0)
+                .children(|ui| {
+                  for path in &tool.run_paths {
+                    let status = tool.statuses.get(path).cloned().unwrap_or_default();
+                    let state = status.state.unwrap_or(FileConvertState::Waiting);
+                    ui.row()
+                      .w_fill()
+                      .h(24.0)
+                      .px(6.0)
+                      .gap(8.0)
+                      .items_center()
+                      .children(|ui| {
+                        let mark = match state {
+                          FileConvertState::Waiting => "•",
+                          FileConvertState::Started => "◌",
+                          FileConvertState::Done => "✓",
+                          FileConvertState::Skipped => "—",
+                          FileConvertState::Failed => "!",
+                          FileConvertState::Cancelled => "×",
+                        };
+                        ui.text(mark)
+                          .mono()
+                          .text_size(11.0)
+                          .text_color(match state {
+                            FileConvertState::Failed => theme.danger,
+                            FileConvertState::Done => theme.success,
+                            _ => theme.muted_foreground,
+                          });
+                        ui.text(file_name(path))
+                          .text_size(11.5)
+                          .text_color(theme.foreground);
+                        ui.spacer();
+                        if state == FileConvertState::Done {
+                          if let Some(output) = &status.output_path {
+                            ui.text(format!("→ {}", file_name(output)))
+                              .text_size(11.0)
+                              .text_color(theme.muted_foreground);
+                          }
+                        } else if let Some(error) = &status.error {
+                          ui.text(one_line(error))
+                            .text_size(11.0)
+                            .text_color(theme.danger);
+                        } else {
+                          ui.text(t(locale, state.label_key()))
+                            .text_size(11.0)
+                            .text_color(theme.muted_foreground);
+                        }
+                      });
+                  }
+                });
+            });
+          }
+          if !running && (tool.last.is_some() || tool.summary.is_some()) {
+            ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+              ui.spacer();
+              if ui
+                .button(t(locale, "convert_open_output"))
+                .small()
+                .outline()
+                .disabled(!can_open_output)
+                .clicked()
               {
                 reveal_clicked = true;
               }
@@ -866,155 +1118,51 @@ pub fn render_convert_dialog(
               {
                 clear_record = true;
               }
-            } else if let (Some(last), false) = (&tool.last, tool.running) {
-              let target_label = TARGET_FORMATS
-                .iter()
-                .find(|(id, _)| *id == last.target_format)
-                .map(|(_, key)| t(locale, key))
-                .unwrap_or("");
-              ui.text(format_args!(
-                "{}: {} {} → {} · {} {} · {} {} · {} {} · {:.1}s · {}",
-                t(locale, "convert_last"),
-                last.total,
-                t(locale, "convert_files_unit"),
-                target_label,
-                t(locale, "convert_success"),
-                last.success,
-                t(locale, "convert_failed"),
-                last.failed,
-                t(locale, "convert_skipped"),
-                last.skipped,
-                last.elapsed_ms as f32 / 1000.0,
-                last.finished_at
-              ))
-              .text_sm()
-              .muted();
-              ui.row().w_fill().gap(6).items_center().children(|ui| {
-                if !tool.reveal_targets().is_empty()
-                  && ui
-                    .button(t(locale, "convert_open_output"))
-                    .small()
-                    .outline()
-                    .clicked()
-                {
-                  reveal_clicked = true;
-                }
-                if ui
-                  .button(t(locale, "convert_clear_record"))
-                  .small()
-                  .outline()
-                  .clicked()
-                {
-                  clear_record = true;
-                }
-              });
-            }
-            if !tool.run_paths.is_empty() && (tool.running || tool.summary.is_some()) {
-              ui.scroll()
-                .w_fill()
-                .h(96.0)
-                .p(6)
-                .gap(3)
-                .rounded(8)
-                .border(1.0, theme.border)
-                .children(|ui| {
-                  for path in &tool.run_paths {
-                    let status = tool.statuses.get(path).cloned().unwrap_or_default();
-                    let state = status.state.unwrap_or(FileConvertState::Waiting);
-                    ui.row().w_fill().gap(6).items_center().children(|ui| {
-                      ui.text(file_name(path))
-                        .text_sm()
-                        .text_color(theme.foreground);
-                      if state == FileConvertState::Done {
-                        if let Some(output) = &status.output_path {
-                          ui.text(format!("→ {}", file_name(output)))
-                            .text_sm()
-                            .muted();
-                        }
-                      } else if let Some(error) = &status.error {
-                        ui.text(one_line(error)).text_sm().text_color(theme.danger);
-                      }
-                      ui.spacer();
-                      ui.text(t(locale, state.label_key()))
-                        .text_sm()
-                        .text_color(match state {
-                          FileConvertState::Failed => theme.danger,
-                          FileConvertState::Done => theme.foreground,
-                          _ => theme.muted_foreground,
-                        });
-                    });
-                  }
-                });
-            }
-          });
-        if std::mem::take(&mut tool.scroll_to_result) {
-          ui.scroll_to_end(&scroll_area);
-        }
-
-        // ---- footer actions ----
-        ui.row().w_fill().gap(8).items_center().children(|ui| {
-          if tool.running {
-            ui.text(format_args!(
-              "{} {} → {}",
-              t(locale, "convert_will_convert"),
-              tool.run_paths.len(),
-              TARGET_FORMATS
-                .iter()
-                .find(|(id, _)| *id == tool.target)
-                .map(|(_, key)| t(locale, key))
-                .unwrap_or("")
-            ))
-            .text_sm()
-            .muted();
-            ui.spacer();
-            if ui
-              .button(t(locale, "convert_cancel"))
-              .danger()
-              .disabled(tool.cancelling)
-              .clicked()
-            {
-              cancel_clicked = true;
-            }
-          } else {
-            ui.text(format_args!(
-              "{} {} {} → {}",
-              t(locale, "convert_will_convert"),
-              tool.supported_count(),
-              t(locale, "convert_files_unit"),
-              TARGET_FORMATS
-                .iter()
-                .find(|(id, _)| *id == tool.target)
-                .map(|(_, key)| t(locale, key))
-                .unwrap_or("")
-            ))
-            .text_sm()
-            .muted();
-            ui.spacer();
-            if ui
-              .button(t(locale, "convert_close"))
-              .small()
-              .outline()
-              .clicked()
-            {
-              close_clicked = true;
-            }
-            let can_start = !tool.scanning
-              && !tool.scan_error.is_some()
-              && tool.supported_count() > 0
-              && !(tool.out_custom && tool.out_dir.trim().is_empty());
-            if ui
-              .button(t(locale, "convert_start"))
-              .primary()
-              .disabled(!can_start)
-              .clicked()
-            {
-              start_clicked = true;
-            }
+            });
           }
         });
+      }
+    },
+    |ui| {
+      ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+        ui.text(footer_note.clone())
+          .text_size(11.0)
+          .text_color(theme.muted_foreground);
+        ui.spacer();
+        if running {
+          if ui
+            .button(t(locale, "convert_cancel"))
+            .danger()
+            .disabled(cancelling)
+            .clicked()
+          {
+            cancel_clicked = true;
+          }
+        } else {
+          if ui
+            .button(t(locale, "convert_close"))
+            .small()
+            .outline()
+            .clicked()
+          {
+            close_clicked = true;
+          }
+          if ui
+            .button(t(locale, "convert_start"))
+            .primary()
+            .disabled(!can_start)
+            .clicked()
+          {
+            start_clicked = true;
+          }
+        }
       });
-    });
+    },
+  );
 
+  if closed {
+    return actions;
+  }
   if add_files {
     let dialog = FileDialog::open_files()
       .title(t(locale, "convert_add_files"))
@@ -1086,10 +1234,6 @@ pub fn render_convert_dialog(
   }
   if close_clicked {
     ui.close_dialog(CONVERT_DIALOG_KEY);
-  }
-  if ui.dialog_dismissed(CONVERT_DIALOG_KEY) {
-    // Closing the dialog does not cancel the running batch (design 077): the
-    // menu keeps showing its timer and reopening restores progress/result.
   }
   actions
 }

@@ -21,9 +21,9 @@
 | 工作区 / 画布 | 14 | ◐ 全出血暖底、22px 点阵、边线无箭头、左下状态纯文字 | 画布工具竖栏、画布菜单、多选条、手势图例、首步引导、输入表节点 |
 | 底部停靠栏 | 11 | ◐ 底色/顶部 2px 强调线/标签药丸/关闭图标/260px | 视口级浮层、最大化、拖拽调高、结果 meta、分支时间线 |
 | 右侧 ViewDock | 8 | ◐ 贴右无卡片 + 1px 左边线 + 40px 图标栏 + 顺序对齐前三项 | AI 面板、拖拽调宽、各面板内部重排 |
-| 简易模式 | 8 | ⏳ | 整页重排（文件头、双卡片、底部运行条） |
+| 简易模式 | 8 | ✅ 整页重排、账本预览表、步骤卡/运行条、导出确认、列右键快捷操作 | 分页/横向列滚动等细节 |
 | 设置对话框 | 11 | ◐ 新增「常规」组（语言/外观），查看菜单功能迁移至此 | 居中模态外壳、9 组目录、8 套主题色、分组卡片、底部浮条 |
-| 工具 / 文件对话框 | 7 | ⏳ | 宽对话框、缺失的批量筛选 / 合并 CSV、卡片分区 |
+| 工具 / 文件对话框 | 7 | ✅ 宽模态外壳、分区卡片、目标格式卡片、7 个工具结构化结果页、批量筛选/合并 CSV | 个别视觉细节微调 |
 | 命令面板 / 编辑器 | 5 | —（M5/M6 已基本对齐） | 目录补充分组、匹配高亮、悬停跟随 |
 
 ---
@@ -183,8 +183,8 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 8.3 | 左：数据预览卡 | `flex-1` 占满剩余高度，`rounded-b-xl`；`SimpleTable` 限列滚动；底部 36px footer：`数据预览 │ N 列 │ 前 M 行（共 K 行）` | 固定 500×276 卡片；`ui.table` 前 16 行；无 footer | ✅ 简易模式预览卡改为占满剩余高度并带页脚统计（列数/预览行数/总行数）；受 CPUI 表格限制未做横向列滚动 |
 | 8.4 | 右：步骤卡 | `min-w-[420px] max-w-[600px] basis-[46%]`，底部 footer：左「按顺序执行」+ 右「+ 添加步骤」；空状态：标题 + 三条建议（搜索/排序/透视，含例子）+「其他操作…」；非空为竖向时间线（左侧竖线、序号、操作名 10.5px、描述 13px、编辑浮层、hover 删除） | 固定高度卡片，标题「步骤」+ 右上「添加步骤」outline 按钮；每行 `01` 徽标 + 过滤表达式输入框 + `ƒx` + 移除按钮；空状态一行文字；无时间线/建议/编辑浮层/描述 | ◐ 简易模式步骤卡已重排：空状态引导、步骤行卡片（序号/名称/参数胶囊/编辑/移除）、底部「按顺序执行」+「添加步骤」footer 已实现；React 的竖向时间线与描述细节仍简化 |
 | 8.5 | 底部运行条 | 卡片外 52px 圆角条：左 运行/导出状态文案（运行中 amber 旋转点 + 计时 / 导出到路径），右 `运行并导出` 主按钮 32px 高（禁用时透明描边灰字） | 运行并导出按钮在右卡底部；状态文字在左 | ✅ 简易模式底部新增卡片外圆角运行条：左侧状态/运行计时/导出状态文案 + spinner，右侧主按钮「运行并导出」（运行中 loading/禁用） |
-| 8.6 | 导出确认 | `SimpleExportDialog` 命名/保存位置 | CPUI 运行成功后直接打开系统保存对话框（`auto_export_tab` → `export-csv`） | ⏳ 交互路径不同 |
-| 8.7 | 列右键快捷操作 | 预览表列头右键（筛选空/非空等，与高级画布共用 `QuickActionDialog`） | 无 | ⏳ |
+| 8.6 | 导出确认 | `SimpleExportDialog` 380px 卡片：格式分段 CSV / Excel (.xlsx)；仅 CSV 显示分隔符下拉（`,` `;` Tab `|` `^`）；保存位置只读显示文件名（源目录）并提示「保存到源文件所在目录」；取消 / 运行并导出 | 原 CPUI 运行成功后直接打开系统保存对话框（`auto_export_tab` → `export-csv`） | ✅ 新增 `SimpleExportDialogState` + `render_simple_export_dialog`：格式分段切换只替换 `.csv/.xlsx` 扩展名；`build_simple_export_path` 生成 `<源目录>/<base>_easycsv_<stamp>.<ext>`；提交后先运行管道，成功由后台 `export_simple_result` 写出（CSV `reserialize_csv_delimiter`、XLSX `csv_to_xlsx`），底部状态显示「已导出到 …」；实机验证 XLSX 与分号 CSV 文件落盘 |
+| 8.7 | 列右键快捷操作 | 预览表列头右键，与高级画布共用快捷动作语义（空/非空筛选、填充、去重、选列、删列、复制） | 无 | ✅ `render_simple_preview_table` 列头右键自绘 208px 菜单：仅保留空值 / 排除空值 / 向下填充空值 / 按此列去重 / 复制列名 / 复制该列数据 / 删除此列 / 仅保留此列；动作生成 `search(empty/non-empty)`、`blank`、`dedup`、`drop`、`select` 命令步骤进入简易链（步骤卡显示「表格操作」与参数摘要），实机验证菜单、排除空值、仅保留此列与删除步骤 |
 | 8.8 | 模式切换 | 点 `Easy Csv` 切换并 Toast；简易模式隐藏命令栏/底部面板/ViewDock，状态栏仍显示 xan | 已做模式切换与标题栏折叠（M6 第三刀）；Toast 本轮补上 | ◐ 8.8 已对齐 |
 
 ---
@@ -215,13 +215,13 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 
 | # | 项 | Tauri v0.8.10 | CPUI 当前 | 状态 |
 |---|---|---|---|---|
-| 10.1 | 对话框外壳 | 自绘居中面板：`bg-card border border-border/50 rounded-lg shadow-xl w-full max-w-3xl h-[85vh] max-h-[720px]`（格式转换）；其他工具 480–720 宽 | CPUI `ui.dialog(...).title(...)` 默认居中对话框，宽度由 CPUI 决定 | ⏳ 宽对话框/高度约束需按 CPUI dialog 能力重新设定 |
-| 10.2 | 分区卡片 | 表单分段 `rounded-lg border border-border/50 p-3 space-y-2.5` | CPUI 顺序排列表单行，少见分区卡片 | ⏳ |
-| 10.3 | 目标格式列表 | 9 项目标格式主列表（图标 + 名称 + 描述 + 选中描边） | 已有 9 项目标格式（列表/下拉形态不同） | ◐ 功能对齐，呈现不同 |
-| 10.4 | 文件/文件夹选择 | 顶部源列表 + 添加文件/添加文件夹按钮 + 递归/排除选项 | 已对齐（M4 第一刀） | ◐ 样式未重排 |
-| 10.5 | 进度/结果 | 逐文件状态列表 + 进度条 + 汇总 + 打开输出目录/清除记录 | 已对齐 | ◐ 样式未重排 |
-| 10.6 | 其余 7 个文件工具 | 各有独立表格化结果页（统计条/分栏/对比表等），统一 480px 宽 | 统一 480px 滚动对话框 + 通用结果区 | ⏳ 各工具结果面板未逐一对齐 |
-| 10.7 | 缺失入口 | 批量筛选（BatchSearchDialog，701 行）、合并 CSV（CatCsvDialog，796 行） | 无 | ✅ 已迁移「批量筛选」「合并 CSV」（`tools/batch_cat.rs`，真实 xan 冒烟测试）；采用统一表单对话框，未复刻 React 的分区卡片/取消进度/历史结果卡 |
+| 10.1 | 对话框外壳 | 自绘居中面板：`bg-card border border-border/50 rounded-lg shadow-xl w-full max-w-3xl h-[85vh] max-h-[720px]`（格式转换）；其余工具 `max-w-4xl`(896) 或 `max-w-3xl`(720) × `85vh` | CPUI `ui.dialog(...).title(...)` 默认居中对话框，宽度由 CPUI 决定（约 480 上限） | ✅ 新增 `tools/modal.rs::tool_modal`：自绘绝对定位浮层 + 20% 前景遮罩 + 圆角 8 面板（46px muted 头部 + 关闭 X tooltip、滚动 body、footer）；每帧 `ui.open_dialog(key)` 保活，Esc/遮罩/关闭可退出（运行中不可关闭）；格式转换/CatCsv 720 宽，其余 7 工具 + 批量筛选 896 宽，统一 85vh / max 720 |
+| 10.2 | 分区卡片 | 表单分段 `rounded-lg border border-border/50 p-3 space-y-2.5` | CPUI 顺序排列表单行，少见分区卡片 | ✅ 新增 `tool_section`（圆角 8 + `border/50` + 可选编号圆标）与 `stat_cells`；格式转换 3 个编号分区，其余 7 工具 + 批量筛选 + 合并 CSV 表单均按输入/规则/输出重排为编号分区卡片 |
+| 10.3 | 目标格式列表 | 9 项目标格式主列表（图标 + 名称 + 描述 + 选中描边） | 已有 9 项目标格式（列表/下拉形态不同） | ◐ 改为 5 列 radio 卡片网格（2 行，名称 + 扩展名，选中 accent 描边/浅底）；未逐项加图标与描述 |
+| 10.4 | 文件/文件夹选择 | 顶部源列表 + 添加文件/添加文件夹按钮 + 递归/排除选项 | 已对齐（M4 第一刀） | ✅ 源列表放入编号分区卡片（添加文件/添加文件夹、含子文件夹、清空、逐项 ×），与输出位置分区分离 |
+| 10.5 | 进度/结果 | 逐文件状态列表 + 进度条 + 汇总 + 打开输出目录/清除记录 | 已对齐 | ✅ 结果卡改为 spinner/进度、汇总、逐文件状态符号、打开输出/清除记录；footer 状态提示 + 取消/关闭/开始 |
+| 10.6 | 其余 7 个文件工具 | 各有独立表格化结果页（统计条/分栏/对比表等），统一 480px 宽 | 统一 480px 滚动对话框 + 通用结果区 | ✅ 新增 `tools/simple_ui.rs`：合并工作簿 4 统计格 + 表头/输出列表/警告；分离好/坏行 4 格 + good/bad 路径；按行拆分 4 格 + 输出目录/样例；编码徽章 + 读取写入/耗时/输出 3 格 + 路径；清洗 3 格 + 未闭合引号警告 + 路径；按组枚举 4 格 + 路径；CSV 对比结果整页（A↔B 徽章、图例统计、gutter 等宽 diff 表、相同行折叠、新增/缺失/修改行、changed 列高亮、编辑对比设置回表单）；各结果卡带打开位置/清除结果；均实机运行验证 |
+| 10.7 | 缺失入口 | 批量筛选（BatchSearchDialog，701 行）、合并 CSV（CatCsvDialog，796 行） | 无 | ✅ 已迁移「批量筛选」「合并 CSV」（`tools/batch_cat.rs`，真实 xan 冒烟测试）；本轮接入宽模态分区表单，结果沿用多行文本结果卡（含清除结果），批量筛选 896 宽 / 合并 CSV 720 宽 |
 
 ---
 
@@ -715,11 +715,23 @@ v0.8.10 的设计体系是**中性页面 + 暖纸画布**：页面/卡片是纯�
 | 修复 | ① 设置对话框为 drawn-out absolute overlay，CPUI 会按帧清理 dialog key 导致打开约 2 帧后消失（表现为 AI 面板「打开设置」按钮无响应）；改为每帧刷新 `ui.open_dialog(SETTINGS_DIALOG_KEY)`，并把 AI 面板的打开设置延迟到下一帧设置渲染前执行。② `settings.rs` 左侧目录误用 `.fill()` 横向拉伸到 345px 挤压右列（API Key 说明竖排换行）；改为固定 176px + `h_fill()`。③ AI 会话覆盖层 `muted/30` 半透明透出底部标题，改为不透明 `muted`。 |
 | 验证 | `cargo test --offline -p easycsv-app` **82 passed**；实机全流程验收：AI 面板无 Key/有 Key 发送与会话列表、设置 AI 布局与 API Key 未保存/保存状态、插件清单与下载前缀、执行历史搜索外展开/新记录预览/旧记录回退、关闭设置再打开正常。测试结束后已恢复 `target/debug/data/config.db` 备份并确认 `ai_api_keys` 为空。 |
 
+**第六十一轮（文件工具 / 简易导出：宽对话框、分区卡片、结构化结果页、导出确认与列右键，2026-12-28）**
+
+| 范围 | 落地内容 |
+|---|---|
+| 共享宽模态 | 新增 `crates/app/src/tools/modal.rs`：`tool_modal`（`ui.stack().absolute().inset(0)` + 20% 遮罩 + 居中圆角 8 面板、46px muted 头部 + 关闭 X、滚动 body、footer、每帧 `ui.open_dialog(key)` 保活、Esc/遮罩/关闭且可关闭时退出）、`tool_section`（圆角 8 + `border/50` + 编号圆标）、`stat_cells`（四列 muted 统计格）与数量/字节/耗时格式化辅助；格式转换 720px，其余工具 896px，CatCsv 720px，统一 85vh / max 720。 |
+| 格式转换对话框 | `tools/convert.rs::render_convert_dialog` 全量换装：3 个编号分区卡片（源文件列表高 132 / 5 列目标格式 radio 卡片 / 输出位置 radio + 自定义目录输入）、进度/结果卡（spinner 进度、汇总、逐文件状态符号、打开输出/清除记录）与 footer 取消/关闭/开始；保留原扫描、文件/文件夹选择、目标切换、取消、打开位置、历史记录逻辑。 |
+| 7 个工具结构化结果页 | 新增 `tools/simple_ui.rs`（约 1900 行），`tools/simple.rs` 引入 `SimpleToolOutcome` 结构化枚举并把旧 480px renderer 委托给新 sheet；`tools/simple_ui.rs` 重排 MergeExcel（工作簿/工作表与对齐/输出）、Separate（输入/分列规则/输出位置）、SplitLines（输入/拆分规则/输出位置）、Encoding（输入/编码/输出文件）、CsvDiff（选择文件/对比规则）、Clean（输入输出/清洗规则两列复选）、GroupEnum（输入/分组与序号/输出位置）、BatchSearch（输入/筛选条件/输出目录）、CatCsv（来源/输出）表单；结果卡按类型呈现：Merge 4 格+表头列+多输出/警告；Separate 4 格+good/bad 路径；SplitLines 4 格+输出目录与样例列表；Encoding 编码徽章+读取写入/耗时/输出 3 格+路径；Clean 3 格+未闭合引号警告+路径；GroupEnum 4 格+路径；CsvDiff 完成后整页切为 A↔B 徽章、图例统计、gutter 等宽 diff 表（equal 折叠行、added/removed/modified 行、changed 列高亮）、编辑对比设置回表单；结果卡带打开位置/清除结果。 |
+| `SimpleExportDialog` | `workbench/render.rs::render_simple_export_dialog`：380px 卡片 + 20% 遮罩，CSV/Excel (.xlsx) 分段（切换替换 `.csv/.xlsx` 扩展名），CSV 分隔符下拉（`,` `;` Tab `|` `^`），只读文件名 + 保存到源文件所在目录提示，取消/运行并导出；`build_simple_export_path` = `<源目录>/<base>_easycsv_<stamp>.<ext>`；`app.rs` 新增 `simple_export` / `pending_simple_export`，提交后先 `start_run`，成功后调用 `TaskEngine::export_simple_result`：CSV 经 `reserialize_csv_delimiter` 按目标分隔符重写，XLSX 在系统临时目录写 CSV 后调用 `csv_to_xlsx` 再把结果移动到目标；`SimpleExportFinished` 更新 tab 导出状态为「已导出到 …」或 `run_error`。 |
+| 简易预览表与列右键 | `render_simple_preview_table` 账本式预览（`#` gutter 38px、32px 表头/34px 行、数值右对齐、空值 12×1 短横线、行分隔线、最多 16 行）；列头右键打开 208px 快捷菜单：仅保留空值 / 排除空值 / 向下填充空值 / 按此列去重 / 复制列名 / 复制该列数据 / 删除此列 / 仅保留此列；动作分别生成 `search(select, empty)`、`search(select, non-empty)`、`blank(select)`、`dedup(select)`、`drop(selection)`、`select(selection)` 命令步骤并插入简易线性链（`FlowState::simple_steps/add_simple_command/remove_simple_step`，`ensure_simple_chain` 覆盖 Filter + Command），步骤卡显示「表格操作」、节点标题与参数摘要（`--flag` / `name=value`）；复制动作用 `ui.copy_text`。 |
+| 修复 | ① `tool_modal` 关闭按钮 `.icon_only()` 缺 `.tooltip` 触发 CPUI `icon-only button needs a tooltip` panic（点击格式转换首帧退出）→ `tool_modal` 增加 `locale`，使用 `t(locale, "header_close")`。② `reserialize_csv_delimiter` 原先先 `trim()` 导致实际 Tab 字符被清空后回落逗号 → 按 `\t`/`\\t`/Tab 先判定、再单字节判断，并补 2 个单测。③ 格式转换首个 sheet 提示缺 i18n key 显示「?」→ 使用内联 `tr` 文案。④ 分离结果第 4 格分隔符原固定「—」→ 读取当前输入分隔符（Tab 显示 Tab）；CSV 对比结果态隐藏 footer「运行」按钮。 |
+| 验证 | `cargo test --offline -p easycsv-app` **83 passed**；`cargo test --offline -p easycsv-core` **242 passed**（含 `reserialize_csv_delimiter` 新增 2 测）。实机验收：简易预览表列头右键、排除空值 / 仅保留此列生成命令步骤、删除步骤；`SimpleExportDialog` Excel 导出文件落盘（11446 字节）与 CSV 分号导出（排除空值后内容 `日期;地区;品类;金额;数量`）；格式转换及 9 个文件工具宽对话框逐个打开；MergeExcel（2 工作簿→430 行 XLSX）、Separate（219 好行输出）、SplitLines（11 文件 219 行）、Encoding（utf-8→gbk 7.7KB→6.9KB）、CsvDiff（diff 表+图例）、CleanChars（3 格统计）、GroupEnum（219 行/6 组）结果页实机检查。 |
+
 **已知取舍 / 遗留（第五轮后，P2 剩余）**
 
 1. 多分支细节收尾：按标签页分组的运行菜单与并发提示、运行面板分支时间线与每分支重跑/取消、分支页签显示分支行数与小步骤链；
 2. 设置分组滚动联动等细节；
-3. 输入节点列头右键与改名；简易模式列右键操作；命令面板非连续子序列模糊命中高亮；手势提示键帽绘制；
+3. 输入节点列头右键与改名；命令面板非连续子序列模糊命中高亮；手势提示键帽绘制；
 4. 视图面板内部（版本控制当前版本标记/标签/重命名/清空、数据概览排序/唯一值/示例统计）、管道变量添加/删除；AI 面板已在第六十轮完成，但真实联网对话/命令执行与插件实际安装下载仍待有网环境实机复验。
 
 ---

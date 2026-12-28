@@ -1,12 +1,73 @@
 //! M3 workbench UI: result/log/run bottom dock and simple-mode work surface.
 
-use cpui::{Align, CursorIcon, IconName, Style, TableColumn, Ui};
+use cpui::{Align, CursorIcon, IconName, Key, Style, TableColumn, Theme, Ui};
 
+use crate::flow::model::NodeKind;
 use crate::flow::NodeId;
-use crate::i18n::{Locale, t};
+use crate::i18n::{Locale, t, tr};
 use crate::workbench::{
-  DockTab, HistoryRecord, LogFilter, LogLevel, OutputSummary, Workbench, one_line,
+  DockTab, HistoryRecord, LogFilter, LogLevel, OutputSummary, SimpleColumnMenu, Workbench,
+  one_line,
 };
+
+/// State of the simple-mode export confirmation (`SimpleExportDialog`).
+#[derive(Clone, Debug)]
+pub struct SimpleExportDialogState {
+  pub tab_id: String,
+  pub format: String,
+  pub delimiter: String,
+  pub path: String,
+}
+
+pub enum SimpleExportDialogResult {
+  None,
+  Cancel,
+  Submit {
+    format: String,
+    delimiter: String,
+    path: String,
+  },
+}
+
+/// `<source dir><base>_easycsv_<stamp>.<ext>` — the export always lands beside
+/// the source file (v0.8.10 `buildExportPath`).
+pub fn build_simple_export_path(
+  input_file: &str,
+  file_name: &str,
+  format: &str,
+  stamp: &str,
+) -> String {
+  let source = input_file.trim();
+  let sep = source.rfind(['/', '\\']);
+  let directory = sep.map(|index| &source[..=index]).unwrap_or("");
+  let name = std::path::Path::new(file_name.trim())
+    .file_stem()
+    .and_then(|stem| stem.to_str())
+    .filter(|stem| !stem.is_empty())
+    .unwrap_or("result");
+  let extension = if format == "xlsx" { "xlsx" } else { "csv" };
+  format!("{directory}{name}_easycsv_{stamp}.{extension}")
+}
+
+fn replace_simple_export_ext(path: &str, format: &str) -> String {
+  let next = if format == "xlsx" { "xlsx" } else { "csv" };
+  let path_ref = std::path::Path::new(path);
+  let has_known_ext = path_ref
+    .extension()
+    .and_then(|ext| ext.to_str())
+    .is_some_and(|ext| ext.eq_ignore_ascii_case("csv") || ext.eq_ignore_ascii_case("xlsx"));
+  if has_known_ext {
+    path_ref.with_extension(next).display().to_string()
+  } else {
+    path.to_string()
+  }
+}
+
+fn export_file_name(path: &str) -> String {
+  let sep = path.rfind(['/', '\\']);
+  sep.map(|index| path[index + 1..].to_string())
+    .unwrap_or_else(|| path.to_string())
+}
 
 pub fn render_table(ui: &mut Ui<'_>, headers: &[String], rows: &[Vec<String>], locale: Locale) {
   let numeric: Vec<bool> = headers
@@ -839,7 +900,9 @@ fn render_runs(ui: &mut Ui<'_>, history: &[HistoryRecord], locale: Locale) -> bo
 
 #[derive(Default)]
 pub struct SimpleActions {
-  pub run_export: bool,
+  /// Open `SimpleExportDialog` (the "Run & export" action always confirms the
+  /// format / delimiter / path first, matching v0.8.10).
+  pub open_export: bool,
   pub open_expression: Option<NodeId>,
   pub open_file: bool,
 }
@@ -865,10 +928,14 @@ pub fn render_simple(
   let theme = ui.theme().clone();
   let dark = crate::theme::is_dark(&theme);
   let canvas = crate::theme::canvas(&theme);
-  let filter_count = wb.tabs[tab_idx].flow.filter_nodes().len();
+  let filter_count = wb.tabs[tab_idx].flow.simple_steps().len();
 
-  ui.container(Style::column().w_fill().fill().bg(canvas).gap(6.0))
-    .children(|ui| {
+  let mut menu_trigger: Option<SimpleColumnMenu> = None;
+  let mut menu_action: Option<(&'static str, usize)> = None;
+  ui.stack().w_fill().fill().children(|ui| {
+    let ((), root_resp) = ui
+      .container(Style::column().w_fill().fill().bg(canvas).gap(6.0))
+      .children_with_response(|ui| {
       ui.container(
         Style::column()
           .w_fill()
@@ -943,7 +1010,11 @@ pub fn render_simple(
             .overflow_hidden()
             .children(|ui| {
               ui.container(Style::column().w_fill().fill().p(4.0)).children(|ui| {
-                render_table(ui, &csv.headers, &csv.rows, locale);
+                if let Some(trigger) =
+                  render_simple_preview_table(ui, &theme, &csv.headers, &csv.rows, locale)
+                {
+                  menu_trigger = Some(trigger);
+                }
               });
               ui.container(
                 Style::row()
@@ -1005,8 +1076,8 @@ pub fn render_simple(
             .overflow_hidden()
             .children(|ui| {
               ui.container(Style::column().w_fill().fill()).children(|ui| {
-                let filters = tab.flow.filter_nodes();
-                if filters.is_empty() {
+                let steps = tab.flow.simple_steps();
+                if steps.is_empty() {
                   ui.container(
                     Style::column()
                       .w_fill()
@@ -1057,7 +1128,10 @@ pub fn render_simple(
                     .p(12.0)
                     .gap(8.0)
                     .children(|ui| {
-                      for (index, (id, expression)) in filters.iter().enumerate() {
+                      for (index, step_id) in steps.iter().enumerate() {
+                        let Some(node) = tab.flow.nodes.iter().find(|node| node.id == *step_id).cloned() else {
+                          continue;
+                        };
                         ui.container(
                           Style::row()
                             .w_fill()
@@ -1080,55 +1154,88 @@ pub fn render_simple(
                               .text_size(10.5)
                               .text_color(theme.muted_foreground);
                           });
-                          ui.container(
-                            Style::column()
-                              .w_fill()
-                              .gap(4.0),
-                          )
-                          .children(|ui| {
-                            ui.text(t(locale, "simple_op_search"))
-                              .font_medium()
-                              .text_size(10.5)
-                              .text_color(theme.muted_foreground);
-                            let mut value = expression.clone();
-                            let highlights =
-                              crate::expression::highlight_ranges(&value, &theme);
-                            let mut input = ui
-                              .text_input(&mut value)
-                              .placeholder(t(locale, "filter_placeholder"))
-                              .w_fill()
-                              .disabled(running);
-                            for (range, color) in highlights {
-                              input = input.highlight(range, color);
-                            }
-                            let resp = input.response();
-                            if resp.changed() && &value != expression {
-                              edits.push((*id, value));
-                            }
-                            if resp.submitted() {
-                              actions.run_export = true;
-                            }
-                            ui.row().gap(4.0).items_center().children(|ui| {
-                              if ui
-                                .button("ƒx")
-                                .small()
-                                .ghost()
-                                .disabled(running)
-                                .clicked()
-                              {
-                                actions.open_expression = Some(*id);
+                          ui.container(Style::column().w_fill().gap(4.0)).children(|ui| {
+                            if node.kind == NodeKind::Filter {
+                              ui.text(t(locale, "simple_op_search"))
+                                .font_medium()
+                                .text_size(10.5)
+                                .text_color(theme.muted_foreground);
+                              let mut value = node.expression.clone();
+                              let highlights = crate::expression::highlight_ranges(&value, &theme);
+                              let mut input = ui
+                                .text_input(&mut value)
+                                .placeholder(t(locale, "filter_placeholder"))
+                                .w_fill()
+                                .disabled(running);
+                              for (range, color) in highlights {
+                                input = input.highlight(range, color);
                               }
-                              ui.spacer();
-                              if ui
-                                .button(t(locale, "simple_remove"))
-                                .small()
-                                .ghost()
-                                .disabled(running)
-                                .clicked()
-                              {
-                                remove_id = Some(*id);
+                              let resp = input.response();
+                              if resp.changed() && &value != &node.expression {
+                                edits.push((node.id, value));
                               }
-                            });
+                              if resp.submitted() {
+                                actions.open_export = true;
+                              }
+                              ui.row().gap(4.0).items_center().children(|ui| {
+                                if ui
+                                  .button("ƒx")
+                                  .small()
+                                  .ghost()
+                                  .disabled(running)
+                                  .clicked()
+                                {
+                                  actions.open_expression = Some(node.id);
+                                }
+                                ui.spacer();
+                                if ui
+                                  .button(t(locale, "simple_remove"))
+                                  .small()
+                                  .ghost()
+                                  .disabled(running)
+                                  .clicked()
+                                {
+                                  remove_id = Some(node.id);
+                                }
+                              });
+                            } else {
+                              ui.text(tr(locale, "表格操作", "Table action"))
+                                .font_medium()
+                                .text_size(10.5)
+                                .text_color(theme.muted_foreground);
+                              ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                                ui.text(node.display_title())
+                                  .font_medium()
+                                  .text_size(13.0)
+                                  .text_color(theme.foreground);
+                                ui.spacer();
+                                if ui
+                                  .button(t(locale, "simple_remove"))
+                                  .small()
+                                  .ghost()
+                                  .disabled(running)
+                                  .clicked()
+                                {
+                                  remove_id = Some(node.id);
+                                }
+                              });
+                              let mut parts: Vec<String> = Vec::new();
+                              for (name, value) in &node.params {
+                                if value.is_empty() {
+                                  continue;
+                                }
+                                if value == "true" {
+                                  parts.push(format!("--{name}"));
+                                } else {
+                                  parts.push(format!("{name}={}", one_line(value)));
+                                }
+                              }
+                              if !parts.is_empty() {
+                                ui.text(parts.join(" · "))
+                                  .text_size(11.0)
+                                  .text_color(theme.muted_foreground);
+                              }
+                            }
                           });
                         });
                       }
@@ -1280,21 +1387,625 @@ pub fn render_simple(
             .disabled(running || filter_count == 0)
             .clicked()
           {
-            actions.run_export = true;
+            actions.open_export = true;
           }
         });
       });
     });
+    let root_rect = root_resp.rect();
+    if let Some(trigger) = menu_trigger {
+      wb.simple_column_menu = Some(trigger);
+    }
+    if let Some(menu) = wb.simple_column_menu {
+      let header_len = wb.tabs[tab_idx]
+        .file
+        .as_ref()
+        .map(|file| file.data.headers.len())
+        .unwrap_or(0);
+      if menu.col >= header_len {
+        wb.simple_column_menu = None;
+      } else {
+        let menu_w = 208.0;
+        let menu_h = 24.0 + 8.0 * 26.0 + 3.0 * 7.0 + 8.0;
+        let mx = (menu.x - root_rect.x).clamp(4.0, (root_rect.w - menu_w - 4.0).max(4.0));
+        let my = (menu.y - root_rect.y).clamp(4.0, (root_rect.h - menu_h - 4.0).max(4.0));
+        ui.container(
+          Style::column()
+            .absolute()
+            .left(mx)
+            .top(my)
+            .w(menu_w)
+            .p(4.0)
+            .gap(0.0)
+            .rounded(8.0)
+            .bg(theme.surface)
+            .border(1.0, theme.border)
+            .shadow(18.0, 8.0, theme.foreground.alpha(0.18)),
+        )
+        .children(|ui| {
+          ui.container(
+            Style::row()
+              .w_fill()
+              .h(24.0)
+              .px(8.0)
+              .items_center(),
+          )
+          .children(|ui| {
+            ui.text(tr(locale, "快捷操作", "Quick actions"))
+              .font_medium()
+              .text_size(11.0)
+              .text_color(theme.muted_foreground);
+          });
+          for (kind, label) in [
+            ("empty", tr(locale, "仅保留空值", "Keep empty rows")),
+            ("non-empty", tr(locale, "排除空值", "Exclude empty rows")),
+            ("blank", tr(locale, "向下填充空值", "Fill blanks down")),
+          ] {
+            if simple_menu_item(ui, &theme, label) {
+              menu_action = Some((kind, menu.col));
+            }
+          }
+          simple_menu_sep(ui, &theme);
+          if simple_menu_item(ui, &theme, tr(locale, "按此列去重", "Deduplicate by column")) {
+            menu_action = Some(("dedup", menu.col));
+          }
+          simple_menu_sep(ui, &theme);
+          for (kind, label) in [
+            ("copy-name", tr(locale, "复制列名", "Copy column name")),
+            ("copy-column", tr(locale, "复制该列数据", "Copy column values")),
+          ] {
+            if simple_menu_item(ui, &theme, label) {
+              menu_action = Some((kind, menu.col));
+            }
+          }
+          simple_menu_sep(ui, &theme);
+          for (kind, label) in [
+            ("drop", tr(locale, "删除此列", "Delete column")),
+            ("keep", tr(locale, "仅保留此列", "Keep only this column")),
+          ] {
+            if simple_menu_item(ui, &theme, label) {
+              menu_action = Some((kind, menu.col));
+            }
+          }
+        });
+        if menu_action.is_none() && ui.input().pressed {
+          if let Some((px, py)) = ui.input().pointer {
+            let inside = px >= root_rect.x + mx
+              && px <= root_rect.x + mx + menu_w
+              && py >= root_rect.y + my
+              && py <= root_rect.y + my + menu_h;
+            if !inside {
+              wb.simple_column_menu = None;
+            }
+          }
+        }
+        if ui.input().keys.contains(&Key::Escape) {
+          wb.simple_column_menu = None;
+        }
+      }
+    }
+  });
+
+  if let Some((kind, col)) = menu_action {
+    wb.simple_column_menu = None;
+    let (header, values) = {
+      let data = wb.tabs[tab_idx].file.as_ref().map(|file| &file.data);
+      let header = data
+        .and_then(|data| data.headers.get(col))
+        .cloned()
+        .unwrap_or_default();
+      let values = data
+        .map(|data| {
+          data
+            .rows
+            .iter()
+            .filter_map(|row| row.get(col).cloned())
+            .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+      (header, values)
+    };
+    if kind == "copy-name" {
+      ui.copy_text(header);
+    } else if kind == "copy-column" {
+      ui.copy_text(values.join("\n"));
+    } else if !header.is_empty() {
+      let flow = &mut wb.tabs[tab_idx].flow;
+      match kind {
+        "empty" => {
+          let label = format!("{} · {header}", tr(locale, "仅保留空值", "Keep empty rows"));
+          flow.add_simple_command(
+            "search",
+            &[("select", header.clone()), ("empty", "true".to_string())],
+            &label,
+          );
+        }
+        "non-empty" => {
+          let label = format!("{} · {header}", tr(locale, "排除空值", "Exclude empty rows"));
+          flow.add_simple_command(
+            "search",
+            &[
+              ("select", header.clone()),
+              ("non-empty", "true".to_string()),
+            ],
+            &label,
+          );
+        }
+        "blank" => {
+          let label = format!("{} · {header}", tr(locale, "向下填充空值", "Fill blanks down"));
+          flow.add_simple_command("blank", &[("select", header.clone())], &label);
+        }
+        "dedup" => {
+          let label = format!("{} · {header}", tr(locale, "按此列去重", "Deduplicate by column"));
+          flow.add_simple_command("dedup", &[("select", header.clone())], &label);
+        }
+        "drop" => {
+          let label = format!("{} · {header}", tr(locale, "删除此列", "Delete column"));
+          flow.add_simple_command("drop", &[("selection", header.clone())], &label);
+        }
+        "keep" => {
+          let label = format!("{} · {header}", tr(locale, "仅保留此列", "Keep only this column"));
+          flow.add_simple_command("select", &[("selection", header.clone())], &label);
+        }
+        _ => {}
+      }
+    }
+  }
 
   let tab = &mut wb.tabs[tab_idx];
   for (id, value) in edits {
     tab.flow.set_filter_expression(id, value);
   }
   if let Some(id) = remove_id {
-    tab.flow.remove_simple_filter(id);
+    tab.flow.remove_simple_step(id);
   }
   if add_step {
     tab.flow.add_simple_filter();
   }
   tab.flow.take_changed()
+}
+
+fn truncate_cell(text: &str, max_chars: usize) -> String {
+  if text.chars().count() <= max_chars {
+    text.to_string()
+  } else {
+    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
+    out.push('…');
+    out
+  }
+}
+
+/// Simple-mode ledger preview table (`SimpleTable`): `#` gutter + header cells,
+/// 34px rows, hairline separators, numeric right alignment, empty cells as a
+/// short hairline. The header cells are hit-tested for right-click so the
+/// caller can open the column quick-action menu.
+fn render_simple_preview_table(
+  ui: &mut Ui<'_>,
+  theme: &Theme,
+  headers: &[String],
+  rows: &[Vec<String>],
+  locale: Locale,
+) -> Option<SimpleColumnMenu> {
+  let mut menu = None;
+  if headers.is_empty() {
+    ui.container(
+      Style::row()
+        .w_fill()
+        .h_fill()
+        .items_center()
+        .justify_center(),
+    )
+    .children(|ui| {
+      ui.text(tr(locale, "暂无数据", "No data"))
+        .text_size(11.5)
+        .text_color(theme.muted_foreground);
+    });
+    return None;
+  }
+  let numeric: Vec<bool> = headers
+    .iter()
+    .enumerate()
+    .map(|(column, _)| {
+      let mut any = false;
+      for row in rows.iter().take(200) {
+        let value = row.get(column).map(|cell| cell.trim()).unwrap_or("");
+        if value.is_empty() {
+          continue;
+        }
+        if value.parse::<f64>().is_err() {
+          return false;
+        }
+        any = true;
+      }
+      any
+    })
+    .collect();
+  let window = ui.window_size();
+  let available = (window.0 - 24.0 - 480.0 - 4.0 - 8.0).max(240.0);
+  let gutter = 38.0;
+  let col_w = ((available - gutter) / headers.len() as f32).max(84.0);
+  let max_chars = ((col_w - 16.0) / 7.5).max(5.0) as usize;
+
+  ui.container(Style::row().w_fill().h(32.0).items_center()).children(|ui| {
+    ui.container(
+      Style::row()
+        .w(gutter)
+        .h(32.0)
+        .px(8.0)
+        .justify_end()
+        .items_center(),
+    )
+    .children(|ui| {
+      ui.text("#")
+        .mono()
+        .text_size(9.5)
+        .text_color(theme.muted_foreground.alpha(0.60));
+    });
+    for (index, header) in headers.iter().enumerate() {
+      let is_numeric = numeric.get(index).copied().unwrap_or(false);
+      let mut header_style = Style::row()
+        .w(col_w)
+        .h(32.0)
+        .px(10.0)
+        .items_center()
+        .bg(theme.surface);
+      if is_numeric {
+        header_style = header_style.justify_end();
+      }
+      let ((), resp) = ui
+        .container(header_style)
+        .children_with_response(|ui| {
+          ui.text(truncate_cell(header, max_chars))
+            .font_medium()
+            .text_size(10.5)
+            .text_color(theme.muted_foreground);
+        });
+      if ui.input().secondary {
+        if let Some((px, py)) = ui.input().pointer {
+          let rect = resp.rect();
+          if px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h
+          {
+            menu = Some(SimpleColumnMenu {
+              col: index,
+              x: px,
+              y: py,
+            });
+          }
+        }
+      }
+    }
+  });
+  ui.container(
+    Style::row()
+      .w_fill()
+      .h(1.0)
+      .bg(theme.border.alpha(0.55)),
+  )
+  .children(|_| {});
+  ui.scroll().w_fill().fill().children(|ui| {
+    for (row_index, row) in rows.iter().take(16).enumerate() {
+      ui.container(Style::row().w_fill().h(34.0).items_center()).children(|ui| {
+        ui.container(
+          Style::row()
+            .w(gutter)
+            .h(34.0)
+            .px(8.0)
+            .justify_end()
+            .items_center(),
+        )
+        .children(|ui| {
+          ui.text((row_index + 1).to_string())
+            .mono()
+            .tabular_nums(true)
+            .text_size(9.5)
+            .text_color(theme.muted_foreground.alpha(0.50));
+        });
+        for (column, _) in headers.iter().enumerate() {
+          let raw = row.get(column).cloned().unwrap_or_default();
+          let is_numeric = numeric.get(column).copied().unwrap_or(false);
+          let empty = raw.trim().is_empty();
+          let mut cell = ui.container(
+            Style::row()
+              .w(col_w)
+              .h(34.0)
+              .px(10.0)
+              .items_center(),
+          );
+          if is_numeric {
+            cell = cell.justify_end();
+          }
+          cell.children(|ui| {
+            if empty {
+              ui.container(
+                Style::row()
+                  .w(12.0)
+                  .h(1.0)
+                  .bg(theme.foreground.alpha(0.25)),
+              )
+              .children(|_| {});
+            } else if is_numeric {
+              ui.text(truncate_cell(&raw, max_chars + 2))
+                .mono()
+                .tabular_nums(true)
+                .text_size(11.0)
+                .text_color(theme.foreground);
+            } else {
+              ui.text(truncate_cell(&raw, max_chars))
+                .text_size(12.0)
+                .text_color(theme.foreground);
+            }
+          });
+        }
+      });
+      ui.container(
+        Style::row()
+          .w_fill()
+          .h(1.0)
+          .bg(theme.border.alpha(0.30)),
+      )
+      .children(|_| {});
+    }
+  });
+  menu
+}
+
+fn simple_menu_item(ui: &mut Ui<'_>, theme: &Theme, label: &str) -> bool {
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .w_fill()
+        .h(26.0)
+        .px(8.0)
+        .items_center()
+        .rounded(4.0),
+    )
+    .hover(|s| s.bg(theme.muted.alpha(0.55)))
+    .children_with_response(|ui| {
+      ui.text(label.to_string())
+        .text_size(12.0)
+        .text_color(theme.foreground);
+    });
+  resp.clicked()
+}
+
+fn simple_menu_sep(ui: &mut Ui<'_>, theme: &Theme) {
+  ui.container(
+    Style::row()
+      .w_fill()
+      .h(1.0)
+      .my(3.0)
+      .bg(theme.border.alpha(0.60)),
+  )
+  .children(|_| {});
+}
+
+/// `SimpleExportDialog` (v0.8.10): 380px card over a 20% scrim; CSV/XLSX
+/// segmented format switch, CSV delimiter select, read-only file name beside
+/// the source file, and Cancel / Run & Export actions.
+pub fn render_simple_export_dialog(
+  ui: &mut Ui<'_>,
+  state: &mut SimpleExportDialogState,
+  locale: Locale,
+) -> SimpleExportDialogResult {
+  let theme = ui.theme().clone();
+  let window = ui.window_size();
+  let panel_w = (window.0 - 32.0).min(380.0).max(300.0);
+  let panel_h = (if state.format == "csv" { 344.0_f32 } else { 292.0_f32 })
+    .min((window.1 - 16.0).max(280.0));
+  let px = ((window.0 - panel_w) / 2.0).max(0.0);
+  let py = ((window.1 - panel_h) / 2.0).max(0.0);
+  let mut close = false;
+  let mut submit = false;
+
+  ui.stack().absolute().inset(0.0).children(|ui| {
+    let ((), backdrop) = ui
+      .container(
+        Style::row()
+          .w_fill()
+          .h_fill()
+          .bg(theme.foreground.alpha(0.20)),
+      )
+      .children_with_response(|ui| {
+        ui.container(
+          Style::column()
+            .absolute()
+            .left(px)
+            .top(py)
+            .w(panel_w)
+            .h(panel_h)
+            .rounded(12.0)
+            .bg(theme.surface)
+            .border(1.0, theme.border)
+            .shadow(40.0, 16.0, theme.foreground.alpha(0.22)),
+        )
+        .children(|ui| {
+          ui.column()
+            .w_fill()
+            .px(20.0)
+            .pt(18.0)
+            .pb(16.0)
+            .gap(12.0)
+            .children(|ui| {
+              ui.text(t(locale, "simple_run_export"))
+                .font_medium()
+                .text_size(13.0)
+                .text_color(theme.foreground);
+
+              // Format: segmented CSV / Excel (.xlsx).
+              ui.column().w_fill().gap(6.0).children(|ui| {
+                ui.text(tr(locale, "导出格式", "Export format"))
+                  .font_medium()
+                  .text_size(10.5)
+                  .text_color(theme.muted_foreground);
+                ui.container(
+                  Style::row()
+                    .w_fill()
+                    .h(38.0)
+                    .p(4.0)
+                    .gap(4.0)
+                    .rounded(8.0)
+                    .bg(theme.foreground.alpha(0.04)),
+                )
+                .children(|ui| {
+                  for (value, label) in [
+                    ("csv", "CSV"),
+                    ("xlsx", tr(locale, "Excel (.xlsx)", "Excel (.xlsx)")),
+                  ] {
+                    let active = state.format == value;
+                    let ((), resp) = ui
+                      .container(
+                        Style::row()
+                          .w_fill()
+                          .h(30.0)
+                          .items_center()
+                          .justify_center()
+                          .rounded(6.0)
+                          .bg(if active {
+                            theme.surface
+                          } else {
+                            theme.surface.alpha(0.0)
+                          }),
+                      )
+                      .children_with_response(|ui| {
+                        ui.text(label)
+                          .font_medium()
+                          .text_size(11.5)
+                          .text_color(if active {
+                            theme.foreground
+                          } else {
+                            theme.muted_foreground
+                          });
+                      });
+                    if resp.clicked() && !active {
+                      state.format = value.to_string();
+                      state.path = replace_simple_export_ext(&state.path, value);
+                    }
+                  }
+                });
+              });
+
+              if state.format == "csv" {
+                ui.column().w_fill().gap(6.0).children(|ui| {
+                  ui.text(tr(locale, "分隔符", "Delimiter"))
+                    .font_medium()
+                    .text_size(10.5)
+                    .text_color(theme.muted_foreground);
+                  let options = vec![
+                    (",".to_string(), tr(locale, "逗号 (,)", "Comma (,)").to_string()),
+                    (";".to_string(), tr(locale, "分号 (;)", "Semicolon (;)").to_string()),
+                    ("\t".to_string(), tr(locale, "制表符 (Tab)", "Tab").to_string()),
+                    ("|".to_string(), tr(locale, "竖线 (|)", "Pipe (|)").to_string()),
+                    ("^".to_string(), "^".to_string()),
+                  ];
+                  ui.select(&mut state.delimiter, &options).w_fill();
+                });
+              }
+
+              ui.column().w_fill().gap(6.0).children(|ui| {
+                ui.text(tr(locale, "保存位置", "Save location"))
+                  .font_medium()
+                  .text_size(10.5)
+                  .text_color(theme.muted_foreground);
+                ui.container(
+                  Style::row()
+                    .w_fill()
+                    .h(32.0)
+                    .px(10.0)
+                    .items_center()
+                    .rounded(6.0)
+                    .border(1.0, theme.border)
+                    .bg(theme.foreground.alpha(0.03)),
+                )
+                .children(|ui| {
+                  ui.text(truncate_cell(&export_file_name(&state.path), 60))
+                    .mono()
+                    .text_size(11.0)
+                    .text_color(theme.foreground.alpha(0.80));
+                });
+                ui.text(tr(
+                  locale,
+                  "文件将保存到源文件所在目录",
+                  "Saved next to the source file",
+                ))
+                .text_size(10.0)
+                .text_color(theme.muted_foreground);
+              });
+            });
+          ui.container(
+            Style::row()
+              .w_fill()
+              .h(1.0)
+              .bg(theme.border.alpha(0.55)),
+          )
+          .children(|_| {});
+          ui.container(
+            Style::row()
+              .w_fill()
+              .h(48.0)
+              .px(20.0)
+              .gap(8.0)
+              .items_center(),
+          )
+          .children(|ui| {
+            ui.spacer();
+            if ui.button(t(locale, "cancel")).small().ghost().clicked() {
+              close = true;
+            }
+            if ui
+              .button(t(locale, "simple_run_export"))
+              .small()
+              .primary()
+              .clicked()
+            {
+              submit = true;
+            }
+          });
+        });
+      });
+    if backdrop.clicked() {
+      close = true;
+    }
+  });
+
+  if ui.input().keys.contains(&Key::Escape) {
+    close = true;
+  }
+  if close {
+    return SimpleExportDialogResult::Cancel;
+  }
+  if submit {
+    return SimpleExportDialogResult::Submit {
+      format: state.format.clone(),
+      delimiter: state.delimiter.clone(),
+      path: state.path.clone(),
+    };
+  }
+  SimpleExportDialogResult::None
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn simple_export_path_lands_beside_source_and_switches_extension() {
+    let path = build_simple_export_path(
+      "C:\\data\\sales.csv",
+      "sales.csv",
+      "csv",
+      "20261228120000",
+    );
+    assert_eq!(path, "C:\\data\\sales_easycsv_20261228120000.csv");
+    assert_eq!(
+      replace_simple_export_ext(&path, "xlsx"),
+      "C:\\data\\sales_easycsv_20261228120000.xlsx"
+    );
+    assert_eq!(replace_simple_export_ext(&path, "csv"), path);
+    assert_eq!(
+      export_file_name(&path),
+      "sales_easycsv_20261228120000.csv"
+    );
+    let unix = build_simple_export_path("/tmp/orders.tsv", "orders.tsv", "xlsx", "42");
+    assert_eq!(unix, "/tmp/orders_easycsv_42.xlsx");
+  }
 }

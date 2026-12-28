@@ -594,6 +594,7 @@ impl FlowState {
     }
   }
 
+  #[allow(dead_code)]
   fn is_filter(&self, id: NodeId) -> bool {
     self
       .nodes
@@ -894,6 +895,7 @@ impl FlowState {
   }
 
   /// Filter expressions in execution order (simple mode / legacy tests).
+  #[allow(dead_code)]
   pub fn pipeline_expressions(&self) -> Vec<(NodeId, String)> {
     self
       .step_order()
@@ -1283,6 +1285,7 @@ impl FlowState {
   }
 
   /// Filter nodes in execution order (simple mode uses the same pipeline as canvas).
+  #[allow(dead_code)]
   pub fn filter_nodes(&self) -> Vec<(NodeId, String)> {
     self.pipeline_expressions()
   }
@@ -1300,6 +1303,7 @@ impl FlowState {
     self.graph_changed = true;
   }
 
+  #[allow(dead_code)]
   pub fn remove_filter_node(&mut self, id: NodeId) {
     if self.cut_anim.is_some() || !self.is_filter(id) {
       return;
@@ -1322,7 +1326,16 @@ impl FlowState {
       .iter()
       .find(|n| n.kind == NodeKind::Input)
       .map(|n| n.id);
-    let order: Vec<NodeId> = self.filter_nodes().into_iter().map(|(id, _)| id).collect();
+    let order: Vec<NodeId> = self
+      .step_order()
+      .into_iter()
+      .filter(|id| {
+        self
+          .nodes
+          .iter()
+          .any(|node| node.id == *id && node.is_step())
+      })
+      .collect();
     let relevant = |id: NodeId| input_id == Some(id) || order.contains(&id);
     self.edges.retain(|e| !(relevant(e.from) && relevant(e.to)));
     let mut prev = input_id;
@@ -1342,8 +1355,74 @@ impl FlowState {
     self.ensure_simple_chain();
   }
 
+  #[allow(dead_code)]
   pub fn remove_simple_filter(&mut self, id: NodeId) {
-    self.remove_filter_node(id);
+    self.remove_simple_step(id);
+  }
+
+  /// Step node ids in simple-mode execution order (filters and catalog
+  /// commands share the same linear chain).
+  pub fn simple_steps(&self) -> Vec<NodeId> {
+    self
+      .step_order()
+      .into_iter()
+      .filter(|id| {
+        self
+          .nodes
+          .iter()
+          .any(|node| node.id == *id && node.is_step())
+      })
+      .collect()
+  }
+
+  /// Add a configured catalog command to the simple-mode chain (column header
+  /// quick actions). Does not open the canvas parameter panel.
+  pub fn add_simple_command(
+    &mut self,
+    command_id: &str,
+    params: &[(&str, String)],
+    label: &str,
+  ) -> Option<NodeId> {
+    if self.cut_anim.is_some() {
+      return None;
+    }
+    let spec = commands::find_command(command_id)?;
+    if !command_runnable(spec) {
+      return None;
+    }
+    self.record_undo();
+    let pos = self.next_step_position();
+    let id = self.next_id;
+    self.next_id += 1;
+    let mut node = FlowNode::command(id, pos, spec);
+    node.label = label.to_string();
+    for (name, value) in params {
+      node.params.insert((*name).to_string(), value.clone());
+    }
+    self.nodes.push(node);
+    self.selected.clear();
+    self.graph_changed = true;
+    self.ensure_simple_chain();
+    Some(id)
+  }
+
+  /// Remove any simple-mode step (filter or command) and reconnect the chain.
+  pub fn remove_simple_step(&mut self, id: NodeId) {
+    if self.cut_anim.is_some() {
+      return;
+    }
+    let Some(node) = self.nodes.iter().find(|node| node.id == id) else {
+      return;
+    };
+    if !node.is_step() {
+      return;
+    }
+    self.record_undo();
+    self.nodes.retain(|n| n.id != id);
+    self.edges.retain(|e| e.from != id && e.to != id);
+    self.selected.remove(&id);
+    self.panel_node = None;
+    self.graph_changed = true;
     self.ensure_simple_chain();
   }
 

@@ -3,7 +3,9 @@
 pub mod batch_cat;
 pub mod convert;
 pub mod duckdb;
+pub mod modal;
 pub mod simple;
+pub mod simple_ui;
 pub mod templates;
 
 use convert::{ConvertToolState, LastConvertRecord};
