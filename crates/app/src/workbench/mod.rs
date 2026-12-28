@@ -69,6 +69,7 @@ pub struct VersionEntry {
   pub created_at: String,
   pub steps: usize,
   pub graph: serde_json::Value,
+  pub tags: Vec<String>,
 }
 
 impl VersionEntry {
@@ -95,6 +96,18 @@ impl VersionEntry {
         .and_then(|steps| steps.as_u64())
         .unwrap_or(0) as usize,
       graph,
+      tags: value
+        .get("tags")
+        .and_then(|tags| tags.as_array())
+        .map(|tags| {
+          tags
+            .iter()
+            .filter_map(|tag| tag.as_str())
+            .map(|tag| tag.trim().trim_start_matches('#').to_string())
+            .filter(|tag| !tag.is_empty())
+            .collect()
+        })
+        .unwrap_or_default(),
     })
   }
 
@@ -105,8 +118,18 @@ impl VersionEntry {
       "createdAt": self.created_at,
       "steps": self.steps,
       "graph": self.graph,
+      "tags": self.tags,
     })
   }
+}
+
+/// One declared pipeline variable (React `PipelineVariable`): the effective
+/// values used at run time stay in `TabState.variables`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VariableDecl {
+  pub name: String,
+  pub default_value: String,
+  pub value_type: String,
 }
 
 pub fn parse_versions(json: &str) -> Result<Vec<VersionEntry>, String> {
@@ -425,10 +448,25 @@ pub struct TabState {
   pub versions_search: String,
   /// Versions composer open (header "Save version" opens it).
   pub version_composer_open: bool,
+  /// Composer tags draft (comma separated).
+  pub version_tags_input: String,
+  /// "Clear all versions" confirmation box open.
+  pub versions_clear_confirm: bool,
   /// Saved version the pipeline currently matches (set on save/restore).
   pub current_version_id: Option<String>,
   /// View dock: pipeline variable values keyed by placeholder name.
   pub variables: BTreeMap<String, String>,
+  /// Declared variables (React `tab.variables`): name / default value / type.
+  pub declared_variables: Vec<VariableDecl>,
+  pub variable_add_open: bool,
+  pub variable_new_name: String,
+  pub variable_new_type: String,
+  pub variable_expanded: Option<String>,
+  pub variable_editing: Option<String>,
+  pub variable_draft: String,
+  pub variable_row_menu: Option<String>,
+  pub variables_menu_open: bool,
+  pub variables_clear_confirm: bool,
 }
 
 impl TabState {
@@ -691,8 +729,20 @@ fn new_tab(id: String) -> TabState {
     versions_message: None,
     versions_search: String::new(),
     version_composer_open: false,
+    version_tags_input: String::new(),
+    versions_clear_confirm: false,
     current_version_id: None,
     variables: BTreeMap::new(),
+    declared_variables: Vec::new(),
+    variable_add_open: false,
+    variable_new_name: String::new(),
+    variable_new_type: "string".to_string(),
+    variable_expanded: None,
+    variable_editing: None,
+    variable_draft: String::new(),
+    variable_row_menu: None,
+    variables_menu_open: false,
+    variables_clear_confirm: false,
   }
 }
 
@@ -965,6 +1015,14 @@ impl Workbench {
       tab.versions_loading = false;
       tab.versions_message = None;
       tab.variables.clear();
+      tab.declared_variables.clear();
+      tab.variable_add_open = false;
+      tab.variable_new_name.clear();
+      tab.variable_expanded = None;
+      tab.variable_editing = None;
+      tab.variable_row_menu = None;
+      tab.variables_menu_open = false;
+      tab.variables_clear_confirm = false;
       tab.run_error = None;
       tab.branches.clear();
       tab.active_branch = 0;
@@ -2630,12 +2688,14 @@ mod tests {
       created_at: "2026-12-24 10:00:00".into(),
       steps: 2,
       graph,
+      tags: vec!["release".into()],
     }];
     let json = serialize_versions(&entries);
     let parsed = parse_versions(&json).expect("versions parse");
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].name, "baseline");
     assert_eq!(parsed[0].steps, 2);
+    assert_eq!(parsed[0].tags, vec!["release".to_string()]);
     assert!(parsed[0].graph.is_object());
     assert!(parse_versions("not json").is_err());
     assert!(parse_versions("{}").is_err());

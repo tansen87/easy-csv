@@ -1,7 +1,7 @@
 //! M3 right-side ViewDock (design 076 option A): one active panel from
 //! Versions / Profile / Variables / AI plus a 40px icon rail.
 
-use cpui::{CursorIcon, IconName, Key, Style, Ui};
+use cpui::{CursorIcon, IconName, Key, Style, Theme, Ui};
 
 use crate::i18n::{Locale, t};
 
@@ -270,6 +270,390 @@ fn versions_dirty(tab: &super::TabState) -> bool {
   current.graph != tab.flow.graph_json()
 }
 
+fn valid_variable_name(name: &str) -> bool {
+  let mut chars = name.chars();
+  let Some(first) = chars.next() else {
+    return false;
+  };
+  (first.is_ascii_alphabetic() || first == '_')
+    && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+#[derive(Default)]
+struct VariableRowEvents {
+  toggle: bool,
+  start_edit: bool,
+  commit: bool,
+  cancel_edit: bool,
+  delete: bool,
+  declare: bool,
+  toggle_menu: bool,
+  copy: bool,
+  set_type: Option<String>,
+}
+
+struct VariableRowState<'a> {
+  name: &'a str,
+  value: &'a str,
+  declared: bool,
+  refs: &'a [(usize, String, String)],
+  open: bool,
+  editing: bool,
+  menu_open: bool,
+  value_type: &'a str,
+  draft: &'a mut String,
+}
+
+fn variable_row(
+  ui: &mut Ui<'_>,
+  theme: &Theme,
+  locale: Locale,
+  row: VariableRowState<'_>,
+  text_focused: &mut bool,
+) -> VariableRowEvents {
+  let mut events = VariableRowEvents::default();
+  let pending = row.declared && row.value.trim().is_empty();
+  let unused = row.refs.is_empty();
+  let bg = if row.open || row.editing {
+    theme.muted
+  } else {
+    theme.muted.alpha(0.0)
+  };
+  ui.container(
+    Style::column()
+      .w_fill()
+      .bg(bg)
+      .pt(6.0)
+      .pb(6.0)
+      .pl(12.0)
+      .pr(10.0)
+      .gap(2.0),
+  )
+  .children(|ui| {
+    ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+      if pending {
+        ui.container(Style::row().w(2.0).h(14.0).rounded(1.0).bg(theme.warning))
+          .children(|_| {});
+      }
+      let ((), name_resp) = ui
+        .container(Style::row().gap(1.0).items_center())
+        .children_with_response(|ui| {
+          ui.text("{{")
+            .mono()
+            .text_size(11.5)
+            .text_color(theme.muted_foreground.alpha(0.60));
+          ui.text(row.name.to_string())
+            .mono()
+            .text_size(11.5)
+            .text_color(if row.declared {
+              theme.foreground
+            } else {
+              theme.muted_foreground
+            });
+          ui.text("}}")
+            .mono()
+            .text_size(11.5)
+            .text_color(theme.muted_foreground.alpha(0.60));
+        });
+      if name_resp.clicked() {
+        events.toggle = true;
+      }
+      ui.spacer();
+      if unused {
+        ui.text(t(locale, "variable_unused"))
+          .text_size(9.5)
+          .text_color(theme.muted_foreground.alpha(0.60));
+      } else {
+        let refs_label = t(locale, "variable_refs_count")
+          .replace("{count}", &row.refs.len().to_string());
+        let ((), refs_resp) = ui
+          .container(Style::row().gap(2.0).items_center())
+          .children_with_response(|ui| {
+            ui.text(refs_label)
+              .mono()
+              .text_size(9.5)
+              .text_color(theme.muted_foreground.alpha(0.70));
+            ui.text(if row.open { "▾" } else { "▸" })
+              .text_size(10.0)
+              .text_color(if row.open {
+                theme.accent
+              } else {
+                theme.muted_foreground.alpha(0.70)
+              });
+          });
+        if refs_resp.clicked() {
+          events.toggle = true;
+        }
+      }
+      if row.declared
+        && ui
+          .button("")
+          .icon(IconName::More)
+          .small()
+          .ghost()
+          .icon_only()
+          .tooltip(t(locale, "variable_menu"))
+          .clicked()
+      {
+        events.toggle_menu = true;
+      }
+    });
+    if row.declared {
+      if row.editing {
+        let resp = ui
+          .text_input(row.draft)
+          .placeholder(t(locale, "variable_not_set"))
+          .w_fill()
+          .response();
+        if resp.focused() {
+          *text_focused = true;
+        }
+        if ui.input().keys.contains(&Key::Escape) {
+          events.cancel_edit = true;
+        } else if resp.submitted() || resp.lost_focus() {
+          events.commit = true;
+        }
+      } else {
+        let ((), value_resp) = ui
+          .container(Style::row().w_fill().gap(6.0).items_center())
+          .children_with_response(|ui| {
+            ui.container(Style::row().w(22.0)).children(|ui| {
+              ui.text(t(locale, "variable_default"))
+                .text_size(10.0)
+                .text_color(theme.muted_foreground.alpha(0.70));
+            });
+            if row.value.trim().is_empty() {
+              ui.text(t(locale, "variable_not_set"))
+                .text_size(11.5)
+                .text_color(theme.warning);
+            } else {
+              ui.text(row.value.to_string())
+                .mono()
+                .text_size(10.5)
+                .text_color(theme.muted_foreground);
+            }
+          });
+        if value_resp.clicked() {
+          events.start_edit = true;
+        }
+      }
+    } else if let Some((step_index, command, param)) = row.refs.first() {
+      ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+        ui.container(Style::row().w(22.0)).children(|ui| {
+          ui.text(t(locale, "variable_used_by"))
+            .text_size(10.0)
+            .text_color(theme.muted_foreground.alpha(0.70));
+        });
+        let mut text = t(locale, "variable_used_at")
+          .replace("{index}", &step_index.to_string());
+        text.push_str(&format!(" · {command} {param}"));
+        if row.refs.len() > 1 {
+          text.push_str(&format!(" +{}", row.refs.len() - 1));
+        }
+        ui.text(text)
+          .text_size(11.0)
+          .text_color(theme.muted_foreground);
+        ui.spacer();
+        if ui
+          .button(t(locale, "variable_declare"))
+          .small()
+          .ghost()
+          .clicked()
+        {
+          events.declare = true;
+        }
+      });
+    }
+    if row.menu_open && row.declared {
+      ui.container(Style::row().w_fill().gap(4.0).pt(4.0).items_center()).children(|ui| {
+        for (value, label) in [
+          ("string", t(locale, "variable_type_string")),
+          ("number", t(locale, "variable_type_number")),
+          ("path", t(locale, "variable_type_path")),
+        ] {
+          let active = row.value_type == value;
+          let label_btn = if active {
+            ui.button(label).small().primary().clicked()
+          } else {
+            ui.button(label).small().outline().clicked()
+          };
+          if label_btn {
+            events.set_type = Some(value.to_string());
+          }
+        }
+        ui.spacer();
+        if ui
+          .button(t(locale, "result_copy"))
+          .small()
+          .ghost()
+          .clicked()
+        {
+          events.copy = true;
+        }
+        if ui
+          .button(t(locale, "versions_delete"))
+          .small()
+          .ghost()
+          .clicked()
+        {
+          events.delete = true;
+        }
+      });
+    }
+    if row.open {
+      ui.container(Style::column().w_fill().gap(2.0).pt(4.0)).children(|ui| {
+        ui.text(
+          t(locale, "variable_refs_caption").replace("{count}", &row.refs.len().to_string()),
+        )
+        .text_size(10.0)
+        .text_color(theme.muted_foreground);
+        for (step_index, command, param) in row.refs {
+          ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+            ui.container(Style::row().w(20.0)).children(|ui| {
+              ui.text(format!("{:02}", step_index))
+                .mono()
+                .text_size(9.5)
+                .text_color(theme.muted_foreground.alpha(0.60));
+            });
+            ui.text(format!("{command} · {param}"))
+              .text_size(11.0)
+              .text_color(theme.foreground);
+          });
+        }
+      });
+    }
+  });
+  events
+}
+
+#[derive(Default)]
+struct VariableBatchEvents {
+  toggle: Option<String>,
+  start_edit: Option<(String, String)>,
+  commit: Option<String>,
+  cancel_edit: bool,
+  delete: Option<String>,
+  declare: Option<String>,
+  toggle_menu: Option<String>,
+  copy: Option<String>,
+  set_type: Option<(String, String)>,
+}
+
+fn merge_variable_events(into: &mut VariableBatchEvents, from: VariableBatchEvents) {
+  if from.toggle.is_some() {
+    into.toggle = from.toggle;
+  }
+  if from.start_edit.is_some() {
+    into.start_edit = from.start_edit;
+  }
+  if from.commit.is_some() {
+    into.commit = from.commit;
+  }
+  if from.cancel_edit {
+    into.cancel_edit = true;
+  }
+  if from.delete.is_some() {
+    into.delete = from.delete;
+  }
+  if from.declare.is_some() {
+    into.declare = from.declare;
+  }
+  if from.toggle_menu.is_some() {
+    into.toggle_menu = from.toggle_menu;
+  }
+  if from.copy.is_some() {
+    into.copy = from.copy;
+  }
+  if from.set_type.is_some() {
+    into.set_type = from.set_type;
+  }
+}
+
+fn render_declared_variable_rows(
+  ui: &mut Ui<'_>,
+  theme: &Theme,
+  locale: Locale,
+  tab: &mut super::TabState,
+  items: &[super::VariableDecl],
+  refs_by_name: &std::collections::BTreeMap<String, Vec<(usize, String, String)>>,
+  text_focused: &mut bool,
+) -> VariableBatchEvents {
+  let mut batch = VariableBatchEvents::default();
+  for decl in items {
+    let refs = refs_by_name
+      .get(&decl.name)
+      .map(|list| list.as_slice())
+      .unwrap_or(&[]);
+    let open = tab.variable_expanded.as_deref() == Some(decl.name.as_str());
+    let editing = tab.variable_editing.as_deref() == Some(decl.name.as_str());
+    let menu_open = tab.variable_row_menu.as_deref() == Some(decl.name.as_str());
+    let events = variable_row(
+      ui,
+      theme,
+      locale,
+      VariableRowState {
+        name: &decl.name,
+        value: &decl.default_value,
+        declared: true,
+        refs,
+        open,
+        editing,
+        menu_open,
+        value_type: &decl.value_type,
+        draft: &mut tab.variable_draft,
+      },
+      text_focused,
+    );
+    if events.toggle {
+      batch.toggle = Some(decl.name.clone());
+    }
+    if events.start_edit {
+      batch.start_edit = Some((decl.name.clone(), decl.default_value.clone()));
+    }
+    if events.commit {
+      batch.commit = Some(decl.name.clone());
+    }
+    if events.cancel_edit {
+      batch.cancel_edit = true;
+    }
+    if events.delete {
+      batch.delete = Some(decl.name.clone());
+    }
+    if events.toggle_menu {
+      batch.toggle_menu = Some(decl.name.clone());
+    }
+    if events.copy {
+      batch.copy = Some(decl.name.clone());
+    }
+    if let Some(kind) = events.set_type {
+      batch.set_type = Some((decl.name.clone(), kind));
+    }
+  }
+  batch
+}
+
+fn variable_group_header(ui: &mut Ui<'_>, label: &str, count: usize, warning: bool) {
+  let theme = ui.theme().clone();
+  ui.container(Style::row().w_fill().h(28.0).gap(6.0).items_center()).children(|ui| {
+    ui.text(label.to_string())
+      .text_size(10.5)
+      .text_color(if warning {
+        theme.warning
+      } else {
+        theme.muted_foreground
+      });
+    ui.spacer();
+    ui.text(count.to_string())
+      .mono()
+      .text_size(10.0)
+      .text_color(if warning {
+        theme.warning.alpha(0.80)
+      } else {
+        theme.muted_foreground.alpha(0.60)
+      });
+  });
+}
+
 /// Render the right-side ViewDock. When no panel is active nothing is drawn so
 /// the caller's main column keeps the full window width.
 pub fn render_view_dock(
@@ -383,6 +767,20 @@ pub fn render_view_dock(
                     .clicked()
                   {
                     header_action = Some("refresh_profile");
+                  }
+                }
+                ViewPanel::Variables => {
+                  if !wb.tabs[active_idx].declared_variables.is_empty()
+                    && ui
+                      .button("")
+                      .icon(IconName::More)
+                      .small()
+                      .ghost()
+                      .icon_only()
+                      .tooltip(t(locale, "variable_menu"))
+                      .clicked()
+                  {
+                    header_action = Some("variables_menu");
                   }
                 }
                 _ => {}
@@ -832,6 +1230,15 @@ pub fn render_view_dock(
                     if name_resp.focused() {
                       actions.text_focused = true;
                     }
+                    let tags_resp = ui
+                      .text_input(&mut tab.version_tags_input)
+                      .placeholder(t(locale, "tags_placeholder"))
+                      .w_fill()
+                      .disabled(active_running)
+                      .response();
+                    if tags_resp.focused() {
+                      actions.text_focused = true;
+                    }
                     let facts = t(locale, "versions_save_facts")
                       .replace("{steps}", &tab.flow.step_commands().len().to_string())
                       .replace("{edges}", &tab.flow.edges.len().to_string());
@@ -856,6 +1263,7 @@ pub fn render_view_dock(
                       {
                         tab.version_composer_open = false;
                         tab.version_name.clear();
+                        tab.version_tags_input.clear();
                       }
                     });
                   });
@@ -907,7 +1315,12 @@ pub fn render_view_dock(
                     .iter()
                     .enumerate()
                     .filter(|(_, entry)| {
-                      needle.is_empty() || entry.name.to_lowercase().contains(&needle)
+                      needle.is_empty()
+                        || entry.name.to_lowercase().contains(&needle)
+                        || entry
+                          .tags
+                          .iter()
+                          .any(|tag| tag.to_lowercase().contains(&needle))
                     })
                     .collect();
                   if visible.is_empty() {
@@ -976,6 +1389,25 @@ pub fn render_view_dock(
                                   ui.badge(t(locale, "versions_current")).primary();
                                 }
                               });
+                              if !entry.tags.is_empty() {
+                                ui.row().w_fill().gap(4.0).items_center().children(|ui| {
+                                  for tag in &entry.tags {
+                                    ui.container(
+                                      Style::row()
+                                        .h(18.0)
+                                        .px(5.0)
+                                        .items_center()
+                                        .rounded(4.0)
+                                        .bg(theme.muted),
+                                    )
+                                    .children(|ui| {
+                                      ui.text(format!("#{tag}"))
+                                        .text_size(10.0)
+                                        .text_color(theme.muted_foreground);
+                                    });
+                                  }
+                                });
+                              }
                               ui.text(format!(
                                 "{} · {} {}",
                                 entry.created_at,
@@ -1011,6 +1443,55 @@ pub fn render_view_dock(
                   }
                 }
               }
+              if !tab.version_composer_open && !tab.versions.is_empty() {
+                if tab.versions_clear_confirm {
+                  ui.container(
+                    Style::column()
+                      .w_fill()
+                      .gap(6.0)
+                      .p(8.0)
+                      .rounded(8.0)
+                      .bg(theme.surface)
+                      .border(1.0, theme.border),
+                  )
+                  .children(|ui| {
+                    ui.text(t(locale, "versions_clear_confirm"))
+                      .text_size(11.0)
+                      .text_color(theme.muted_foreground);
+                    ui.row().w_fill().gap(6.0).justify_end().children(|ui| {
+                      if ui.button(t(locale, "cancel")).small().outline().clicked() {
+                        tab.versions_clear_confirm = false;
+                      }
+                      if ui
+                        .button(t(locale, "versions_clear_all"))
+                        .small()
+                        .danger()
+                        .clicked()
+                      {
+                        tab.versions.clear();
+                        tab.current_version_id = None;
+                        tab.versions_clear_confirm = false;
+                        actions.save_versions = Some((
+                          tab.id.clone(),
+                          pipeline_id.clone(),
+                          serialize_versions(&tab.versions),
+                        ));
+                      }
+                    });
+                  });
+                } else {
+                  ui.row().w_fill().justify_end().children(|ui| {
+                    if ui
+                      .button(t(locale, "versions_clear_all"))
+                      .small()
+                      .ghost()
+                      .clicked()
+                    {
+                      tab.versions_clear_confirm = true;
+                    }
+                  });
+                }
+              }
               if clear_search {
                 tab.versions_search.clear();
               }
@@ -1020,6 +1501,12 @@ pub fn render_view_dock(
                 } else {
                   tab.version_name.trim().to_string()
                 };
+                let tags: Vec<String> = tab
+                  .version_tags_input
+                  .split([',', '，'])
+                  .map(|tag| tag.trim().trim_start_matches('#').to_string())
+                  .filter(|tag| !tag.is_empty())
+                  .collect();
                 let entry = VersionEntry {
                   id: format!(
                     "v-{}-{}",
@@ -1030,11 +1517,13 @@ pub fn render_view_dock(
                   created_at: now_local_string(),
                   steps: tab.flow.step_commands().len(),
                   graph: tab.flow.graph_json(),
+                  tags,
                 };
                 tab.current_version_id = Some(entry.id.clone());
                 tab.versions.insert(0, entry);
                 tab.flow.mark_saved();
                 tab.version_name.clear();
+                tab.version_tags_input.clear();
                 tab.version_composer_open = false;
                 tab.versions_loaded = true;
                 tab.versions_loading = false;
@@ -1081,53 +1570,420 @@ pub fn render_view_dock(
               }
             }
             ViewPanel::Variables => {
-              let refs = tab.flow.variable_refs();
-              ui.text(t(locale, "variables_hint")).text_sm().muted();
-              if refs.is_empty() {
-                ui.text(t(locale, "variables_empty")).text_sm().muted();
+              if header_action == Some("variables_menu") {
+                tab.variables_menu_open = !tab.variables_menu_open;
               }
-              ui.scroll().w_fill().h_fill().gap(8.0).children(|ui| {
-                for (name, _node_id, command, param) in &refs {
-                  ui.column()
+              let refs = tab.flow.variable_refs();
+              let step_order = tab.flow.step_order();
+              let mut refs_by_name: std::collections::BTreeMap<String, Vec<(usize, String, String)>> =
+                std::collections::BTreeMap::new();
+              for (name, node_id, command, param) in &refs {
+                let step_index = step_order
+                  .iter()
+                  .position(|id| id == node_id)
+                  .map(|index| index + 1)
+                  .unwrap_or(0);
+                refs_by_name
+                  .entry(name.clone())
+                  .or_default()
+                  .push((step_index, command.clone(), param.clone()));
+              }
+              let declared_names: std::collections::BTreeSet<String> = tab
+                .declared_variables
+                .iter()
+                .map(|decl| decl.name.clone())
+                .collect();
+              let pending: Vec<super::VariableDecl> = tab
+                .declared_variables
+                .iter()
+                .filter(|decl| decl.default_value.trim().is_empty())
+                .cloned()
+                .collect();
+              let ready: Vec<super::VariableDecl> = tab
+                .declared_variables
+                .iter()
+                .filter(|decl| !decl.default_value.trim().is_empty())
+                .cloned()
+                .collect();
+              let referenced_only: Vec<String> = refs_by_name
+                .keys()
+                .filter(|name| !declared_names.contains(*name))
+                .cloned()
+                .collect();
+              let is_empty = tab.declared_variables.is_empty() && referenced_only.is_empty();
+
+              // Panel menu (header "…"): clear all variables with confirm.
+              if tab.variables_menu_open && !tab.declared_variables.is_empty() {
+                ui.container(
+                  Style::row()
                     .w_fill()
-                    .gap(3)
-                    .p(8)
-                    .rounded(8)
-                    .border(1.0, theme.border)
-                    .children(|ui| {
-                      ui.row().w_fill().items_center().gap(6.0).children(|ui| {
-                        ui.container(
-                          Style::row()
-                            .h(20.0)
-                            .px(5.0)
-                            .items_center()
-                            .rounded(4.0)
-                            .bg(theme.muted.alpha(0.60)),
-                        )
-                        .children(|ui| {
-                          ui.text(format_args!("{{{{{}}}}}", name))
-                            .mono()
-                            .text_size(11.5)
-                            .font_medium()
-                            .text_color(theme.foreground);
-                        });
-                        ui.spacer();
-                        ui.text(format!("{} · {}", command, param))
-                          .text_sm()
-                          .muted();
-                      });
-                      let value = tab.variables.entry(name.clone()).or_default();
-                      let value_resp = ui
-                        .text_input(value)
-                        .placeholder(t(locale, "variables_missing"))
-                        .w_fill()
-                        .response();
-                      if value_resp.focused() {
-                        actions.text_focused = true;
+                    .h(34.0)
+                    .px(10.0)
+                    .items_center()
+                    .rounded(7.0)
+                    .bg(theme.surface)
+                    .border(1.0, theme.border),
+                )
+                .children(|ui| {
+                  if ui
+                    .button(t(locale, "variable_clear_all"))
+                    .small()
+                    .danger()
+                    .clicked()
+                  {
+                    tab.variables_menu_open = false;
+                    tab.variables_clear_confirm = true;
+                  }
+                });
+              }
+              if tab.variables_clear_confirm && !tab.declared_variables.is_empty() {
+                ui.container(
+                  Style::column()
+                    .w_fill()
+                    .gap(6.0)
+                    .p(10.0)
+                    .rounded(8.0)
+                    .bg(theme.surface)
+                    .border(1.0, theme.border),
+                )
+                .children(|ui| {
+                  ui.text(
+                    t(locale, "variable_confirm_clear")
+                      .replace("{count}", &tab.declared_variables.len().to_string()),
+                  )
+                  .text_size(11.5)
+                  .font_medium()
+                  .text_color(theme.foreground);
+                  ui.text(t(locale, "variable_confirm_clear_desc"))
+                    .text_size(10.5)
+                    .text_color(theme.muted_foreground);
+                  ui.row().w_fill().gap(6.0).justify_end().children(|ui| {
+                    if ui.button(t(locale, "cancel")).small().outline().clicked() {
+                      tab.variables_clear_confirm = false;
+                    }
+                    if ui
+                      .button(t(locale, "variable_confirm_action"))
+                      .small()
+                      .danger()
+                      .clicked()
+                    {
+                      tab.declared_variables.clear();
+                      tab.variables.clear();
+                      tab.variables_clear_confirm = false;
+                      tab.variable_expanded = None;
+                      tab.variable_editing = None;
+                      tab.variable_row_menu = None;
+                    }
+                  });
+                });
+              }
+
+              let mut events = VariableBatchEvents::default();
+              if is_empty && !tab.variable_add_open {
+                ui.column().w_fill().gap(6.0).pt(36.0).children(|ui| {
+                  ui.text(t(locale, "variable_empty_title"))
+                    .text_size(12.5)
+                    .font_medium()
+                    .text_color(theme.foreground);
+                  ui.text(t(locale, "variable_empty_desc1"))
+                    .text_size(11.0)
+                    .text_color(theme.muted_foreground);
+                  ui.text(t(locale, "variable_empty_desc2"))
+                    .text_size(11.0)
+                    .text_color(theme.muted_foreground);
+                  if ui
+                    .button(t(locale, "add_variable"))
+                    .small()
+                    .primary()
+                    .clicked()
+                  {
+                    tab.variable_add_open = true;
+                  }
+                });
+              } else {
+                ui.scroll().w_fill().h_fill().gap(0.0).children(|ui| {
+                  if !pending.is_empty() {
+                    variable_group_header(
+                      ui,
+                      t(locale, "variable_group_pending"),
+                      pending.len(),
+                      true,
+                    );
+                    ui.text(t(locale, "variable_pending_hint"))
+                      .text_size(10.5)
+                      .text_color(theme.muted_foreground);
+                    let batch = render_declared_variable_rows(
+                      ui,
+                      &theme,
+                      locale,
+                      tab,
+                      &pending,
+                      &refs_by_name,
+                      &mut actions.text_focused,
+                    );
+                    merge_variable_events(&mut events, batch);
+                  }
+                  if !ready.is_empty() {
+                    variable_group_header(
+                      ui,
+                      t(locale, "variable_group_ready"),
+                      ready.len(),
+                      false,
+                    );
+                    let batch = render_declared_variable_rows(
+                      ui,
+                      &theme,
+                      locale,
+                      tab,
+                      &ready,
+                      &refs_by_name,
+                      &mut actions.text_focused,
+                    );
+                    merge_variable_events(&mut events, batch);
+                  }
+                  if !referenced_only.is_empty() {
+                    variable_group_header(
+                      ui,
+                      t(locale, "variable_group_referenced"),
+                      referenced_only.len(),
+                      false,
+                    );
+                    let mut dummy = String::new();
+                    for name in &referenced_only {
+                      let refs = refs_by_name
+                        .get(name)
+                        .map(|list| list.as_slice())
+                        .unwrap_or(&[]);
+                      let open = tab.variable_expanded.as_deref() == Some(name.as_str());
+                      let row_events = variable_row(
+                        ui,
+                        &theme,
+                        locale,
+                        VariableRowState {
+                          name,
+                          value: "",
+                          declared: false,
+                          refs,
+                          open,
+                          editing: false,
+                          menu_open: false,
+                          value_type: "string",
+                          draft: &mut dummy,
+                        },
+                        &mut actions.text_focused,
+                      );
+                      if row_events.toggle {
+                        events.toggle = Some(name.clone());
                       }
+                      if row_events.declare {
+                        events.declare = Some(name.clone());
+                      }
+                      if row_events.copy {
+                        events.copy = Some(name.clone());
+                      }
+                    }
+                  }
+                  if tab.variable_add_open {
+                    let name_value = tab.variable_new_name.trim().to_string();
+                    let name_valid = valid_variable_name(&name_value);
+                    let name_taken = declared_names.contains(&name_value)
+                      || referenced_only.iter().any(|name| name == &name_value);
+                    let can_add = !name_value.is_empty() && name_valid && !name_taken;
+                    let mut add_now = false;
+                    let mut cancel_add = false;
+                    ui.container(
+                      Style::column()
+                        .w_fill()
+                        .gap(6.0)
+                        .p(8.0)
+                        .rounded(8.0)
+                        .bg(theme.surface)
+                        .border(1.0, theme.border),
+                    )
+                    .children(|ui| {
+                      ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                        let resp = ui
+                          .text_input(&mut tab.variable_new_name)
+                          .placeholder(t(locale, "variable_name"))
+                          .w_fill()
+                          .response();
+                        if resp.focused() {
+                          actions.text_focused = true;
+                        }
+                        let options: Vec<(String, &str)> = vec![
+                          ("string".to_string(), t(locale, "variable_type_string")),
+                          ("number".to_string(), t(locale, "variable_type_number")),
+                          ("path".to_string(), t(locale, "variable_type_path")),
+                        ];
+                        ui.select(&mut tab.variable_new_type, &options).w(78.0);
+                        if ui
+                          .button(t(locale, "command_add"))
+                          .small()
+                          .primary()
+                          .disabled(!can_add)
+                          .clicked()
+                        {
+                          add_now = true;
+                        }
+                        if ui.button(t(locale, "cancel")).small().ghost().clicked() {
+                          cancel_add = true;
+                        }
+                      });
+                      let invalid = !name_value.is_empty() && !name_valid;
+                      let hint = if invalid {
+                        t(locale, "variable_name_rule").to_string()
+                      } else if name_taken {
+                        t(locale, "variable_duplicate_name").to_string()
+                      } else {
+                        format!(
+                          "{}; {}",
+                          t(locale, "variable_name_rule"),
+                          t(locale, "variable_name_usage")
+                        )
+                      };
+                      ui.text(hint).text_size(10.0).text_color(if invalid || name_taken {
+                        theme.danger
+                      } else {
+                        theme.muted_foreground.alpha(0.70)
+                      });
                     });
+                    if add_now {
+                      tab.declared_variables.push(super::VariableDecl {
+                        name: name_value.clone(),
+                        default_value: String::new(),
+                        value_type: tab.variable_new_type.clone(),
+                      });
+                      tab.variables.entry(name_value).or_default();
+                      tab.variable_new_name.clear();
+                      tab.variable_add_open = false;
+                    }
+                    if cancel_add {
+                      tab.variable_add_open = false;
+                      tab.variable_new_name.clear();
+                    }
+                  } else if !is_empty {
+                    let ((), add_resp) = ui
+                      .container(
+                        Style::row()
+                          .w_fill()
+                          .h(32.0)
+                          .px(8.0)
+                          .gap(6.0)
+                          .items_center()
+                          .rounded(8.0)
+                          .border(1.0, theme.border),
+                      )
+                      .hover(|s| s.bg(theme.muted.alpha(0.40)))
+                      .children_with_response(|ui| {
+                        ui.text(format!("+ {}", t(locale, "add_variable")))
+                          .text_size(11.5)
+                          .text_color(theme.muted_foreground);
+                      });
+                    if add_resp.clicked() {
+                      tab.variable_add_open = true;
+                    }
+                  }
+                });
+              }
+
+              if !is_empty {
+                ui.container(Style::row().w_fill().h(30.0).gap(6.0).items_center()).children(|ui| {
+                  ui.text(
+                    t(locale, "variable_total")
+                      .replace("{count}", &tab.declared_variables.len().to_string()),
+                  )
+                  .text_size(10.5)
+                  .text_color(theme.muted_foreground);
+                  if !pending.is_empty() {
+                    ui.text("·")
+                      .text_size(10.5)
+                      .text_color(theme.muted_foreground.alpha(0.60));
+                    ui.text(
+                      t(locale, "variable_pending_total")
+                        .replace("{count}", &pending.len().to_string()),
+                    )
+                    .text_size(10.5)
+                    .text_color(theme.warning);
+                  }
+                  if !referenced_only.is_empty() {
+                    ui.spacer();
+                    ui.text(
+                      t(locale, "variable_referenced_total")
+                        .replace("{count}", &referenced_only.len().to_string()),
+                    )
+                    .mono()
+                    .text_size(9.5)
+                    .text_color(theme.muted_foreground.alpha(0.60));
+                  }
+                });
+              }
+
+              if let Some(name) = events.copy.take() {
+                ui.copy_text(format!("{{{{{}}}}}", name));
+              }
+              if let Some(name) = events.toggle {
+                tab.variable_expanded = if tab.variable_expanded.as_deref() == Some(name.as_str()) {
+                  None
+                } else {
+                  Some(name)
+                };
+              }
+              if let Some((name, value)) = events.start_edit {
+                tab.variable_editing = Some(name);
+                tab.variable_draft = value;
+              }
+              if events.cancel_edit {
+                tab.variable_editing = None;
+              }
+              if let Some(name) = events.commit {
+                let draft = tab.variable_draft.clone();
+                if let Some(decl) = tab
+                  .declared_variables
+                  .iter_mut()
+                  .find(|decl| decl.name == name)
+                {
+                  decl.default_value = draft.clone();
                 }
-              });
+                tab.variables.insert(name, draft);
+                tab.variable_editing = None;
+              }
+              if let Some(name) = events.delete {
+                tab.declared_variables.retain(|decl| decl.name != name);
+                tab.variables.remove(&name);
+                if tab.variable_editing.as_deref() == Some(name.as_str()) {
+                  tab.variable_editing = None;
+                }
+                if tab.variable_row_menu.as_deref() == Some(name.as_str()) {
+                  tab.variable_row_menu = None;
+                }
+              }
+              if let Some(name) = events.declare {
+                if !tab.declared_variables.iter().any(|decl| decl.name == name) {
+                  tab.declared_variables.push(super::VariableDecl {
+                    name: name.clone(),
+                    default_value: String::new(),
+                    value_type: "string".to_string(),
+                  });
+                  tab.variables.entry(name.clone()).or_default();
+                  tab.variable_expanded = Some(name);
+                }
+              }
+              if let Some(name) = events.toggle_menu {
+                tab.variable_row_menu = if tab.variable_row_menu.as_deref() == Some(name.as_str()) {
+                  None
+                } else {
+                  Some(name)
+                };
+              }
+              if let Some((name, kind)) = events.set_type {
+                if let Some(decl) = tab
+                  .declared_variables
+                  .iter_mut()
+                  .find(|decl| decl.name == name)
+                {
+                  decl.value_type = kind;
+                }
+              }
             }
 ViewPanel::Ai => {
               let theme = ui.theme().clone();

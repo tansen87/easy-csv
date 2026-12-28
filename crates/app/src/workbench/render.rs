@@ -187,14 +187,25 @@ pub fn render_bottom_dock(
   let dark = crate::theme::is_dark(&theme);
   let canvas = crate::theme::canvas(&theme);
   let logs_count = tabs[tab_idx].logs.len();
-  let result_count = usize::from(tabs[tab_idx].result.is_some());
   let runs_count = tabs[tab_idx].branches.len();
-  // React dockTabs: the Run tab only exists while the tab has run branches;
-  // a stale selection falls back to Logs.
+  let result_branches: Vec<usize> = tabs[tab_idx]
+    .branches
+    .iter()
+    .enumerate()
+    .filter(|(_, branch)| branch.result.is_some() || branch.error.is_some())
+    .map(|(position, _)| position)
+    .collect();
+  // React dockTabs: the Run tab only exists while the tab has run branches and
+  // one result tab exists per branch with a result/error; a stale selection
+  // falls back to Logs.
   if tabs[tab_idx].dock_tab == DockTab::Runs && runs_count == 0 {
     tabs[tab_idx].dock_tab = DockTab::Logs;
   }
+  if tabs[tab_idx].dock_tab == DockTab::Result && result_branches.is_empty() {
+    tabs[tab_idx].dock_tab = DockTab::Logs;
+  }
   let mut pick_tab: Option<DockTab> = None;
+  let mut pick_branch: Option<usize> = None;
   let mut close_dock = false;
   let mut toggle_maximize = false;
   let mut clear_logs = false;
@@ -251,16 +262,52 @@ pub fn render_bottom_dock(
       )
       .children(|ui| {
         let dock_kind = tabs[tab_idx].dock_tab;
-        let mut tabs_def: Vec<(DockTab, &str, usize)> = vec![
-          (DockTab::Logs, t(locale, "dock_logs"), logs_count),
-          (DockTab::Result, t(locale, "dock_result"), result_count),
-        ];
+        let active_branch = tabs[tab_idx].active_branch;
+        let mut tabs_def: Vec<(DockTab, Option<usize>, String, String, bool)> = vec![(
+          DockTab::Logs,
+          None,
+          t(locale, "dock_logs").to_string(),
+          logs_count.to_string(),
+          false,
+        )];
         if runs_count > 0 {
-          tabs_def.push((DockTab::Runs, t(locale, "dock_runs"), runs_count));
+          tabs_def.push((
+            DockTab::Runs,
+            None,
+            t(locale, "dock_runs").to_string(),
+            runs_count.to_string(),
+            false,
+          ));
+        }
+        for (order, position) in result_branches.iter().enumerate() {
+          let branch = &tabs[tab_idx].branches[*position];
+          let label =
+            t(locale, "branch_tab").replace("{n}", &format!("{:02}", branch.index + 1));
+          let count = if branch.error.is_some() {
+            t(locale, "run_state_failed").to_string()
+          } else if let Some(table) = branch
+            .result
+            .as_ref()
+            .and_then(|result| result.table.as_ref())
+          {
+            if table.truncated {
+              t(locale, "result_truncated_rows")
+                .replace("{n}", &table.total_rows.to_string())
+            } else {
+              table.total_rows.to_string()
+            }
+          } else {
+            "—".to_string()
+          };
+          let unseen = order == 0 && tabs[tab_idx].result_unread;
+          tabs_def.push((DockTab::Result, Some(*position), label, count, unseen));
         }
         ui.container(Style::row().gap(2.0).items_center()).children(|ui| {
-          for (kind, label, count) in tabs_def {
-            let active = dock_kind == kind;
+          for (kind, branch_pos, label, count, unseen) in tabs_def {
+            let active = match branch_pos {
+              Some(position) => dock_kind == DockTab::Result && active_branch == position,
+              None => dock_kind == kind,
+            };
             let tab_bg = if active {
               theme.surface.mix(theme.accent, if dark { 0.14 } else { 0.12 })
             } else {
@@ -302,14 +349,23 @@ pub fn render_bottom_dock(
                   text = text.font_medium();
                 }
                 drop(text);
-                ui.text(format!("{count}"))
+                ui.text(count)
                   .mono()
                   .tabular_nums(true)
                   .text_size(9.5)
                   .text_color(theme.muted_foreground);
+                if unseen {
+                  ui.container(Style::row().w(4.0).h(4.0).rounded(2.0).bg(theme.accent))
+                    .children(|_| {});
+                }
               });
             if resp.clicked() {
-              pick_tab = Some(kind);
+              if let Some(position) = branch_pos {
+                pick_branch = Some(position);
+                pick_tab = Some(DockTab::Result);
+              } else {
+                pick_tab = Some(kind);
+              }
             }
           }
         });
@@ -468,6 +524,9 @@ pub fn render_bottom_dock(
         }
       });
 
+      if let Some(position) = pick_branch {
+        tabs[tab_idx].select_branch(position);
+      }
       if let Some(kind) = pick_tab {
         tabs[tab_idx].dock_tab = kind;
         if kind == DockTab::Result {
@@ -823,45 +882,6 @@ fn render_result(
   tab: &mut crate::workbench::TabState,
   locale: Locale,
 ) {
-  // Branch tabs: only when the latest run executed more than one branch.
-  if tab.branches.len() > 1 {
-    let labels: Vec<(String, bool, bool)> = tab
-      .branches
-      .iter()
-      .enumerate()
-      .map(|(slot, branch)| {
-        let glyph = match branch.status {
-          crate::workbench::BranchStatus::Done => "✓",
-          crate::workbench::BranchStatus::Failed => "✗",
-          crate::workbench::BranchStatus::Cancelled => "-",
-          _ => "◌",
-        };
-        let title = t(locale, "branch_tab").replace("{n}", &(branch.index + 1).to_string());
-        (
-          format!("{glyph} {title}"),
-          slot == tab.active_branch,
-          branch.status == crate::workbench::BranchStatus::Running,
-        )
-      })
-      .collect();
-    let mut chosen = None;
-    ui.row().w_fill().gap(4).items_center().children(|ui| {
-      for (slot, (label, active, running)) in labels.into_iter().enumerate() {
-        let clicked = if active {
-          ui.button(label).small().primary().loading(running).clicked()
-        } else {
-          ui.button(label).small().outline().loading(running).clicked()
-        };
-        if clicked {
-          chosen = Some(slot);
-        }
-      }
-    });
-    if let Some(slot) = chosen {
-      tab.select_branch(slot);
-    }
-    ui.separator();
-  }
   if let Some(error) = &tab.run_error {
     result_error_card(
       ui,

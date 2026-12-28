@@ -554,6 +554,40 @@ fn palette_label(
         mark_occurrences(&token, &mut hit, &mut found_any);
       }
     }
+    if !found_any {
+      // Non-contiguous subsequence match (React scoreItem fuzzy highlight):
+      // walk the label once and highlight the characters completing the query
+      // in order.
+      let mut positions = Vec::with_capacity(needle.len());
+      let mut cursor = 0usize;
+      for target in &needle {
+        let mut found = None;
+        let mut index = cursor;
+        while index < lower.len() {
+          if lower[index] == *target {
+            found = Some(index);
+            break;
+          }
+          index += 1;
+        }
+        match found {
+          Some(index) => {
+            positions.push(index);
+            cursor = index + 1;
+          }
+          None => {
+            positions.clear();
+            break;
+          }
+        }
+      }
+      if positions.len() == needle.len() {
+        for index in positions {
+          hit[index] = true;
+        }
+        found_any = true;
+      }
+    }
   }
   if !found_any {
     ui.text(label)
@@ -1332,29 +1366,42 @@ fn render_tab_strip(
                 }
               }
               if !renaming_this && run_phase.is_none() {
-                // Completion / failure status dot (React tab run badge states).
+                // Completion / failure pill (React tab run badge states:
+                // success-soft / destructive/10, 10px medium).
                 if tab.run_error.is_some() || tab.error.is_some() {
-                  let ((), dot) = ui
+                  let ((), pill) = ui
                     .container(
                       Style::row()
-                        .w(6.0)
-                        .h(6.0)
-                        .rounded(3.0)
-                        .bg(theme.danger),
+                        .h(16.0)
+                        .px(6.0)
+                        .items_center()
+                        .rounded(8.0)
+                        .bg(theme.danger.alpha(0.10)),
                     )
-                    .children_with_response(|_| {});
-                  ui.tooltip(&dot, t(locale, "run_failed"));
+                    .children_with_response(|ui| {
+                      ui.text(t(locale, "run_state_failed"))
+                        .text_size(10.0)
+                        .font_medium()
+                        .text_color(theme.danger);
+                    });
+                  ui.tooltip(&pill, t(locale, "run_failed"));
                 } else if tab.result.is_some() {
-                  let ((), dot) = ui
+                  let ((), pill) = ui
                     .container(
                       Style::row()
-                        .w(6.0)
-                        .h(6.0)
-                        .rounded(3.0)
-                        .bg(theme.success),
+                        .h(16.0)
+                        .px(6.0)
+                        .items_center()
+                        .rounded(8.0)
+                        .bg(theme.success.alpha(0.10)),
                     )
-                    .children_with_response(|_| {});
-                  ui.tooltip(&dot, t(locale, "run_ok"));
+                    .children_with_response(|ui| {
+                      ui.text(t(locale, "run_state_done"))
+                        .text_size(10.0)
+                        .font_medium()
+                        .text_color(theme.success);
+                    });
+                  ui.tooltip(&pill, t(locale, "run_ok"));
                 }
                 if tab.result_unread {
                   let ((), dot) = ui
