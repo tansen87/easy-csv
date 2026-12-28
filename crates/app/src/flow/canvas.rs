@@ -386,6 +386,10 @@ pub struct FlowState {
   pub swap_mouse_buttons: bool,
   /// Runtime status painted onto step node borders (set by the app each frame).
   pub run_state: RunVisualState,
+  /// Last run state seen while painting (drives the top rail's animation).
+  rail_seen: RunVisualState,
+  /// When the current rail state started (sweep phase / success fade timer).
+  rail_since: Option<Instant>,
   /// Request from the parameter popover's help button (command id).
   pub help_request: Option<String>,
   context_menu: Option<ContextMenu>,
@@ -467,6 +471,8 @@ impl FlowState {
       canvas_locked: false,
       swap_mouse_buttons: false,
       run_state: RunVisualState::Idle,
+      rail_seen: RunVisualState::Idle,
+      rail_since: None,
       help_request: None,
       context_menu: None,
       secondary_press_flow: None,
@@ -3213,24 +3219,79 @@ impl FlowState {
       }
 
       // 2px run progress rail along the top edge (React canvas run progress
-      // bar): accent while running, success on completion, danger on failure.
-      let run_rail = match self.run_state {
-        RunVisualState::Running => Some(theme.accent.alpha(0.75)),
-        RunVisualState::Success => Some(theme.success),
-        RunVisualState::Error => Some(theme.danger),
-        RunVisualState::Idle => None,
-      };
-      if let Some(color) = run_rail {
-        ui.container(
-          Style::row()
-            .absolute()
-            .left(0.0)
-            .right(0.0)
-            .top(0.0)
-            .h(2.0)
-            .bg(color),
-        )
-        .children(|_| {});
+      // bar): accent while running with a sweeping highlight; success fades
+      // out after 2.5s; failure persists.
+      if self.run_state != self.rail_seen {
+        self.rail_seen = self.run_state;
+        self.rail_since = Some(Instant::now());
+      }
+      let now_instant = Instant::now();
+      match self.run_state {
+        RunVisualState::Running => {
+          let elapsed = self
+            .rail_since
+            .map(|start| now_instant.duration_since(start).as_secs_f32())
+            .unwrap_or(0.0);
+          ui.container(
+            Style::row()
+              .absolute()
+              .left(0.0)
+              .right(0.0)
+              .top(0.0)
+              .h(2.0)
+              .bg(theme.accent.alpha(0.75)),
+          )
+          .children(|ui| {
+            let seg_w = 96.0_f32;
+            let travel = canvas_rect.w + seg_w;
+            let phase = (elapsed % 1.1) / 1.1;
+            let x = phase * travel - seg_w;
+            ui.container(
+              Style::row()
+                .absolute()
+                .left(x)
+                .top(0.0)
+                .w(seg_w)
+                .h(2.0)
+                .bg(theme.background.alpha(0.55)),
+            )
+            .children(|_| {});
+          });
+          ui.request_repaint_after(Duration::from_millis(16));
+        }
+        RunVisualState::Success => {
+          let elapsed = self
+            .rail_since
+            .map(|start| now_instant.duration_since(start).as_secs_f32())
+            .unwrap_or(0.0);
+          if elapsed < 2.5 {
+            let alpha = 1.0 - elapsed / 2.5;
+            ui.container(
+              Style::row()
+                .absolute()
+                .left(0.0)
+                .right(0.0)
+                .top(0.0)
+                .h(2.0)
+                .bg(theme.success.alpha(alpha)),
+            )
+            .children(|_| {});
+            ui.request_repaint_after(Duration::from_millis(16));
+          }
+        }
+        RunVisualState::Error => {
+          ui.container(
+            Style::row()
+              .absolute()
+              .left(0.0)
+              .right(0.0)
+              .top(0.0)
+              .h(2.0)
+              .bg(theme.danger),
+          )
+          .children(|_| {});
+        }
+        RunVisualState::Idle => {}
       }
 
       // Right-click context menu (canvas or step node), drawn above all

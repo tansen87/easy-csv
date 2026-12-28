@@ -2609,7 +2609,6 @@ impl App for NativeApp {
     let mut run_and_export_clicked = false;
     let mut run_all_idle_clicked = false;
     let mut cancel_clicked = false;
-    let mut export_clicked_tab: Option<String> = None;
     let mut simple_actions = SimpleActions::default();
     let mut export_logs_text: Option<String> = None;
     let mut open_logs_dir_clicked = false;
@@ -3522,9 +3521,6 @@ impl App for NativeApp {
                     cancel_clicked = true;
                   }
                 });
-                if dock_actions.export_request {
-                  export_clicked_tab = Some(self.wb.tabs[active_idx].id.clone());
-                }
                 if dock_actions.export_logs {
                   export_logs_text = Some(dock_actions.export_log_text.clone());
                 }
@@ -4338,9 +4334,6 @@ impl App for NativeApp {
     if (run_clicked || run_requested) && !active_running {
       let idx = self.wb.active;
       self.wb.start_run(&mut self.tasks, idx, locale, self.xan);
-    }
-    if let Some(tab_id) = export_clicked_tab {
-      self.show_export_dialog(ui, &tab_id, locale);
     }
     if let Some(path) = recent_open {
       if std::path::Path::new(&path).exists() {

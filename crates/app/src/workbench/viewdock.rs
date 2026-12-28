@@ -46,6 +46,230 @@ fn short_number(raw: &str) -> String {
   }
 }
 
+/// Shared dock panel header (React `DockHeader`): 36px row with a 13px medium
+/// title, optional actions + 26px close button, an optional 24px meta row and
+/// a soft bottom border. Returns true when the close button was clicked.
+fn dock_header(
+  ui: &mut Ui<'_>,
+  locale: Locale,
+  title: &str,
+  meta: Option<String>,
+  actions: impl FnOnce(&mut Ui<'_>),
+) -> bool {
+  let theme = ui.theme().clone();
+  let mut close = false;
+  ui.container(Style::column().w_fill().gap(0.0)).children(|ui| {
+    ui.container(
+      Style::row()
+        .w_fill()
+        .h(36.0)
+        .gap(8.0)
+        .items_center(),
+    )
+    .children(|ui| {
+      ui.text(title.to_string())
+        .text_size(13.0)
+        .font_medium()
+        .text_color(theme.foreground);
+      ui.spacer();
+      ui.container(Style::row().gap(2.0).items_center()).children(|ui| {
+        actions(ui);
+        if ui
+          .button(t(locale, "header_close"))
+          .icon(IconName::Close)
+          .small()
+          .ghost()
+          .icon_only()
+          .tooltip(t(locale, "header_close"))
+          .clicked()
+        {
+          close = true;
+        }
+      });
+    });
+    if let Some(meta) = meta {
+      ui.container(Style::row().w_fill().h(24.0).items_center())
+        .children(|ui| {
+          ui.text(meta)
+            .text_size(10.5)
+            .text_color(theme.muted_foreground);
+        });
+    }
+    ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.60)))
+      .children(|_| {});
+  });
+  close
+}
+
+/// Soft primary action (React version panel's "Save Version": primary text on
+/// primary/10 fill, hover primary/15).
+fn soft_primary_button(ui: &mut Ui<'_>, label: &str) -> bool {
+  let theme = ui.theme().clone();
+  let ((), resp) = ui
+    .container(
+      Style::row()
+        .h(26.0)
+        .px(8.0)
+        .items_center()
+        .rounded(7.0)
+        .bg(theme.accent.alpha(0.10)),
+    )
+    .hover(|s| s.bg(theme.accent.alpha(0.15)))
+    .children_with_response(|ui| {
+      ui.text(label.to_string())
+        .text_size(11.5)
+        .font_medium()
+        .text_color(theme.accent);
+    });
+  resp.clicked()
+}
+
+fn parse_f64(raw: &str) -> Option<f64> {
+  let trimmed = raw.trim();
+  if trimmed.is_empty() {
+    return None;
+  }
+  trimmed.parse::<f64>().ok()
+}
+
+fn parse_count(raw: &str) -> u64 {
+  parse_f64(raw)
+    .map(|value| value.max(0.0).round() as u64)
+    .unwrap_or(0)
+}
+
+fn profile_kind_key(types: &str) -> &'static str {
+  let first = types
+    .split('|')
+    .next()
+    .unwrap_or("")
+    .trim()
+    .to_lowercase();
+  match first.as_str() {
+    "integer" | "int" => "profile_type_int",
+    "float" | "number" => "profile_type_float",
+    "mixed" => "profile_type_mixed",
+    "empty" => "profile_type_empty",
+    _ => "profile_type_text",
+  }
+}
+
+fn fmt_stat(raw: &str, decimals: usize) -> String {
+  match parse_f64(raw) {
+    Some(value) => format!("{:.*}", decimals, value),
+    None => {
+      let trimmed = raw.trim();
+      if trimmed.is_empty() {
+        "—".to_string()
+      } else {
+        trimmed.to_string()
+      }
+    }
+  }
+}
+
+struct ProfileRowData {
+  field: String,
+  filled: u64,
+  missing: u64,
+  total: u64,
+  percent: f32,
+  kind_key: &'static str,
+  sum: String,
+  mean: String,
+  min: String,
+  max: String,
+  min_length: String,
+  max_length: String,
+  lex_first: String,
+  lex_last: String,
+}
+
+fn profile_rows(rows: &[Vec<String>]) -> Vec<ProfileRowData> {
+  if rows.len() < 2 {
+    return Vec::new();
+  }
+  let headers = &rows[0];
+  let col = |name: &str| headers.iter().position(|header| header == name);
+  let mut out = Vec::new();
+  for row in &rows[1..] {
+    let cell = |name: &str| {
+      col(name)
+        .and_then(|index| row.get(index))
+        .map(|value| value.trim().to_string())
+        .unwrap_or_default()
+    };
+    let field = cell("field");
+    if field.is_empty() {
+      continue;
+    }
+    let filled = parse_count(&cell("count"));
+    let missing = parse_count(&cell("count_empty"));
+    let total = filled + missing;
+    let types = {
+      let singular = cell("type");
+      if singular.is_empty() {
+        cell("types")
+      } else {
+        singular
+      }
+    };
+    out.push(ProfileRowData {
+      field,
+      filled,
+      missing,
+      total,
+      percent: if total > 0 {
+        (filled as f32 / total as f32) * 100.0
+      } else {
+        0.0
+      },
+      kind_key: profile_kind_key(&types),
+      sum: cell("sum"),
+      mean: cell("mean"),
+      min: cell("min"),
+      max: cell("max"),
+      min_length: cell("min_length"),
+      max_length: cell("max_length"),
+      lex_first: cell("lex_first"),
+      lex_last: cell("lex_last"),
+    });
+  }
+  out
+}
+
+fn profile_meta(tab: &super::TabState, locale: Locale) -> Option<String> {
+  let rows = match &tab.profile {
+    Some(Ok(rows)) if rows.len() >= 2 => rows,
+    _ => return None,
+  };
+  let parsed = profile_rows(rows);
+  if parsed.is_empty() {
+    return None;
+  }
+  let total = parsed.iter().map(|row| row.total).max().unwrap_or(0);
+  let missing_columns = parsed.iter().filter(|row| row.missing > 0).count();
+  Some(format!(
+    "{} {} · {} {} · {}",
+    total,
+    t(locale, "profile_row_unit"),
+    parsed.len(),
+    t(locale, "profile_column_unit"),
+    t(locale, "profile_missing_columns").replace("{count}", &missing_columns.to_string())
+  ))
+}
+
+fn versions_dirty(tab: &super::TabState) -> bool {
+  let Some(current) = tab
+    .current_version_id
+    .as_deref()
+    .and_then(|id| tab.versions.iter().find(|entry| entry.id == id))
+  else {
+    return false;
+  };
+  current.graph != tab.flow.graph_json()
+}
+
 /// Render the right-side ViewDock. When no panel is active nothing is drawn so
 /// the caller's main column keeps the full window width.
 pub fn render_view_dock(
@@ -117,34 +341,56 @@ pub fn render_view_dock(
         .gap(if is_ai { 0.0 } else { 8.0 })
         .bg(panel_bg)
         .children(|ui| {
+          let mut header_action: Option<&'static str> = None;
           if !is_ai {
-            ui.container(
-              Style::row()
-                .w_fill()
-                .h(34.0)
-                .gap(6.0)
-                .items_center(),
-            )
-            .children(|ui| {
-              ui.text(t(locale, panel.title_key()))
-                .text_size(12.5)
-                .font_medium()
-                .text_color(theme.foreground);
-              ui.spacer();
-              if ui
-                .button(t(locale, "header_close"))
-                .icon(IconName::Close)
-                .small()
-                .ghost()
-                .icon_only()
-                .tooltip(t(locale, "header_close"))
-                .clicked()
-              {
-                close_panel = true;
+            let meta = match panel {
+              ViewPanel::Profile => profile_meta(&wb.tabs[active_idx], locale),
+              ViewPanel::Versions => {
+                let tab = &wb.tabs[active_idx];
+                if tab.versions.is_empty() {
+                  None
+                } else {
+                  let mut text = t(locale, "versions_meta")
+                    .replace("{count}", &tab.versions.len().to_string());
+                  if versions_dirty(tab) {
+                    text.push_str(" · ");
+                    text.push_str(t(locale, "versions_dirty"));
+                  }
+                  Some(text)
+                }
               }
-            });
-            ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.65)))
-              .children(|_| {});
+              _ => None,
+            };
+            let close = dock_header(
+              ui,
+              locale,
+              t(locale, panel.title_key()),
+              meta,
+              |ui| match panel {
+                ViewPanel::Versions => {
+                  if soft_primary_button(ui, t(locale, "versions_save")) {
+                    header_action = Some("save_version");
+                  }
+                }
+                ViewPanel::Profile => {
+                  if ui
+                    .button("")
+                    .icon(IconName::Refresh)
+                    .small()
+                    .ghost()
+                    .icon_only()
+                    .tooltip(t(locale, "profile_refresh"))
+                    .clicked()
+                  {
+                    header_action = Some("refresh_profile");
+                  }
+                }
+                _ => {}
+              },
+            );
+            if close {
+              close_panel = true;
+            }
           }
 
           let tab = &mut wb.tabs[active_idx];
@@ -161,11 +407,12 @@ pub fn render_view_dock(
                   ));
                 }
               }
-              let mut refresh_profile = false;
+              let mut refresh_profile = header_action == Some("refresh_profile");
+              let mut clear_search = false;
               ui.scroll()
                 .w_fill()
                 .h_fill()
-                .gap(8.0)
+                .gap(0.0)
                 .children(|ui| match &tab.profile {
                   None => {
                     if tab.profile_loading {
@@ -192,112 +439,359 @@ pub fn render_view_dock(
                     }
                   }
                   Some(Ok(rows)) => {
-                    if ui
-                      .button(t(locale, "profile_refresh"))
-                      .small()
-                      .outline()
-                      .clicked()
-                    {
-                      refresh_profile = true;
-                    }
-                    if rows.len() < 2 {
+                    let parsed = profile_rows(rows);
+                    if parsed.is_empty() {
                       ui.text(t(locale, "profile_no_data")).text_sm().muted();
                     } else {
-                      let headers = &rows[0];
-                      let col = |name: &str| headers.iter().position(|h| h == name);
-                      let search_resp = ui
-                        .text_input(&mut tab.profile_search)
-                        .placeholder(t(locale, "profile_search_placeholder"))
-                        .w_fill()
-                        .response();
-                      if search_resp.focused() {
-                        actions.text_focused = true;
-                      }
-                      let needle = tab.profile_search.trim().to_lowercase();
-                      let mut shown_fields = 0usize;
-                      for row in &rows[1..] {
-                        let cell = |name: &str| {
-                          col(name)
-                            .and_then(|index| row.get(index))
-                            .map(|value| value.trim())
-                            .unwrap_or("")
-                        };
-                        let field = cell("field");
-                        if !needle.is_empty() && !field.to_lowercase().contains(&needle) {
-                          continue;
-                        }
-                        shown_fields += 1;
-                        let count = cell("count");
-                        let empty = cell("count_empty");
-                        let kind = cell("type");
-                        let sum = cell("sum");
-                        let mean = cell("mean");
-                        let min = cell("min");
-                        let max = cell("max");
-                        let lex_first = cell("lex_first");
-                        let lex_last = cell("lex_last");
-                        let is_open = tab.profile_expanded.contains(field);
-                        let ((), card_resp) = ui
-                          .column()
+                      ui.container(Style::row().w_fill().pt(10.0).pb(8.0)).children(|ui| {
+                        let resp = ui
+                          .text_input(&mut tab.profile_search)
+                          .placeholder(t(locale, "profile_search_placeholder"))
                           .w_fill()
-                          .gap(2)
-                          .p(8)
-                          .rounded(8)
-                          .border(1.0, theme.border)
-                          .hover(|s| s.border(1.0, theme.border.mix(theme.foreground, 0.25)))
-                          .children_with_response(|ui| {
-                            ui.row().w_fill().gap(6.0).items_center().children(|ui| {
-                              ui.text(if is_open { "▾" } else { "▸" })
-                                .text_size(10.0)
-                                .text_color(theme.muted_foreground);
-                              ui.text(field.to_string())
-                                .font_medium()
-                                .text_color(theme.foreground);
-                              ui.spacer();
-                              if !kind.is_empty() {
-                                ui.badge(kind.to_string());
+                          .response();
+                        if resp.focused() {
+                          actions.text_focused = true;
+                        }
+                      });
+                      let needle = tab.profile_search.trim().to_lowercase();
+                      let mut visible: Vec<&ProfileRowData> = parsed
+                        .iter()
+                        .filter(|row| {
+                          needle.is_empty() || row.field.to_lowercase().contains(&needle)
+                        })
+                        .collect();
+                      if tab.profile_sort_missing {
+                        visible.sort_by(|a, b| b.missing.cmp(&a.missing));
+                      }
+                      ui.row().w_fill().pb(8.0).gap(8.0).items_center().children(|ui| {
+                        let count_label = if needle.is_empty() {
+                          format!("{} {}", parsed.len(), t(locale, "profile_column_unit"))
+                        } else {
+                          format!(
+                            "{} / {} {}",
+                            visible.len(),
+                            parsed.len(),
+                            t(locale, "profile_column_unit")
+                          )
+                        };
+                        ui.text(count_label)
+                          .text_size(10.5)
+                          .text_color(theme.muted_foreground);
+                        ui.spacer();
+                        ui.container(
+                          Style::row()
+                            .gap(1.0)
+                            .p(1.0)
+                            .rounded(6.0)
+                            .border(1.0, theme.border.alpha(0.60)),
+                        )
+                        .children(|ui| {
+                          for (missing, label) in [
+                            (false, t(locale, "profile_sort_order")),
+                            (true, t(locale, "profile_sort_missing")),
+                          ] {
+                            let active = tab.profile_sort_missing == missing;
+                            let ((), resp) = ui
+                              .container(
+                                Style::row()
+                                  .h(20.0)
+                                  .px(7.0)
+                                  .items_center()
+                                  .rounded(5.0)
+                                  .bg(if active {
+                                    theme.muted
+                                  } else {
+                                    theme.surface.alpha(0.0)
+                                  }),
+                              )
+                              .children_with_response(|ui| {
+                                let mut text = ui
+                                  .text(label)
+                                  .text_size(10.5)
+                                  .text_color(if active {
+                                    theme.foreground
+                                  } else {
+                                    theme.muted_foreground
+                                  });
+                                if active {
+                                  text = text.font_medium();
+                                }
+                                drop(text);
+                              });
+                            if resp.clicked() {
+                              tab.profile_sort_missing = missing;
+                            }
+                          }
+                        });
+                      });
+                      if visible.is_empty() {
+                        ui.column().w_fill().pt(36.0).gap(6.0).children(|ui| {
+                          ui.text(t(locale, "profile_no_match_title"))
+                            .text_size(12.5)
+                            .font_medium()
+                            .text_color(theme.foreground);
+                          ui.text(
+                            t(locale, "profile_no_match_hint")
+                              .replace("{count}", &parsed.len().to_string()),
+                          )
+                          .text_size(11.0)
+                          .text_color(theme.muted_foreground);
+                          if ui
+                            .button(t(locale, "profile_clear_search"))
+                            .small()
+                            .outline()
+                            .clicked()
+                          {
+                            clear_search = true;
+                          }
+                        });
+                      } else {
+                        let track_w = (panel_width - 128.0).max(60.0);
+                        for row in visible {
+                          let is_open = tab.profile_expanded.contains(&row.field);
+                          let ((), row_resp) = ui
+                            .column()
+                            .w_fill()
+                            .children_with_response(|ui| {
+                              ui.container(
+                                Style::row()
+                                  .w_fill()
+                                  .pt(9.0)
+                                  .pb(9.0)
+                                  .pl(8.0)
+                                  .pr(12.0)
+                                  .gap(6.0)
+                                  .items_start()
+                                  .bg(if is_open {
+                                    theme.muted
+                                  } else {
+                                    theme.muted.alpha(0.0)
+                                  }),
+                              )
+                              .children(|ui| {
+                                ui.text(if is_open { "▾" } else { "▸" })
+                                  .text_size(10.0)
+                                  .text_color(theme.muted_foreground);
+                                ui.column().fill().gap(7.0).children(|ui| {
+                                  ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+                                    ui.text(row.field.clone())
+                                      .text_size(12.5)
+                                      .font_medium()
+                                      .text_color(theme.foreground);
+                                    ui.spacer();
+                                    if row.missing > 0 {
+                                      ui.text(format!(
+                                        "{} {}",
+                                        t(locale, "profile_missing"),
+                                        row.missing
+                                      ))
+                                      .text_size(10.0)
+                                      .text_color(theme.warning);
+                                    }
+                                  });
+                                  ui.row().w_fill().gap(9.0).items_center().children(|ui| {
+                                    ui.container(Style::row().w(32.0)).children(|ui| {
+                                      ui.text(t(locale, row.kind_key))
+                                        .text_size(10.5)
+                                        .text_color(theme.muted_foreground);
+                                    });
+                                    ui.container(
+                                      Style::row()
+                                        .w(track_w)
+                                        .h(4.0)
+                                        .rounded(2.0)
+                                        .bg(theme.foreground.alpha(0.06)),
+                                    )
+                                    .children(|ui| {
+                                      if row.percent > 0.0 {
+                                        ui.container(
+                                          Style::row()
+                                            .absolute()
+                                            .left(0.0)
+                                            .top(0.0)
+                                            .w((track_w * row.percent / 100.0).max(1.0))
+                                            .h(4.0)
+                                            .rounded(2.0)
+                                            .bg(theme.foreground.alpha(0.30)),
+                                        )
+                                        .children(|_| {});
+                                      }
+                                      if row.missing > 0 {
+                                        ui.container(
+                                          Style::row()
+                                            .absolute()
+                                            .right(0.0)
+                                            .top(0.0)
+                                            .w((track_w * (100.0 - row.percent) / 100.0)
+                                              .max(1.0))
+                                            .h(4.0)
+                                            .bg(theme.warning.alpha(0.55)),
+                                        )
+                                        .children(|_| {});
+                                      }
+                                    });
+                                  });
+                                });
+                              });
+                              if is_open {
+                                ui.container(
+                                  Style::column()
+                                    .w_fill()
+                                    .gap(8.0)
+                                    .bg(theme.muted)
+                                    .pl(8.0)
+                                    .pr(12.0)
+                                    .pb(15.0),
+                                )
+                                .children(|ui| {
+                                  if row.kind_key == "profile_type_empty" {
+                                    ui.text(t(locale, "profile_all_empty"))
+                                      .text_size(10.5)
+                                      .text_color(theme.muted_foreground);
+                                  } else if row.kind_key == "profile_type_int"
+                                    || row.kind_key == "profile_type_float"
+                                  {
+                                    let decimals = if row.kind_key == "profile_type_float" {
+                                      2
+                                    } else {
+                                      0
+                                    };
+                                    ui.row().w_fill().gap(10.0).children(|ui| {
+                                      for (label, value) in [
+                                        (t(locale, "profile_min"), fmt_stat(&row.min, decimals)),
+                                        (t(locale, "profile_mean"), fmt_stat(&row.mean, 2)),
+                                        (t(locale, "profile_max"), fmt_stat(&row.max, decimals)),
+                                      ] {
+                                        ui.column().fill().gap(1.0).children(|ui| {
+                                          ui.text(label)
+                                            .text_size(10.0)
+                                            .text_color(theme.muted_foreground);
+                                          ui.text(value)
+                                            .mono()
+                                            .text_size(11.5)
+                                            .font_medium()
+                                            .text_color(theme.foreground);
+                                        });
+                                      }
+                                    });
+                                    ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                                      ui.text(t(locale, "profile_sum"))
+                                        .text_size(10.5)
+                                        .text_color(theme.muted_foreground);
+                                      ui.text(fmt_stat(&row.sum, decimals))
+                                        .mono()
+                                        .text_size(10.5)
+                                        .font_medium()
+                                        .text_color(theme.foreground);
+                                      ui.text("·")
+                                        .text_size(10.5)
+                                        .text_color(theme.muted_foreground.alpha(0.60));
+                                      ui.text(t(locale, "profile_non_empty"))
+                                        .text_size(10.5)
+                                        .text_color(theme.muted_foreground);
+                                      ui.text(row.filled.to_string())
+                                        .mono()
+                                        .text_size(10.5)
+                                        .font_medium()
+                                        .text_color(theme.foreground);
+                                    });
+                                  } else {
+                                    ui.text(t(locale, "profile_length"))
+                                      .text_size(10.0)
+                                      .text_color(theme.muted_foreground);
+                                    ui.container(
+                                      Style::row().w(track_w).h(2.0).bg(theme.border),
+                                    )
+                                    .children(|_| {});
+                                    ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+                                      ui.text(format!(
+                                        "{} {}",
+                                        row.min_length,
+                                        t(locale, "profile_char_unit")
+                                      ))
+                                      .mono()
+                                      .text_size(10.5)
+                                      .text_color(theme.muted_foreground);
+                                      ui.spacer();
+                                      ui.text(format!(
+                                        "{} {}",
+                                        row.max_length,
+                                        t(locale, "profile_char_unit")
+                                      ))
+                                      .mono()
+                                      .text_size(10.5)
+                                      .text_color(theme.muted_foreground);
+                                    });
+                                    ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                                      if row.missing > 0 {
+                                        ui.text(t(locale, "profile_non_empty"))
+                                          .text_size(10.5)
+                                          .text_color(theme.muted_foreground);
+                                        ui.text(row.filled.to_string())
+                                          .mono()
+                                          .text_size(10.5)
+                                          .font_medium()
+                                          .text_color(theme.foreground);
+                                        ui.text("·")
+                                          .text_size(10.5)
+                                          .text_color(theme.muted_foreground.alpha(0.60));
+                                        ui.text(t(locale, "profile_missing"))
+                                          .text_size(10.5)
+                                          .text_color(theme.muted_foreground);
+                                        ui.text(row.missing.to_string())
+                                          .mono()
+                                          .text_size(10.5)
+                                          .font_medium()
+                                          .text_color(theme.foreground);
+                                      } else {
+                                        let lex_min = if row.lex_first.is_empty() {
+                                          "—".to_string()
+                                        } else {
+                                          short_number(&row.lex_first)
+                                        };
+                                        let lex_max = if row.lex_last.is_empty() {
+                                          "—".to_string()
+                                        } else {
+                                          short_number(&row.lex_last)
+                                        };
+                                        ui.text(t(locale, "profile_min"))
+                                          .text_size(10.5)
+                                          .text_color(theme.muted_foreground);
+                                        ui.text(lex_min)
+                                          .mono()
+                                          .text_size(10.5)
+                                          .text_color(theme.foreground);
+                                        ui.text("·")
+                                          .text_size(10.5)
+                                          .text_color(theme.muted_foreground.alpha(0.60));
+                                        ui.text(t(locale, "profile_max"))
+                                          .text_size(10.5)
+                                          .text_color(theme.muted_foreground);
+                                        ui.text(lex_max)
+                                          .mono()
+                                          .text_size(10.5)
+                                          .text_color(theme.foreground);
+                                      }
+                                    });
+                                  }
+                                });
                               }
                             });
-                            ui.text(format!(
-                              "{} {} · {} {}",
-                              t(locale, "profile_non_empty"),
-                              count,
-                              t(locale, "profile_empty_count"),
-                              empty
-                            ))
-                            .text_sm()
-                            .muted();
+                          if row_resp.clicked() {
                             if is_open {
-                              let stats = if !sum.is_empty() && !mean.is_empty() {
-                                format!("sum {} · mean {}", short_number(sum), short_number(mean))
-                              } else if !min.is_empty() || !max.is_empty() {
-                                format!("min {} · max {}", min, max)
-                              } else if !lex_first.is_empty() {
-                                format!("{} ~ {}", lex_first, lex_last)
-                              } else {
-                                String::new()
-                              };
-                              if !stats.is_empty() {
-                                ui.text(stats).text_sm().muted();
-                              }
+                              tab.profile_expanded.remove(&row.field);
+                            } else {
+                              tab.profile_expanded.insert(row.field.clone());
                             }
-                          });
-                        if card_resp.clicked() {
-                          if is_open {
-                            tab.profile_expanded.remove(field);
-                          } else {
-                            tab.profile_expanded.insert(field.to_string());
                           }
                         }
-                      }
-                      if shown_fields == 0 && !needle.is_empty() {
-                        ui.text(t(locale, "profile_no_match"))
-                          .text_sm()
-                          .muted();
                       }
                     }
                   }
                 });
+              if clear_search {
+                tab.profile_search.clear();
+              }
               if refresh_profile {
                 tab.profile = None;
                 tab.profile_loading = false;
@@ -309,30 +803,216 @@ pub fn render_view_dock(
                 tab.versions_loading = true;
                 actions.load_versions = Some((tab.id.clone(), pipeline_id.clone()));
               }
-              ui.text(format_args!("id: {}", pipeline_id))
-                .text_sm()
-                .muted();
+              if header_action == Some("save_version") {
+                tab.version_composer_open = true;
+                tab.versions_message = None;
+              }
               let mut save_clicked = false;
-              let name_resp = ui
-                .text_input(&mut tab.version_name)
-                .placeholder(t(locale, "versions_save_placeholder"))
-                .w_fill()
-                .disabled(active_running)
-                .response();
-              if name_resp.focused() {
-                actions.text_focused = true;
-              }
-              if ui
-                .button(t(locale, "versions_save"))
-                .small()
-                .primary()
-                .disabled(active_running || tab.versions_loading)
-                .clicked()
-              {
-                save_clicked = true;
-              }
+              let mut restore_idx: Option<usize> = None;
+              let mut delete_idx: Option<usize> = None;
+              let mut clear_search = false;
               if let Some(message) = &tab.versions_message {
-                ui.text(message).text_sm().muted();
+                ui.container(Style::row().w_fill().pt(8.0)).children(|ui| {
+                  ui.text(message.clone()).text_sm().muted();
+                });
+              }
+              if tab.version_composer_open {
+                ui.scroll().w_fill().h_fill().gap(10.0).children(|ui| {
+                  ui.container(Style::column().w_fill().gap(10.0)).children(|ui| {
+                    ui.text(t(locale, "versions_composer_title"))
+                      .text_size(12.0)
+                      .font_medium()
+                      .text_color(theme.muted_foreground);
+                    let name_resp = ui
+                      .text_input(&mut tab.version_name)
+                      .placeholder(t(locale, "versions_message_placeholder"))
+                      .w_fill()
+                      .disabled(active_running)
+                      .response();
+                    if name_resp.focused() {
+                      actions.text_focused = true;
+                    }
+                    let facts = t(locale, "versions_save_facts")
+                      .replace("{steps}", &tab.flow.step_commands().len().to_string())
+                      .replace("{edges}", &tab.flow.edges.len().to_string());
+                    ui.text(facts)
+                      .text_size(10.5)
+                      .text_color(theme.muted_foreground);
+                    ui.row().w_fill().gap(8.0).items_center().children(|ui| {
+                      if ui
+                        .button(t(locale, "versions_save"))
+                        .small()
+                        .primary()
+                        .disabled(active_running || tab.versions_loading)
+                        .clicked()
+                      {
+                        save_clicked = true;
+                      }
+                      if ui
+                        .button(t(locale, "cancel"))
+                        .small()
+                        .ghost()
+                        .clicked()
+                      {
+                        tab.version_composer_open = false;
+                        tab.version_name.clear();
+                      }
+                    });
+                  });
+                });
+              } else {
+                // Search field (React VersionControlPanel: search above the list).
+                if tab.versions_loaded && !tab.versions.is_empty() {
+                  ui.container(Style::row().w_fill().pt(10.0).pb(8.0)).children(|ui| {
+                    let resp = ui
+                      .text_input(&mut tab.versions_search)
+                      .placeholder(t(locale, "versions_search_placeholder"))
+                      .w_fill()
+                      .response();
+                    if resp.focused() {
+                      actions.text_focused = true;
+                    }
+                  });
+                }
+                if tab.versions_loading && !tab.versions_loaded {
+                  ui.row().gap(8).items_center().children(|ui| {
+                    let _ = ui.spinner();
+                    ui.text(t(locale, "versions_loading")).text_sm().muted();
+                  });
+                } else if tab.versions.is_empty() && tab.versions_loaded {
+                  ui.column().w_fill().pt(24.0).gap(6.0).children(|ui| {
+                    ui.text(t(locale, "versions_empty_title"))
+                      .text_size(12.5)
+                      .font_medium()
+                      .text_color(theme.foreground);
+                    ui.text(
+                      t(locale, "versions_empty_desc")
+                        .replace("{steps}", &tab.flow.step_commands().len().to_string()),
+                    )
+                    .text_size(11.0)
+                    .text_color(theme.muted_foreground);
+                    if ui
+                      .button(t(locale, "versions_empty_action"))
+                      .small()
+                      .outline()
+                      .clicked()
+                    {
+                      tab.version_composer_open = true;
+                    }
+                  });
+                } else {
+                  let needle = tab.versions_search.trim().to_lowercase();
+                  let visible: Vec<(usize, &VersionEntry)> = tab
+                    .versions
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, entry)| {
+                      needle.is_empty() || entry.name.to_lowercase().contains(&needle)
+                    })
+                    .collect();
+                  if visible.is_empty() {
+                    ui.column().w_fill().pt(24.0).gap(6.0).children(|ui| {
+                      ui.text(
+                        t(locale, "versions_no_match_title")
+                          .replace("{query}", tab.versions_search.trim()),
+                      )
+                      .text_size(12.5)
+                      .font_medium()
+                      .text_color(theme.foreground);
+                      ui.text(t(locale, "versions_no_match_hint"))
+                        .text_size(11.0)
+                        .text_color(theme.muted_foreground);
+                      if ui
+                        .button(t(locale, "versions_clear_search"))
+                        .small()
+                        .outline()
+                        .clicked()
+                      {
+                        clear_search = true;
+                      }
+                    });
+                  } else {
+                    ui.scroll().w_fill().h_fill().gap(6.0).children(|ui| {
+                      for (index, entry) in visible {
+                        let is_current =
+                          tab.current_version_id.as_deref() == Some(entry.id.as_str());
+                        // Timeline rail: accent dot for the newest saved version,
+                        // muted dots for older entries.
+                        ui.row().w_fill().gap(7.0).items_start().children(|ui| {
+                          ui.container(Style::row().w(10.0).pt(11.0).justify_center())
+                            .children(|ui| {
+                              ui.container(
+                                Style::row()
+                                  .w(8.0)
+                                  .h(8.0)
+                                  .rounded(4.0)
+                                  .bg(if index == 0 {
+                                    theme.accent
+                                  } else {
+                                    theme.border
+                                  }),
+                              )
+                              .children(|_| {});
+                            });
+                          ui.column()
+                            .fill()
+                            .gap(4.0)
+                            .p(8)
+                            .rounded(8)
+                            .border(
+                              1.0,
+                              if is_current {
+                                theme.accent.alpha(0.35)
+                              } else {
+                                theme.border
+                              },
+                            )
+                            .children(|ui| {
+                              ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                                ui.text(entry.name.clone())
+                                  .font_medium()
+                                  .text_color(theme.foreground);
+                                if is_current {
+                                  ui.badge(t(locale, "versions_current")).primary();
+                                }
+                              });
+                              ui.text(format!(
+                                "{} · {} {}",
+                                entry.created_at,
+                                entry.steps,
+                                t(locale, "versions_step_count")
+                              ))
+                              .text_sm()
+                              .muted();
+                              ui.row().w_fill().gap(6.0).items_center().children(|ui| {
+                                if ui
+                                  .button(t(locale, "versions_restore"))
+                                  .small()
+                                  .outline()
+                                  .disabled(active_running)
+                                  .clicked()
+                                {
+                                  restore_idx = Some(index);
+                                }
+                                if ui
+                                  .button(t(locale, "versions_delete"))
+                                  .small()
+                                  .outline()
+                                  .disabled(active_running)
+                                  .clicked()
+                                {
+                                  delete_idx = Some(index);
+                                }
+                              });
+                            });
+                        });
+                      }
+                    });
+                  }
+                }
+              }
+              if clear_search {
+                tab.versions_search.clear();
               }
               if save_clicked {
                 let name = if tab.version_name.trim().is_empty() {
@@ -355,6 +1035,7 @@ pub fn render_view_dock(
                 tab.versions.insert(0, entry);
                 tab.flow.mark_saved();
                 tab.version_name.clear();
+                tab.version_composer_open = false;
                 tab.versions_loaded = true;
                 tab.versions_loading = false;
                 tab.versions_message = Some(t(locale, "versions_saved").to_string());
@@ -364,79 +1045,6 @@ pub fn render_view_dock(
                   serialize_versions(&tab.versions),
                 ));
               }
-              if tab.versions_loading && !tab.versions_loaded {
-                ui.row().gap(8).items_center().children(|ui| {
-                  let _ = ui.spinner();
-                  ui.text(t(locale, "versions_loading")).text_sm().muted();
-                });
-              }
-              let mut restore_idx: Option<usize> = None;
-              let mut delete_idx: Option<usize> = None;
-              ui.scroll().w_fill().h_fill().gap(6.0).children(|ui| {
-                if tab.versions.is_empty() && tab.versions_loaded {
-                  ui.text(t(locale, "versions_empty")).text_sm().muted();
-                }
-                for (index, entry) in tab.versions.iter().enumerate() {
-                  // Timeline rail: accent dot for the newest saved version,
-                  // muted dots for older entries.
-                  ui.row().w_fill().gap(7.0).items_start().children(|ui| {
-                    ui.container(Style::row().w(10.0).pt(11.0).justify_center())
-                      .children(|ui| {
-                        ui.container(
-                          Style::row()
-                            .w(8.0)
-                            .h(8.0)
-                            .rounded(4.0)
-                            .bg(if index == 0 {
-                              theme.accent
-                            } else {
-                              theme.border
-                            }),
-                        )
-                        .children(|_| {});
-                      });
-                    ui.column()
-                      .fill()
-                      .gap(2)
-                      .p(8)
-                      .rounded(8)
-                      .border(1.0, theme.border)
-                      .children(|ui| {
-                        ui.text(entry.name.clone())
-                          .font_medium()
-                          .text_color(theme.foreground);
-                        ui.text(format!(
-                          "{} · {} {}",
-                          entry.created_at,
-                          entry.steps,
-                          t(locale, "versions_step_count")
-                        ))
-                        .text_sm()
-                        .muted();
-                        ui.row().w_fill().gap(6.0).items_center().children(|ui| {
-                          if ui
-                            .button(t(locale, "versions_restore"))
-                            .small()
-                            .outline()
-                            .disabled(active_running)
-                            .clicked()
-                          {
-                            restore_idx = Some(index);
-                          }
-                          if ui
-                            .button(t(locale, "versions_delete"))
-                            .small()
-                            .outline()
-                            .disabled(active_running)
-                            .clicked()
-                          {
-                            delete_idx = Some(index);
-                          }
-                        });
-                      });
-                  });
-                }
-              });
               if let Some(index) = restore_idx {
                 if let Some(entry) = tab.versions.get(index).cloned() {
                   match tab.flow.load_graph_json(&entry.graph) {

@@ -121,8 +121,6 @@ fn log_level_style(_locale: Locale, level: LogLevel) -> &'static str {
 
 #[derive(Default)]
 pub struct DockActions {
-  /// Export CSV requested from the result tab's header meta.
-  pub export_request: bool,
   /// Save the current log text to `data/logs/export-*.log`.
   pub export_logs: bool,
   /// Text captured when `export_logs` was requested.
@@ -389,6 +387,8 @@ pub fn render_bottom_dock(
           {
             actions.open_logs_dir = true;
           }
+        } else if dock_kind == DockTab::Result {
+          render_result_meta(ui, &tabs[tab_idx], locale);
         } else if dock_kind == DockTab::Runs {
           // React RunMeta: quiet lamps + counts for the active run.
           let branches = &tabs[tab_idx].branches;
@@ -510,9 +510,7 @@ pub fn render_bottom_dock(
           }
           DockTab::Result => {
             let tab = &mut tabs[tab_idx];
-            if render_result(ui, tab, locale) {
-              actions.export_request = true;
-            }
+            render_result(ui, tab, locale);
           }
           DockTab::Runs => {
             render_run_panel(ui, &mut tabs[tab_idx], locale, active_running, &mut actions);
@@ -679,13 +677,152 @@ fn result_error_card(ui: &mut Ui<'_>, title: &str, message: &str, locale: Locale
   });
 }
 
+/// React `ResultMeta`, rendered in the dock's tab row: branch badge, numbered
+/// step chain (`01 › 02 › 03`), `rows x cols` meta and the copy-format menu.
+fn render_result_meta(ui: &mut Ui<'_>, tab: &crate::workbench::TabState, locale: Locale) {
+  let theme = ui.theme().clone();
+  let failed = tab.run_error.is_some()
+    || tab
+      .result
+      .as_ref()
+      .is_some_and(|result| !result.execution.success);
+  ui.container(Style::row().fill().gap(6.0).items_center()).children(|ui| {
+    if let Some(branch) = tab.branches.get(tab.active_branch) {
+      let label = t(locale, "branch_tab")
+        .replace("{n}", &format!("{:02}", branch.index + 1));
+      ui.container(
+        Style::row()
+          .h(16.0)
+          .px(4.0)
+          .rounded(3.0)
+          .items_center()
+          .bg(theme.accent.alpha(0.10)),
+      )
+      .children(|ui| {
+        ui.text(label)
+          .mono()
+          .text_size(9.5)
+          .text_color(theme.accent);
+      });
+    }
+    let labels: Vec<String> = tab
+      .branches
+      .get(tab.active_branch)
+      .map(|branch| branch.labels.clone())
+      .filter(|labels| !labels.is_empty())
+      .unwrap_or_else(|| {
+        tab.flow
+          .step_order()
+          .into_iter()
+          .filter_map(|id| {
+            tab.flow
+              .nodes
+              .iter()
+              .find(|node| node.id == id)
+              .map(|node| {
+                easycsv_core::commands::find_command(&node.command_id)
+                  .map(|spec| spec.name.clone())
+                  .unwrap_or_else(|| node.command_id.clone())
+              })
+          })
+          .collect()
+      });
+    for (index, label) in labels.iter().take(6).enumerate() {
+      if index > 0 {
+        ui.text("›")
+          .text_size(10.0)
+          .text_color(theme.muted_foreground.alpha(0.60));
+      }
+      ui.container(Style::row().gap(4.0).items_center()).children(|ui| {
+        ui.container(
+          Style::row()
+            .h(16.0)
+            .px(4.0)
+            .rounded(3.0)
+            .items_center()
+            .bg(theme.muted),
+        )
+        .children(|ui| {
+          ui.text(format!("{:02}", index + 1))
+            .mono()
+            .text_size(9.5)
+            .text_color(theme.muted_foreground);
+        });
+        ui.text(label.clone())
+          .text_size(11.5)
+          .text_color(theme.foreground);
+      });
+    }
+    ui.spacer();
+    let meta = if failed {
+      t(locale, "run_state_failed").to_string()
+    } else if let Some(table) = tab
+      .result
+      .as_ref()
+      .and_then(|result| result.table.as_ref())
+    {
+      let key = if table.truncated {
+        "result_rows_cols_truncated"
+      } else {
+        "result_rows_cols"
+      };
+      let base = t(locale, key)
+        .replace("{rows}", &table.total_rows.to_string())
+        .replace("{cols}", &table.headers.len().to_string());
+      match tab.result.as_ref() {
+        Some(result) if result.elapsed_ms > 0 => {
+          format!(
+            "{base} · {} {:.1}ms",
+            t(locale, "elapsed"),
+            result.elapsed_ms as f64
+          )
+        }
+        _ => base,
+      }
+    } else {
+      String::new()
+    };
+    if !meta.is_empty() {
+      ui.text(meta)
+        .mono()
+        .text_size(11.0)
+        .text_color(theme.muted_foreground);
+    }
+    if !failed {
+      if let Some(result) = &tab.result {
+        if let Some(table) = &result.table {
+          let trigger = ui
+            .button("")
+            .icon(IconName::Copy)
+            .small()
+            .ghost()
+            .icon_only()
+            .tooltip(t(locale, "result_copy"))
+            .response();
+          ui.dropdown_menu(&trigger).children(|ui| {
+            if ui.menu_item(t(locale, "copy_csv")).clicked() {
+              let content = if result.execution.output.trim().is_empty() {
+                table_to_csv(&table.headers, &table.rows)
+              } else {
+                result.execution.output.clone()
+              };
+              ui.copy_text(content);
+            }
+            if ui.menu_item(t(locale, "copy_markdown")).clicked() {
+              ui.copy_text(table_to_markdown(&table.headers, &table.rows));
+            }
+          });
+        }
+      }
+    }
+  });
+}
+
 fn render_result(
   ui: &mut Ui<'_>,
   tab: &mut crate::workbench::TabState,
   locale: Locale,
-) -> bool {
-  let mut export_request = false;
-  let theme = ui.theme();
+) {
   // Branch tabs: only when the latest run executed more than one branch.
   if tab.branches.len() > 1 {
     let labels: Vec<(String, bool, bool)> = tab
@@ -696,7 +833,7 @@ fn render_result(
         let glyph = match branch.status {
           crate::workbench::BranchStatus::Done => "✓",
           crate::workbench::BranchStatus::Failed => "✗",
-          crate::workbench::BranchStatus::Cancelled => "–",
+          crate::workbench::BranchStatus::Cancelled => "-",
           _ => "◌",
         };
         let title = t(locale, "branch_tab").replace("{n}", &(branch.index + 1).to_string());
@@ -732,153 +869,31 @@ fn render_result(
       error,
       locale,
     );
-    return false;
+    return;
   }
-  // Result meta: numbered step chain (01 › 02 › 03). Prefer the active
-  // branch's step labels; fall back to the whole graph's step order.
-  let active_chain = tab
-    .branches
-    .get(tab.active_branch)
-    .map(|branch| {
-      branch
-        .labels
-        .iter()
-        .take(6)
-        .enumerate()
-        .map(|(index, label)| format!("{:02} {}", index + 1, label))
-        .collect::<Vec<_>>()
-        .join(" › ")
-    })
-    .unwrap_or_default();
-  let chain: String = if active_chain.is_empty() {
-    tab
-      .flow
-      .step_order()
-      .into_iter()
-      .filter_map(|id| {
-        tab
-          .flow
-          .nodes
-          .iter()
-          .find(|node| node.id == id)
-          .map(|node| {
-            easycsv_core::commands::find_command(&node.command_id)
-              .map(|spec| spec.name.clone())
-              .unwrap_or_else(|| node.command_id.clone())
-          })
-      })
-      .take(6)
-      .enumerate()
-      .map(|(index, name)| format!("{:02} {}", index + 1, name))
-      .collect::<Vec<_>>()
-      .join(" › ")
-  } else {
-    active_chain
-  };
-  if tab.show_result {
-    if let Some(result) = &tab.result {
-      if !result.execution.success {
-        result_error_card(
-          ui,
-          &format!("{}:", t(locale, "run_failed")),
-          &result.execution.error,
-          locale,
-        );
-      } else if let Some(table) = &result.table {
-        let meta = format!(
-          "{} × {} · {} {}",
-          table.total_rows,
-          table.headers.len(),
-          t(locale, "elapsed"),
-          format!("{:.1}ms", result.elapsed_ms as f64)
-        );
-        if !chain.is_empty() {
-          ui.text(chain.clone())
-            .mono()
-            .text_size(10.5)
-            .text_color(theme.muted_foreground);
-        }
-        ui.row().w_fill().gap(8).items_center().children(|ui| {
-          ui.badge(format_args!(
-            "{} {}",
-            table.total_rows,
-            t(locale, "result_rows")
-          ))
-          .primary();
-          ui.text(meta.clone()).text_sm().muted();
-          if table.truncated {
-            ui.text(t(locale, "result_truncated")).text_sm().muted();
-          }
-          ui.spacer();
-          let copy_label = format!("{} ▾", t(locale, "result_copy"));
-          let copy_btn = ui.button(copy_label).small().outline().response();
-          ui.dropdown_menu(&copy_btn).children(|ui| {
-            if ui.menu_item("CSV").clicked() {
-              let content = if result.execution.output.trim().is_empty() {
-                table_to_csv(&table.headers, &table.rows)
-              } else {
-                result.execution.output.clone()
-              };
-              ui.copy_text(content);
-            }
-            if ui.menu_item("Markdown").clicked() {
-              ui.copy_text(table_to_markdown(&table.headers, &table.rows));
-            }
-          });
-          if !result.execution.output.is_empty()
-            && ui
-              .button(t(locale, "export_csv"))
-              .small()
-              .outline()
-              .loading(tab.exporting)
-              .clicked()
-          {
-            export_request = true;
-          }
-          if ui
-            .button(t(locale, "view_source"))
-            .small()
-            .outline()
-            .clicked()
-          {
-            tab.show_result = false;
-          }
-        });
-        render_table(ui, &table.headers, &table.rows, locale);
-      } else if let Some(error) = &result.parse_error {
-        result_error_card(
-          ui,
-          &format!("{}:", t(locale, "parse_failed")),
-          error,
-          locale,
-        );
-      }
+  if let Some(result) = &tab.result {
+    if !result.execution.success {
+      result_error_card(
+        ui,
+        &format!("{}:", t(locale, "run_failed")),
+        &result.execution.error,
+        locale,
+      );
+    } else if let Some(table) = &result.table {
+      render_table(ui, &table.headers, &table.rows, locale);
+    } else if let Some(error) = &result.parse_error {
+      result_error_card(
+        ui,
+        &format!("{}:", t(locale, "parse_failed")),
+        error,
+        locale,
+      );
     }
-  } else if let Some(file) = &tab.file {
-    ui.row().gap(10).items_center().children(|ui| {
-      ui.text(format_args!(
-        "{} {}",
-        file.data.rows.len(),
-        t(locale, "rows_cols")
-      ))
-      .text_sm()
-      .muted();
-      ui.spacer();
-      if tab.result.is_some()
-        && ui
-          .button(t(locale, "view_result"))
-          .small()
-          .outline()
-          .clicked()
-      {
-        tab.show_result = true;
-      }
-    });
-    render_table(ui, &file.data.headers, &file.data.rows, locale);
-  } else {
+  } else if tab.file.is_none() {
     ui.text(t(locale, "no_file")).muted();
+  } else {
+    ui.text(t(locale, "result_empty")).text_sm().muted();
   }
-  export_request
 }
 
 fn format_elapsed_ms(ms: u64) -> String {

@@ -413,12 +413,18 @@ pub struct TabState {
   pub profile_expanded: std::collections::BTreeSet<String>,
   /// Column search query in the profile panel.
   pub profile_search: String,
+  /// Profile sort toggle: false = column order, true = most missing first.
+  pub profile_sort_missing: bool,
   /// View dock: saved pipeline versions for this tab's file.
   pub versions: Vec<VersionEntry>,
   pub versions_loaded: bool,
   pub versions_loading: bool,
   pub version_name: String,
   pub versions_message: Option<String>,
+  /// Versions search query (React VersionControlPanel).
+  pub versions_search: String,
+  /// Versions composer open (header "Save version" opens it).
+  pub version_composer_open: bool,
   /// Saved version the pipeline currently matches (set on save/restore).
   pub current_version_id: Option<String>,
   /// View dock: pipeline variable values keyed by placeholder name.
@@ -677,11 +683,14 @@ fn new_tab(id: String) -> TabState {
     profile_loading: false,
     profile_expanded: std::collections::BTreeSet::new(),
     profile_search: String::new(),
+    profile_sort_missing: false,
     versions: Vec::new(),
     versions_loaded: false,
     versions_loading: false,
     version_name: String::new(),
     versions_message: None,
+    versions_search: String::new(),
+    version_composer_open: false,
     current_version_id: None,
     variables: BTreeMap::new(),
   }
