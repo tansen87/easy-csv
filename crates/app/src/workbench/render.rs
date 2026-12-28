@@ -109,7 +109,7 @@ pub fn render_table(ui: &mut Ui<'_>, headers: &[String], rows: &[Vec<String>], l
     .show(|row, index| {
       if let Some(cells) = rows.get(index) {
         for cell in cells {
-          row.text(cell).text_size(12.5);
+          row.text(cell).text_size(13.0);
         }
       }
     });
@@ -645,6 +645,35 @@ fn render_logs(
             } else {
               row.text(cell).text_color(theme.muted_foreground);
             }
+          } else if column == 2 {
+            // Tab badge: clicking copies the tab name (React log row badge).
+            let tab_name = cell.clone();
+            row.cell(|ui| {
+              let ((), badge) = ui
+                .container(
+                  Style::row()
+                    .h(18.0)
+                    .px(6.0)
+                    .items_center()
+                    .rounded(4.0)
+                    .bg(theme.muted),
+                )
+                .hover(|s| s.bg(theme.muted.alpha(0.70)))
+                .children_with_response(|ui| {
+                  ui.text(tab_name.clone())
+                    .text_size(10.5)
+                    .text_color(theme.muted_foreground)
+                    .truncate();
+                });
+              ui.tooltip(&badge, t(locale, "log_copy_tab_tooltip"));
+              if badge.clicked() {
+                ui.copy_text(tab_name.clone());
+                ui.toast(
+                  t(locale, "log_tab_copied").replace("{tab}", &tab_name),
+                )
+                .duration(std::time::Duration::from_secs(2));
+              }
+            });
           } else {
             row.text(cell);
           }

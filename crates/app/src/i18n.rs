@@ -69,7 +69,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "xan_missing") => "xan not found (add it to plugins dir or PATH)",
     (Locale::Zh, "empty_formats") => "CSV · TSV · Excel · JSON · NDJSON",
     (Locale::En, "empty_formats") => "CSV · TSV · Excel · JSON · NDJSON",
-    (Locale::Zh, "empty_subtitle") => "所有处理都在本机完成。从打开 CSV 或看一份示例开始。",
+    (Locale::Zh, "empty_subtitle") => "所有处理都在本机完成.从打开 CSV 或看一份示例开始.",
     (Locale::En, "empty_subtitle") => {
       "Everything runs locally. Start by opening a CSV or viewing a sample."
     }
@@ -88,7 +88,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "star_github") => "在 GitHub 上给个星",
     (Locale::En, "star_github") => "Star on GitHub",
     (Locale::Zh, "empty_body") => {
-      "M3 主工作台：多标签页并发运行、画布/简易模式、日志/结果/运行底部停靠面板。"
+      "M3 主工作台：多标签页并发运行、画布/简易模式、日志/结果/运行底部停靠面板."
     }
     (Locale::En, "empty_body") => {
       "M3 workbench: multi-tab concurrent runs, canvas/simple mode, and the Logs/Result/Runs bottom dock."
@@ -125,12 +125,12 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "steps_title") => "Pipeline steps",
     (Locale::Zh, "add_filter") => "添加 Filter 步骤",
     (Locale::En, "add_filter") => "Add filter step",
-    (Locale::Zh, "filter_placeholder") => "筛选表达式，例如：amount > 100",
+    (Locale::Zh, "filter_placeholder") => "筛选表达式, 例如：amount > 100",
     (Locale::En, "filter_placeholder") => "Filter expression, e.g. amount > 100",
     (Locale::Zh, "remove") => "移除",
     (Locale::En, "remove") => "Remove",
     (Locale::Zh, "steps_empty_hint") => {
-      "还没有步骤：点「添加 Filter 步骤」创建一个 xan filter 步骤。"
+      "还没有步骤：点「添加 Filter 步骤」创建一个 xan filter 步骤."
     }
     (Locale::En, "steps_empty_hint") => {
       "No steps yet: click Add filter step to create an xan filter step."
@@ -165,7 +165,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "no_rows_preview") => "No data rows",
     (Locale::Zh, "no_steps") => "请先添加至少一个 Filter 步骤",
     (Locale::En, "no_steps") => "Add at least one filter step first",
-    (Locale::Zh, "xan_needed") => "未找到 xan，无法运行筛选",
+    (Locale::Zh, "xan_needed") => "未找到 xan, 无法运行筛选",
     (Locale::En, "xan_needed") => "xan not found; cannot run the filter",
     (Locale::Zh, "run_failed") => "运行失败",
     (Locale::En, "run_failed") => "Run failed",
@@ -190,7 +190,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "result_empty") => "运行后在这里查看结果",
     (Locale::En, "result_empty") => "Run the pipeline to see results here",
     (Locale::Zh, "result_truncated") => {
-      "结果超过 50,000 行，仅显示前 50,000 行(导出仍为完整结果)"
+      "结果超过 50,000 行, 仅显示前 50,000 行(导出仍为完整结果)"
     }
     (Locale::En, "result_truncated") => {
       "Result exceeds 50,000 rows; showing the first 50,000 (export still has all rows)"
@@ -251,7 +251,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "mouse_left") => "LMB",
     (Locale::Zh, "mouse_right") => "右键",
     (Locale::En, "mouse_right") => "RMB",
-    (Locale::Zh, "flow_notice_cycle") => "会形成循环，无法连接",
+    (Locale::Zh, "flow_notice_cycle") => "会形成循环, 无法连接",
     (Locale::En, "flow_notice_cycle") => "That connection would create a cycle",
     (Locale::Zh, "flow_notice_duplicate") => "这两个节点已经连接",
     (Locale::En, "flow_notice_duplicate") => "These nodes are already connected",
@@ -301,7 +301,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "multi_actions") => "Ctrl C Copy · Del Delete",
     (Locale::Zh, "first_step_title") => "从第一个步骤开始",
     (Locale::En, "first_step_title") => "Start with your first step",
-    (Locale::Zh, "first_step_desc") => "在画布上添加命令步骤，或按 Ctrl F 搜索；也可以先看看示例数据。",
+    (Locale::Zh, "first_step_desc") => "在画布上添加命令步骤, 或按 Ctrl F 搜索; 也可以先看看示例数据.",
     (Locale::En, "first_step_desc") => "Add a command step on the canvas or press Ctrl F to search, or load the sample data first.",
     (Locale::Zh, "first_step_add") => "添加步骤",
     (Locale::En, "first_step_add") => "Add step",
@@ -335,11 +335,11 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "palette_select_hint") => "Run",
     (Locale::Zh, "palette_close_hint") => "关闭",
     (Locale::En, "palette_close_hint") => "Close",
-    (Locale::Zh, "palette_empty_hint") => "试试 filter、步骤参数，或标签页名。",
+    (Locale::Zh, "palette_empty_hint") => "试试 filter、步骤参数, 或标签页名.",
     (Locale::En, "palette_empty_hint") => "Try filter, a step parameter, or a tab name.",
     (Locale::Zh, "palette_no_match") => "没有匹配的命令",
     (Locale::En, "palette_no_match") => "No matching commands",
-    (Locale::Zh, "palette_native_tag") => "原生，暂未接入",
+    (Locale::Zh, "palette_native_tag") => "原生, 暂未接入",
     (Locale::En, "palette_native_tag") => "native, not wired yet",
     (Locale::Zh, "palette_plugin_tag") => "插件",
     (Locale::En, "palette_plugin_tag") => "plugin",
@@ -461,7 +461,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "tags_placeholder") => "Tags (comma separated)",
     (Locale::Zh, "versions_clear_all") => "清除所有版本",
     (Locale::En, "versions_clear_all") => "Clear all versions",
-    (Locale::Zh, "versions_clear_confirm") => "确定要清除所有版本历史吗? 此操作不可撤销。",
+    (Locale::Zh, "versions_clear_confirm") => "确定要清除所有版本历史吗? 此操作不可撤销.",
     (Locale::En, "versions_clear_confirm") => {
       "Are you sure you want to clear all versions? This cannot be undone."
     }
@@ -470,7 +470,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "versions_empty_title") => "还没有保存过版本",
     (Locale::En, "versions_empty_title") => "No versions saved yet",
     (Locale::Zh, "versions_empty_desc") => {
-      "保存一次快照,之后就能对比两次改动、或退回其中任一版。当前管道 {steps} 个步骤。"
+      "保存一次快照,之后就能对比两次改动、或退回其中任一版.当前管道 {steps} 个步骤."
     }
     (Locale::En, "versions_empty_desc") => {
       "Save a snapshot to compare changes later, or go back to any earlier version. The pipeline has {steps} steps."
@@ -479,13 +479,13 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "versions_empty_action") => "Save current pipeline",
     (Locale::Zh, "versions_no_match_title") => "没有匹配「{query}」的版本",
     (Locale::En, "versions_no_match_title") => "No versions match \"{query}\"",
-    (Locale::Zh, "versions_no_match_hint") => "搜索会查版本描述与标签,不查步骤内容。",
+    (Locale::Zh, "versions_no_match_hint") => "搜索会查版本描述与标签,不查步骤内容.",
     (Locale::En, "versions_no_match_hint") => "Search looks at messages and tags, not step contents.",
     (Locale::Zh, "versions_clear_search") => "清除搜索",
     (Locale::En, "versions_clear_search") => "Clear search",
     (Locale::Zh, "versions_current") => "当前",
     (Locale::En, "versions_current") => "current",
-    (Locale::Zh, "versions_empty") => "还没有版本，点击保存记录当前画布",
+    (Locale::Zh, "versions_empty") => "还没有版本, 点击保存记录当前画布",
     (Locale::En, "versions_empty") => "No versions yet — save the current canvas",
     (Locale::Zh, "versions_restore") => "恢复",
     (Locale::En, "versions_restore") => "Restore",
@@ -547,15 +547,19 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "versions_confirm_delete") => "Are you sure you want to delete this version?",
     (Locale::Zh, "versions_remove_tag") => "移除标签 {tag}",
     (Locale::En, "versions_remove_tag") => "Remove tag {tag}",
+    (Locale::Zh, "log_copy_tab_tooltip") => "点击复制标签页名",
+    (Locale::En, "log_copy_tab_tooltip") => "Click to copy tab name",
+    (Locale::Zh, "log_tab_copied") => "已复制标签页名: {tab}",
+    (Locale::En, "log_tab_copied") => "Copied tab name: {tab}",
     (Locale::Zh, "variables_empty") => "在步骤参数中写 {{name}} 即可添加变量",
     (Locale::En, "variables_empty") => "Use {{name}} in any step parameter to declare a variable",
-    (Locale::Zh, "variables_hint") => "运行时替换 {{name}}；留空则保留占位符",
+    (Locale::Zh, "variables_hint") => "运行时替换 {{name}}; 留空则保留占位符",
     (Locale::En, "variables_hint") => "Replaces {{name}} at run time; empty keeps the placeholder",
     (Locale::Zh, "variables_missing") => "未填写",
     (Locale::En, "variables_missing") => "Not set",
     (Locale::Zh, "variable_empty_title") => "还没有变量",
     (Locale::En, "variable_empty_title") => "No variables yet",
-    (Locale::Zh, "variable_empty_desc1") => "在任意步骤的参数值里写 {{名字}},这里就会出现它",
+    (Locale::Zh, "variable_empty_desc1") => "在任意步骤的参数值里写 {{名字}}, 这里就会出现它",
     (Locale::En, "variable_empty_desc1") => {
       "Write {{name}} in any step parameter value and it shows up here."
     }
@@ -599,7 +603,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "variable_clear_all") => "Clear all variables",
     (Locale::Zh, "variable_confirm_clear") => "清除全部 {count} 个变量?",
     (Locale::En, "variable_confirm_clear") => "Clear all {count} variables?",
-    (Locale::Zh, "variable_confirm_clear_desc") => "声明列表与默认值都会移除, 步骤里的引用保持不变。",
+    (Locale::Zh, "variable_confirm_clear_desc") => "声明列表与默认值都会移除, 步骤里的引用保持不变.",
     (Locale::En, "variable_confirm_clear_desc") => {
       "Declarations and defaults are removed; references in steps stay unchanged."
     }
@@ -636,7 +640,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "convert_title") => "格式转换",
     (Locale::En, "convert_title") => "Format conversion",
     (Locale::Zh, "convert_subtitle") => {
-      "选择文件和目标格式，批量通过 xan from/to 转换；仅转换 Excel 的第一个 sheet。"
+      "选择文件和目标格式, 批量通过 xan from/to 转换; 仅转换 Excel 的第一个 sheet."
     }
     (Locale::En, "convert_subtitle") => {
       "Pick files and a target format; batch conversion uses xan from/to and only reads the first Excel sheet."
@@ -659,7 +663,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "convert_files_unit") => "files",
     (Locale::Zh, "convert_supported") => "可转换",
     (Locale::En, "convert_supported") => "supported",
-    (Locale::Zh, "convert_no_files") => "还没有文件，点击「添加文件」或「添加文件夹」",
+    (Locale::Zh, "convert_no_files") => "还没有文件, 点击「添加文件」或「添加文件夹」",
     (Locale::En, "convert_no_files") => "No files yet — use Add files or Add folder",
     (Locale::Zh, "convert_unsupported") => "不支持",
     (Locale::En, "convert_unsupported") => "Unsupported",
@@ -693,7 +697,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "convert_out_placeholder") => "Pick or type an output folder",
     (Locale::Zh, "convert_out_pick") => "选择目录",
     (Locale::En, "convert_out_pick") => "Choose folder",
-    (Locale::Zh, "convert_overwrite_hint") => "同名文件将被覆盖；转换先写 .part 再原子替换",
+    (Locale::Zh, "convert_overwrite_hint") => "同名文件将被覆盖; 转换先写 .part 再原子替换",
     (Locale::En, "convert_overwrite_hint") => {
       "Existing files with the same name will be overwritten (written to .part then renamed)"
     }
@@ -701,7 +705,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "convert_running") => "Converting",
     (Locale::Zh, "convert_current") => "正在处理",
     (Locale::En, "convert_current") => "current",
-    (Locale::Zh, "convert_cancel_requested") => "正在取消，当前文件完成后停止…",
+    (Locale::Zh, "convert_cancel_requested") => "正在取消, 当前文件完成后停止…",
     (Locale::En, "convert_cancel_requested") => "Cancelling after the current file…",
     (Locale::Zh, "convert_failed") => "失败",
     (Locale::En, "convert_failed") => "Failed",
@@ -756,38 +760,38 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "tool_group_enum") => "按组枚举",
     (Locale::En, "tool_group_enum") => "Enumerate by group",
     (Locale::Zh, "tool_merge_excel_sub") => {
-      "将多个工作簿/工作表的行合并为一张表、按 sheet 拆文件，或一个工作簿多 sheet。"
+      "将多个工作簿/工作表的行合并为一张表、按 sheet 拆文件, 或一个工作簿多 sheet."
     }
     (Locale::En, "tool_merge_excel_sub") => {
       "Merge rows from many workbooks/sheets into one table, split by sheet, or one workbook with multiple sheets."
     }
     (Locale::Zh, "tool_separate_rows_sub") => {
-      "按列数与预期是否一致，把 CSV 拆成好行与坏行两个文件。"
+      "按列数与预期是否一致, 把 CSV 拆成好行与坏行两个文件."
     }
     (Locale::En, "tool_separate_rows_sub") => {
       "Split a CSV into good/bad row files based on the expected column count."
     }
-    (Locale::Zh, "tool_split_lines_sub") => "按每份行数把 CSV 切成多个 part 文件，并按需复制表头。",
+    (Locale::Zh, "tool_split_lines_sub") => "按每份行数把 CSV 切成多个 part 文件, 并按需复制表头.",
     (Locale::En, "tool_split_lines_sub") => {
       "Split a CSV into part files by rows per file, repeating the header when needed."
     }
-    (Locale::Zh, "tool_encoding_sub") => "按字节流转换 CSV 编码并另存为新文件。",
+    (Locale::Zh, "tool_encoding_sub") => "按字节流转换 CSV 编码并另存为新文件.",
     (Locale::En, "tool_encoding_sub") => {
       "Convert a CSV between encodings as a byte-level stream into a new file."
     }
     (Locale::Zh, "tool_csv_diff_sub") => {
-      "比较两个 CSV 的相同/新增/缺失/修改行，可指定主键列(0 起的列索引)。"
+      "比较两个 CSV 的相同/新增/缺失/修改行, 可指定主键列(0 起的列索引)."
     }
     (Locale::En, "tool_csv_diff_sub") => {
       "Compare two CSVs for equal/added/removed/modified rows, optionally by key column indexes (0-based)."
     }
     (Locale::Zh, "tool_clean_chars_sub") => {
-      "清理 \r、空行、制表符、引号或自定义字符，输出新的 CSV。"
+      "清理 \r、空行、制表符、引号或自定义字符, 输出新的 CSV."
     }
     (Locale::En, "tool_clean_chars_sub") => {
       "Clean CR, blank lines, tabs, quotes or custom characters into a new CSV."
     }
-    (Locale::Zh, "tool_group_enum_sub") => "按指定分组列给连续/同组行生成序号列，并写出新 CSV。",
+    (Locale::Zh, "tool_group_enum_sub") => "按指定分组列给连续/同组行生成序号列, 并写出新 CSV.",
     (Locale::En, "tool_group_enum_sub") => {
       "Add a per-group index column based on a grouping column and write a new CSV."
     }
@@ -821,7 +825,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "tool_source_encoding") => "Source encoding",
     (Locale::Zh, "tool_target_encoding") => "目标编码",
     (Locale::En, "tool_target_encoding") => "Target encoding",
-    (Locale::Zh, "tool_key_columns") => "关键列索引(可选，0 起，逗号分隔)",
+    (Locale::Zh, "tool_key_columns") => "关键列索引(可选, 0 起, 逗号分隔)",
     (Locale::En, "tool_key_columns") => "Key column indexes (optional, 0-based, comma separated)",
     (Locale::Zh, "tool_run") => "运行",
     (Locale::En, "tool_run") => "Run",
@@ -953,7 +957,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "tool_result_skipped") => "Skipped",
     (Locale::Zh, "tool_templates") => "模板",
     (Locale::En, "tool_templates") => "Templates",
-    (Locale::Zh, "templates_sub") => "保存当前画布为模板，或把模板应用到当前标签页。",
+    (Locale::Zh, "templates_sub") => "保存当前画布为模板, 或把模板应用到当前标签页.",
     (Locale::En, "templates_sub") => {
       "Save the current canvas as a template, or apply a template to the active tab."
     }
@@ -984,7 +988,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "tool_duckdb_tables") => "DuckDB 表",
     (Locale::En, "tool_duckdb_tables") => "DuckDB tables",
     (Locale::Zh, "duckdb_sub") => {
-      "选择 .duckdb 文件，列出用户表/视图并预览前 50 行(需安装 DuckDB 插件)。"
+      "选择 .duckdb 文件, 列出用户表/视图并预览前 50 行(需安装 DuckDB 插件)."
     }
     (Locale::En, "duckdb_sub") => {
       "Pick a .duckdb file, list user tables/views and preview the first 50 rows (DuckDB plugin required)."
@@ -1065,19 +1069,19 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "menu_report_issue") => "Report an issue",
     (Locale::Zh, "menu_about") => "关于",
     (Locale::En, "menu_about") => "About",
-    (Locale::Zh, "about_desc") => "本地优先的 CSV / TSV / Excel 数据处理与可视化管道工具。",
+    (Locale::Zh, "about_desc") => "本地优先的 CSV / TSV / Excel 数据处理与可视化管道工具.",
     (Locale::En, "about_desc") => "Local-first CSV / TSV / Excel data processing with a visual pipeline.",
     (Locale::Zh, "about_github") => "GitHub 仓库",
     (Locale::En, "about_github") => "GitHub repository",
     (Locale::Zh, "help_intro") => "Easy Csv 把文件工具与可视化管道放在同一窗口里：",
     (Locale::En, "help_intro") => "Easy Csv keeps file tools and visual pipelines in one window:",
-    (Locale::Zh, "help_tip_open") => "打开 CSV 后可在画布添加步骤，或用「工具」做一次性处理。",
+    (Locale::Zh, "help_tip_open") => "打开 CSV 后可在画布添加步骤, 或用「工具」做一次性处理.",
     (Locale::En, "help_tip_open") => "Open a CSV, add steps on the canvas, or use Tools for one-shot jobs.",
-    (Locale::Zh, "help_tip_run") => "点击「运行」执行管道；结果、日志与导出都在底部停靠栏。",
+    (Locale::Zh, "help_tip_run") => "点击「运行」执行管道; 结果、日志与导出都在底部停靠栏.",
     (Locale::En, "help_tip_run") => "Click Run to execute the pipeline; results, logs and export live in the bottom dock.",
-    (Locale::Zh, "help_tip_palette") => "Ctrl F 打开命令面板，Ctrl O 打开文件，Ctrl N 在新标签页打开文件。",
+    (Locale::Zh, "help_tip_palette") => "Ctrl F 打开命令面板, Ctrl O 打开文件, Ctrl N 在新标签页打开文件.",
     (Locale::En, "help_tip_palette") => "Ctrl F opens the command palette, Ctrl O opens a file, Ctrl N opens one in a new tab.",
-    (Locale::Zh, "help_tip_pipeline") => "「文件」菜单可保存管道脚本与导入/导出工作流。",
+    (Locale::Zh, "help_tip_pipeline") => "「文件」菜单可保存管道脚本与导入/导出工作流.",
     (Locale::En, "help_tip_pipeline") => "The File menu saves pipeline scripts and imports/exports workflows.",
     (Locale::Zh, "help_open_docs") => "打开在线文档",
     (Locale::En, "help_open_docs") => "Open documentation",
@@ -1097,11 +1101,11 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "workflow_no_steps") => "No executable steps in pipeline to save",
     (Locale::Zh, "tool_batch_search") => "批量筛选",
     (Locale::En, "tool_batch_search") => "Batch filter",
-    (Locale::Zh, "tool_batch_search_sub") => "按列值批量筛选，每个值输出一份 CSV。",
+    (Locale::Zh, "tool_batch_search_sub") => "按列值批量筛选, 每个值输出一份 CSV.",
     (Locale::En, "tool_batch_search_sub") => "Filter rows per value and write one CSV per value.",
     (Locale::Zh, "tool_cat_csv") => "合并 CSV",
     (Locale::En, "tool_cat_csv") => "Concatenate CSV",
-    (Locale::Zh, "tool_cat_csv_sub") => "把多个 CSV 按行纵向拼接，并记录来源文件名。",
+    (Locale::Zh, "tool_cat_csv_sub") => "把多个 CSV 按行纵向拼接, 并记录来源文件名.",
     (Locale::En, "tool_cat_csv_sub") => "Stack CSV files row-wise and keep the source file name.",
     (Locale::Zh, "batch_column") => "筛选列",
     (Locale::En, "batch_column") => "Filter column",
@@ -1117,7 +1121,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "batch_extract_column") => "Value column (blank = filter column)",
     (Locale::Zh, "batch_values_label") => "筛选值(每行一个)",
     (Locale::En, "batch_values_label") => "Values (one per line)",
-    (Locale::Zh, "batch_values_placeholder") => "每行一个值，例如：\n西南\n华东",
+    (Locale::Zh, "batch_values_placeholder") => "每行一个值, 例如：\n西南\n华东",
     (Locale::En, "batch_values_placeholder") => "One value per line, e.g.\nSouth\nEast",
     (Locale::Zh, "batch_output_dir") => "输出目录",
     (Locale::En, "batch_output_dir") => "Output folder",
@@ -1135,7 +1139,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "tool_cat_union") => "Union all columns",
     (Locale::Zh, "recent_files") => "最近文件",
     (Locale::En, "recent_files") => "Recent files",
-    (Locale::Zh, "recent_missing") => "文件不存在，已从最近列表移除",
+    (Locale::Zh, "recent_missing") => "文件不存在, 已从最近列表移除",
     (Locale::En, "recent_missing") => "File no longer exists; removed from recent files",
     (Locale::Zh, "settings_title") => "设置",
     (Locale::En, "settings_title") => "Settings",
@@ -1193,9 +1197,9 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "settings_plugin_prefix_desc") => "When GitHub is slow to reach directly, set a proxy prefix (e.g. https://ghproxy.example/). Downloads go through it first and fall back to the direct URL. Integrity is still guaranteed by the hashes pinned in the signed catalog, so a proxy cannot substitute the contents.",
     (Locale::Zh, "settings_plugin_dir") => "插件目录",
     (Locale::En, "settings_plugin_dir") => "Plugin folder",
-    (Locale::Zh, "settings_plugin_dir_desc") => "本机插件包与 xan 可执行文件所在目录。",
+    (Locale::Zh, "settings_plugin_dir_desc") => "本机插件包与 xan 可执行文件所在目录.",
     (Locale::En, "settings_plugin_dir_desc") => "Folder holding local plugin packages and the xan executable.",
-    (Locale::Zh, "settings_plugin_note") => "插件包清单/安装/卸载界面尚未迁移到原生版。",
+    (Locale::Zh, "settings_plugin_note") => "插件包清单/安装/卸载界面尚未迁移到原生版.",
     (Locale::En, "settings_plugin_note") => "Plugin package catalog/install/uninstall UI is not ported to the native app yet.",
     (Locale::Zh, "settings_ai_provider") => "服务提供商",
     (Locale::En, "settings_ai_provider") => "Provider",
@@ -1207,25 +1211,25 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "settings_ai_model_desc") => "Select the AI model to use for generating commands",
     (Locale::Zh, "settings_ai_base_url") => "接口地址",
     (Locale::En, "settings_ai_base_url") => "Base URL",
-    (Locale::Zh, "settings_ai_base_url_desc") => "自定义 API 地址，留空使用服务商默认值。",
+    (Locale::Zh, "settings_ai_base_url_desc") => "自定义 API 地址, 留空使用服务商默认值.",
     (Locale::En, "settings_ai_base_url_desc") => "Optional custom API endpoint; leave empty for the provider default.",
     (Locale::Zh, "settings_ai_name") => "提供商名称",
     (Locale::En, "settings_ai_name") => "Provider Name",
-    (Locale::Zh, "settings_ai_name_desc") => "选择服务商时显示的名称，可留空。",
+    (Locale::Zh, "settings_ai_name_desc") => "选择服务商时显示的名称, 可留空.",
     (Locale::En, "settings_ai_name_desc") => "Friendly provider name shown in pickers; optional.",
-    (Locale::Zh, "settings_ai_note") => "配置写入 ai_config 表；原生版 AI 对话面板与 API Key 管理尚未迁移。",
+    (Locale::Zh, "settings_ai_note") => "配置写入 ai_config 表; 原生版 AI 对话面板与 API Key 管理尚未迁移.",
     (Locale::En, "settings_ai_note") => "Saved to the ai_config table; the native AI chat panel and API key management are not ported yet.",
     (Locale::Zh, "settings_clear_history") => "清空执行历史",
     (Locale::En, "settings_clear_history") => "Clear run history",
-    (Locale::Zh, "settings_clear_history_desc") => "删除本机保存的运行历史记录。",
+    (Locale::Zh, "settings_clear_history_desc") => "删除本机保存的运行历史记录.",
     (Locale::En, "settings_clear_history_desc") => "Delete saved run history on this device.",
     (Locale::Zh, "settings_open_logs_dir") => "打开日志目录",
     (Locale::En, "settings_open_logs_dir") => "Open logs folder",
-    (Locale::Zh, "settings_open_logs_dir_desc") => "在系统文件管理器中打开 data/logs 目录。",
+    (Locale::Zh, "settings_open_logs_dir_desc") => "在系统文件管理器中打开 data/logs 目录.",
     (Locale::En, "settings_open_logs_dir_desc") => "Open the data/logs folder in the system file manager.",
     (Locale::Zh, "settings_clear_recent") => "清除最近文件",
     (Locale::En, "settings_clear_recent") => "Clear recent files",
-    (Locale::Zh, "settings_clear_recent_desc") => "清空首页最近打开文件列表。",
+    (Locale::Zh, "settings_clear_recent_desc") => "清空首页最近打开文件列表.",
     (Locale::En, "settings_clear_recent_desc") => "Clear the recent files list shown on the home screen.",
     (Locale::Zh, "maintenance_clear") => "清空",
     (Locale::En, "maintenance_clear") => "Clear",
@@ -1239,7 +1243,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "maintenance_recent_cleared") => "Recent files cleared",
     (Locale::Zh, "settings_minimize_to_tray") => "关闭时最小化到托盘",
     (Locale::En, "settings_minimize_to_tray") => "Minimize to tray on close",
-    (Locale::Zh, "settings_minimize_to_tray_desc") => "关闭主窗口后保留后台运行。",
+    (Locale::Zh, "settings_minimize_to_tray_desc") => "关闭主窗口后保留后台运行.",
     (Locale::En, "settings_minimize_to_tray_desc") => "Keep the app running in the background after closing the window.",
     (Locale::Zh, "settings_group_logs") => "日志",
     (Locale::En, "settings_group_logs") => "Logs",
@@ -1247,56 +1251,56 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "settings_group_update") => "Updates",
     (Locale::Zh, "settings_delimiter") => "默认分隔符",
     (Locale::En, "settings_delimiter") => "Default delimiter",
-    (Locale::Zh, "settings_delimiter_desc") => "自动识别分隔符关闭时，或无法识别时使用的分隔符。",
+    (Locale::Zh, "settings_delimiter_desc") => "自动识别分隔符关闭时, 或无法识别时使用的分隔符.",
     (Locale::En, "settings_delimiter_desc") => {
       "Used when delimiter auto-detection is off or inconclusive."
     }
     (Locale::Zh, "settings_no_headers") => "无表头",
     (Locale::En, "settings_no_headers") => "No headers",
-    (Locale::Zh, "settings_no_headers_desc") => "打开 CSV 时把第一行当作数据行。",
+    (Locale::Zh, "settings_no_headers_desc") => "打开 CSV 时把第一行当作数据行.",
     (Locale::En, "settings_no_headers_desc") => "Treat the first row as data when opening a CSV.",
     (Locale::Zh, "settings_auto_detect") => "自动识别分隔符",
     (Locale::En, "settings_auto_detect") => "Auto-detect delimiter",
-    (Locale::Zh, "settings_auto_detect_desc") => "关闭后始终使用默认分隔符读取文件。",
+    (Locale::Zh, "settings_auto_detect_desc") => "关闭后始终使用默认分隔符读取文件.",
     (Locale::En, "settings_auto_detect_desc") => {
       "When off, always read files with the default delimiter."
     }
     (Locale::Zh, "settings_max_concurrent") => "最大并发运行数",
     (Locale::En, "settings_max_concurrent") => "Max concurrent runs",
-    (Locale::Zh, "settings_max_concurrent_desc") => "同时执行的管道数量；超出的任务按 FIFO 排队。",
+    (Locale::Zh, "settings_max_concurrent_desc") => "同时执行的管道数量; 超出的任务按 FIFO 排队.",
     (Locale::En, "settings_max_concurrent_desc") => {
       "Pipelines running at once; extras wait in FIFO order."
     }
     (Locale::Zh, "settings_double_click_fit") => "双击适应画布",
     (Locale::En, "settings_double_click_fit") => "Double-click to fit canvas",
-    (Locale::Zh, "settings_double_click_fit_desc") => "允许在画布空白处双击将视图适应全部节点。",
+    (Locale::Zh, "settings_double_click_fit_desc") => "允许在画布空白处双击将视图适应全部节点.",
     (Locale::En, "settings_double_click_fit_desc") => "Double-click empty canvas to fit all nodes.",
     (Locale::Zh, "settings_notifications") => "执行完成通知",
     (Locale::En, "settings_notifications") => "Run completion notifications",
-    (Locale::Zh, "settings_notifications_desc") => "管道运行结束时显示提示。",
+    (Locale::Zh, "settings_notifications_desc") => "管道运行结束时显示提示.",
     (Locale::En, "settings_notifications_desc") => "Show a notification when a pipeline finishes.",
     (Locale::Zh, "settings_log_retention") => "日志保留天数",
     (Locale::En, "settings_log_retention") => "Log retention (days)",
-    (Locale::Zh, "settings_log_retention_desc") => "0 表示不把日志写入磁盘；其他数值为保留天数。",
+    (Locale::Zh, "settings_log_retention_desc") => "0 表示不把日志写入磁盘; 其他数值为保留天数.",
     (Locale::En, "settings_log_retention_desc") => {
       "0 disables on-disk logs; otherwise days to keep."
     }
     (Locale::Zh, "settings_auto_log_panel") => "运行开始时展开日志",
     (Locale::En, "settings_auto_log_panel") => "Open log panel when a run starts",
-    (Locale::Zh, "settings_auto_log_panel_desc") => "开始执行时自动展开底部日志面板。",
+    (Locale::Zh, "settings_auto_log_panel_desc") => "开始执行时自动展开底部日志面板.",
     (Locale::En, "settings_auto_log_panel_desc") => {
       "Expand the bottom log dock when execution starts."
     }
     (Locale::Zh, "settings_update_source") => "更新源",
     (Locale::En, "settings_update_source") => "Update source",
-    (Locale::Zh, "settings_update_source_desc") => "应用更新与插件共用同一个来源主机。",
+    (Locale::Zh, "settings_update_source_desc") => "应用更新与插件共用同一个来源主机.",
     (Locale::En, "settings_update_source_desc") => {
       "One source host shared by app updates and plugins."
     }
     (Locale::Zh, "settings_auto_check_update") => "每天自动检查更新",
     (Locale::En, "settings_auto_check_update") => "Daily automatic update check",
     (Locale::Zh, "settings_auto_check_update_desc") => {
-      "每次启动应用后最多检查一次；当天已检查则不再请求。"
+      "每次启动应用后最多检查一次; 当天已检查则不再请求."
     }
     (Locale::En, "settings_auto_check_update_desc") => {
       "At most once per day after launch; skipped if already checked today."
@@ -1304,7 +1308,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "settings_check_update") => "检查更新",
     (Locale::En, "settings_check_update") => "Check for updates",
     (Locale::Zh, "settings_check_update_desc") => {
-      "立即向当前更新源检查新版本(手动检查不受每天一次限制)。"
+      "立即向当前更新源检查新版本(手动检查不受每天一次限制)."
     }
     (Locale::En, "settings_check_update_desc") => {
       "Check the current source now (manual checks ignore the daily limit)."
@@ -1339,7 +1343,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "settings_open_release_page") => "Open release page",
     (Locale::Zh, "toast_update_available") => "发现新版本",
     (Locale::En, "toast_update_available") => "Update available",
-    (Locale::Zh, "toast_update_available_desc") => "可在「设置 → 更新」中查看详情并打开下载页。",
+    (Locale::Zh, "toast_update_available_desc") => "可在「设置 → 更新」中查看详情并打开下载页.",
     (Locale::En, "toast_update_available_desc") => {
       "Open Settings → Updates to view details and the release page."
     }
@@ -1347,7 +1351,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "settings_open_failed") => "Could not open link",
     (Locale::Zh, "settings_group_shortcuts") => "快捷键",
     (Locale::En, "settings_group_shortcuts") => "Shortcuts",
-    (Locale::Zh, "shortcut_desc") => "点击右侧键位后按下新的组合键。",
+    (Locale::Zh, "shortcut_desc") => "点击右侧键位后按下新的组合键.",
     (Locale::En, "shortcut_desc") => "Click the keycap, then press the new combination.",
     (Locale::Zh, "shortcut_recording") => "按下按键…",
     (Locale::En, "shortcut_recording") => "Press keys…",
@@ -1357,7 +1361,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "shortcut_conflict") => "Conflicts with",
     (Locale::Zh, "shortcut_reset_all") => "全部恢复默认",
     (Locale::En, "shortcut_reset_all") => "Reset all defaults",
-    (Locale::Zh, "shortcut_hint") => "点击键位后按下新组合，Esc 取消；修改立即保存并生效。",
+    (Locale::Zh, "shortcut_hint") => "点击键位后按下新组合, Esc 取消; 修改立即保存并生效.",
     (Locale::En, "shortcut_hint") => {
       "Click a keycap and press a new combo; Esc cancels. Changes save and apply immediately."
     }
@@ -1390,7 +1394,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "expression_title") => "表达式编辑器",
     (Locale::En, "expression_title") => "Expression editor",
     (Locale::Zh, "expression_desc") => {
-      "编辑 filter 表达式；输入时显示函数/列补全，Tab 接受、↑↓ 选择、Esc 关闭建议。"
+      "编辑 filter 表达式; 输入时显示函数/列补全, Tab 接受、↑↓ 选择、Esc 关闭建议."
     }
     (Locale::En, "expression_desc") => {
       "Edit the filter expression; function/column completions appear while typing (Tab accepts, ↑↓ selects, Esc closes suggestions)."
@@ -1422,7 +1426,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::Zh, "duckdb_sql_title") => "DuckDB SQL 编辑器",
     (Locale::En, "duckdb_sql_title") => "DuckDB SQL editor",
     (Locale::Zh, "duckdb_sql_desc") => {
-      "编辑 DuckDB SQL：输入时显示关键词/函数/列补全，可插入快捷模板；管道 CSV 以 input 关系访问。"
+      "编辑 DuckDB SQL：输入时显示关键词/函数/列补全, 可插入快捷模板; 管道 CSV 以 input 关系访问."
     }
     (Locale::En, "duckdb_sql_desc") => {
       "Edit DuckDB SQL with keyword/function/column completions and quick templates; the piped CSV is the input relation."
@@ -1709,7 +1713,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "log_history") => "History",
     (Locale::Zh, "log_history_tip") => "查看执行历史",
     (Locale::En, "log_history_tip") => "View run history",
-    (Locale::Zh, "result_error_hint") => "检查步骤参数或源文件后重新运行。",
+    (Locale::Zh, "result_error_hint") => "检查步骤参数或源文件后重新运行.",
     (Locale::En, "result_error_hint") => "Check the step parameters or source file, then run again.",
     (Locale::Zh, "log_empty") => "暂无日志",
     (Locale::En, "log_empty") => "No logs yet",
@@ -1777,7 +1781,7 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "simple_steps_title") => "Steps",
     (Locale::Zh, "simple_add_step") => "添加步骤",
     (Locale::En, "simple_add_step") => "Add step",
-    (Locale::Zh, "simple_steps_empty") => "还没有步骤，点击「添加步骤」开始",
+    (Locale::Zh, "simple_steps_empty") => "还没有步骤, 点击「添加步骤」开始",
     (Locale::En, "simple_steps_empty") => "No steps yet — click Add step",
     (Locale::Zh, "simple_remove") => "删除",
     (Locale::En, "simple_remove") => "Remove",
@@ -2070,6 +2074,8 @@ mod tests {
       "versions_confirm_restore_desc",
       "versions_confirm_delete",
       "versions_remove_tag",
+      "log_copy_tab_tooltip",
+      "log_tab_copied",
       "variables_empty",
       "variables_hint",
       "variables_missing",
