@@ -6,9 +6,12 @@ use cpui::{CursorIcon, IconName, Key, Style, Theme, Ui};
 use crate::i18n::{Locale, t};
 
 use super::{
-  VersionEditor, VersionEditorKind, VersionEntry, ViewPanel, now_local_string, one_line,
-  pipeline_id_for_tab, serialize_versions,
+  VersionEditor, VersionEditorKind, VersionEntry, VersionPendingAction, ViewPanel,
+  now_local_string, one_line, pipeline_id_for_tab, serialize_versions,
 };
+
+const VERSION_RESTORE_DIALOG_KEY: &str = "version-restore-confirm";
+const VERSION_DELETE_DIALOG_KEY: &str = "version-delete-confirm";
 
 /// Deferred background work requested while rendering the dock.
 #[derive(Default)]
@@ -1519,6 +1522,9 @@ pub fn render_view_dock(
               let mut clear_search = false;
               let mut row_toggle: Option<String> = None;
               let mut menu_action: Option<(String, VersionRowMenuAction)> = None;
+              let mut request_restore: Option<String> = None;
+              let mut request_delete: Option<String> = None;
+              let mut remove_tag: Option<(String, String)> = None;
               let mut editor_commit = false;
               let mut editor_cancel = false;
               let mut toggle_timeline: Option<bool> = None;
@@ -1826,19 +1832,33 @@ pub fn render_view_dock(
                                       .text_size(10.5)
                                       .text_color(theme.muted_foreground);
                                       for tag in view.tags.iter().take(2) {
-                                        ui.container(
-                                          Style::row()
-                                            .h(18.0)
-                                            .px(5.0)
-                                            .items_center()
-                                            .rounded(4.0)
-                                            .bg(theme.muted),
-                                        )
-                                        .children(|ui| {
-                                          ui.text(format!("#{tag}"))
-                                            .text_size(10.0)
-                                            .text_color(theme.muted_foreground);
-                                        });
+                                        let ((), pill) = ui
+                                          .container(
+                                            Style::row()
+                                              .h(18.0)
+                                              .px(5.0)
+                                              .gap(2.0)
+                                              .items_center()
+                                              .rounded(4.0)
+                                              .bg(theme.muted),
+                                          )
+                                          .hover(|s| s.bg(theme.muted.alpha(0.75)))
+                                          .children_with_response(|ui| {
+                                            ui.text(format!("#{tag}"))
+                                              .text_size(10.0)
+                                              .text_color(theme.muted_foreground);
+                                            ui.text("×")
+                                              .text_size(10.0)
+                                              .text_color(theme.muted_foreground.alpha(0.70));
+                                          });
+                                        ui.tooltip(
+                                          &pill,
+                                          t(locale, "versions_remove_tag")
+                                            .replace("{tag}", tag),
+                                        );
+                                        if pill.clicked() {
+                                          remove_tag = Some((view.id.clone(), tag.clone()));
+                                        }
                                       }
                                       if view.tags.len() > 2 {
                                         ui.text(format!("+{}", view.tags.len() - 2))
@@ -1941,10 +1961,11 @@ pub fn render_view_dock(
                                 ui.text(t(locale, "versions_diff"))
                                   .text_size(10.5)
                                   .text_color(theme.muted_foreground);
-                                ui.select(
+                                ui.combobox(
                                   &mut tab.version_compare_target,
                                   &compare_options,
                                 )
+                                .placeholder(t(locale, "versions_workspace"))
                                 .w(136.0);
                               });
                               ui.column().w_fill().gap(3.0).children(|ui| {
@@ -1998,7 +2019,7 @@ pub fn render_view_dock(
                                   .disabled(active_running)
                                   .clicked()
                                 {
-                                  restore_idx = Some(view.index);
+                                  request_restore = Some(view.id.clone());
                                 }
                                 ui.spacer();
                                 if ui
@@ -2008,7 +2029,7 @@ pub fn render_view_dock(
                                   .disabled(active_running)
                                   .clicked()
                                 {
-                                  delete_idx = Some(view.index);
+                                  request_delete = Some(view.id.clone());
                                 }
                               });
                             });
@@ -2132,6 +2153,7 @@ pub fn render_view_dock(
                         tab.versions_clear_confirm = false;
                         tab.version_expanded = None;
                         tab.version_editor = None;
+                        tab.version_pending = None;
                         tab.version_compare_target = "current".to_string();
                         actions.save_versions = Some((
                           tab.id.clone(),
@@ -2251,6 +2273,21 @@ pub fn render_view_dock(
                   serialize_versions(&tab.versions),
                 ));
               }
+              if let Some((version_id, tag)) = remove_tag.clone() {
+                if let Some(entry) = tab
+                  .versions
+                  .iter_mut()
+                  .find(|entry| entry.id == version_id)
+                {
+                  entry.tags.retain(|existing| existing != &tag);
+                  actions.save_versions = Some((
+                    tab.id.clone(),
+                    pipeline_id.clone(),
+                    serialize_versions(&tab.versions),
+                  ));
+                }
+                row_toggle = None;
+              }
               if let Some(id) = row_toggle {
                 if tab.version_expanded.as_deref() == Some(id.as_str()) {
                   tab.version_expanded = None;
@@ -2288,16 +2325,73 @@ pub fn render_view_dock(
                     });
                   }
                   VersionRowMenuAction::Restore => {
-                    restore_idx = tab
-                      .versions
-                      .iter()
-                      .position(|version| version.id == id);
+                    request_restore = Some(id);
                   }
                   VersionRowMenuAction::Delete => {
-                    delete_idx = tab
-                      .versions
-                      .iter()
-                      .position(|version| version.id == id);
+                    request_delete = Some(id);
+                  }
+                }
+              }
+              if let Some(id) = request_restore {
+                if let Some(entry) = tab.versions.iter().find(|version| version.id == id) {
+                  tab.version_pending = Some(VersionPendingAction::Restore {
+                    id: entry.id.clone(),
+                  });
+                  ui.open_dialog(VERSION_RESTORE_DIALOG_KEY);
+                }
+              }
+              if let Some(id) = request_delete {
+                if let Some(entry) = tab.versions.iter().find(|version| version.id == id) {
+                  tab.version_pending = Some(VersionPendingAction::Delete {
+                    id: entry.id.clone(),
+                    name: entry.name.clone(),
+                  });
+                  ui.open_dialog(VERSION_DELETE_DIALOG_KEY);
+                }
+              }
+              if let Some(pending) = tab.version_pending.clone() {
+                match &pending {
+                  VersionPendingAction::Restore { id, .. } => {
+                    let dialog = ui
+                      .alert_dialog(
+                        VERSION_RESTORE_DIALOG_KEY,
+                        t(locale, "versions_confirm_restore_title"),
+                      )
+                      .description(t(locale, "versions_confirm_restore_desc"))
+                      .confirm(t(locale, "versions_restore"));
+                    if dialog.confirmed() {
+                      restore_idx = tab
+                        .versions
+                        .iter()
+                        .position(|version| version.id == *id);
+                      tab.version_pending = None;
+                    } else if ui.dialog_dismissed(VERSION_RESTORE_DIALOG_KEY) {
+                      tab.version_pending = None;
+                    }
+                  }
+                  VersionPendingAction::Delete { id, name } => {
+                    let display = if name.trim().is_empty() {
+                      t(locale, "versions_untitled").to_string()
+                    } else {
+                      name.clone()
+                    };
+                    let dialog = ui
+                      .alert_dialog(
+                        VERSION_DELETE_DIALOG_KEY,
+                        t(locale, "versions_confirm_delete"),
+                      )
+                      .description(display)
+                      .confirm(t(locale, "versions_delete"))
+                      .danger();
+                    if dialog.confirmed() {
+                      delete_idx = tab
+                        .versions
+                        .iter()
+                        .position(|version| version.id == *id);
+                      tab.version_pending = None;
+                    } else if ui.dialog_dismissed(VERSION_DELETE_DIALOG_KEY) {
+                      tab.version_pending = None;
+                    }
                   }
                 }
               }

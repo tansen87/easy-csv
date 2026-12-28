@@ -90,6 +90,13 @@ pub struct VersionEditor {
   pub value: String,
 }
 
+/// Version action waiting for the confirm dialog (React ConfirmDialog).
+#[derive(Clone, Debug)]
+pub enum VersionPendingAction {
+  Restore { id: String },
+  Delete { id: String, name: String },
+}
+
 impl VersionEntry {
   pub fn from_json(value: &serde_json::Value) -> Option<Self> {
     let id = value.get("id")?.as_str()?.to_string();
@@ -484,6 +491,8 @@ pub struct TabState {
   pub version_compare_target: String,
   /// Inline row editor (rename / add tag) opened from the row menu.
   pub version_editor: Option<VersionEditor>,
+  /// Restore/delete awaiting the confirm dialog.
+  pub version_pending: Option<VersionPendingAction>,
   /// Saved version the pipeline currently matches (set on save/restore).
   pub current_version_id: Option<String>,
   /// View dock: pipeline variable values keyed by placeholder name.
@@ -767,6 +776,7 @@ fn new_tab(id: String) -> TabState {
     version_expanded: None,
     version_compare_target: "current".to_string(),
     version_editor: None,
+    version_pending: None,
     current_version_id: None,
     variables: BTreeMap::new(),
     declared_variables: Vec::new(),
@@ -1055,6 +1065,7 @@ impl Workbench {
       tab.version_expanded = None;
       tab.version_compare_target = "current".to_string();
       tab.version_editor = None;
+      tab.version_pending = None;
       tab.versions_clear_confirm = false;
       tab.variables.clear();
       tab.declared_variables.clear();

@@ -44,19 +44,30 @@ use crate::workbench::{
 const ABOUT_DIALOG_KEY: &str = "about-dialog";
 const HELP_DIALOG_KEY: &str = "help-dialog";
 
+/// Title-bar menu currently open (React MainMenu `activeMenu` / `execMenuOpen`),
+/// used to paint the trigger's expanded state (`bg-primary/12 text-primary`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TitleMenu {
+  File,
+  Edit,
+  Tools,
+  Help,
+  Run,
+}
+
 /// Title-bar menu trigger (MainMenu): 12px medium accent label, px-3 py-1.5,
-/// rounded-md, hover accent/10. Keeps CPUI's dropdown_menu behaviour while
-/// matching the React menu-bar typography/colour.
+/// rounded-md, hover accent/10, expanded bg-primary/12 + primary text.
 fn menu_trigger<'a>(
   ui: &mut Ui<'a>,
   theme: &Theme,
   label: &str,
   enabled: bool,
   accent: bool,
+  open: bool,
 ) -> Response {
   let color = if !enabled {
     theme.foreground.alpha(0.40)
-  } else if accent {
+  } else if accent || open {
     theme.accent
   } else {
     theme.muted_foreground
@@ -67,10 +78,15 @@ fn menu_trigger<'a>(
         .h(26.0)
         .px(12.0)
         .items_center()
-        .rounded(6.0),
+        .rounded(6.0)
+        .bg(if enabled && open {
+          theme.accent.alpha(0.12)
+        } else {
+          theme.accent.alpha(0.0)
+        }),
     )
     .hover(|s| {
-      if enabled {
+      if enabled && !open {
         s.bg(theme.accent.alpha(0.10))
       } else {
         s
@@ -1987,6 +2003,8 @@ pub struct NativeApp {
   pending_simple_export: Option<PendingSimpleExport>,
   /// Execute menu branch-picker sub-view: the tab whose branches are listed.
   run_picker_tab: Option<usize>,
+  /// Open title-bar menu (trigger expanded-state highlight).
+  open_menu: Option<TitleMenu>,
   panel_state: crate::panel_state::PanelState,
 }
 
@@ -2072,6 +2090,7 @@ impl NativeApp {
       simple_export: None,
       pending_simple_export: None,
       run_picker_tab: None,
+      open_menu: None,
       panel_state: initial_panel,
     }
   }
@@ -2799,6 +2818,7 @@ impl App for NativeApp {
       }
     }
 
+    let mut open_menu = self.open_menu;
     ui.stack().fill().children(|ui| {
       ui.column().fill().children(|ui| {
         // ---- title bar / menu bar (React shell parity, borderless window chrome) ----
@@ -2862,8 +2882,23 @@ impl App for NativeApp {
               ui.tooltip(&brand_resp, t(locale, "header_toggle_mode"));
 
               // File
-              let file_btn = menu_trigger(ui, &theme, t(locale, "menu_file"), true, true);
-              ui.dropdown_menu(&file_btn).children(|ui| {
+              let file_open = open_menu == Some(TitleMenu::File);
+              let file_btn = menu_trigger(
+                ui,
+                &theme,
+                t(locale, "menu_file"),
+                true,
+                true,
+                file_open,
+              );
+              if file_btn.clicked() {
+                open_menu = if file_open {
+                  None
+                } else {
+                  Some(TitleMenu::File)
+                };
+              }
+              let file_panel = ui.dropdown_menu(&file_btn).children(|ui| {
                 if ui
                   .menu_item(t(locale, "open_file"))
                   .shortcut(Shortcut::command('o'))
@@ -2911,10 +2946,28 @@ impl App for NativeApp {
                   export_workflow_clicked = true;
                 }
               });
+              if file_panel.is_none() && open_menu == Some(TitleMenu::File) {
+                open_menu = None;
+              }
 
               // Edit
-              let edit_btn = menu_trigger(ui, &theme, t(locale, "menu_edit"), true, true);
-              ui.dropdown_menu(&edit_btn).children(|ui| {
+              let edit_open = open_menu == Some(TitleMenu::Edit);
+              let edit_btn = menu_trigger(
+                ui,
+                &theme,
+                t(locale, "menu_edit"),
+                true,
+                true,
+                edit_open,
+              );
+              if edit_btn.clicked() {
+                open_menu = if edit_open {
+                  None
+                } else {
+                  Some(TitleMenu::Edit)
+                };
+              }
+              let edit_panel = ui.dropdown_menu(&edit_btn).children(|ui| {
                 if ui
                   .menu_item(t(locale, "menu_undo"))
                   .shortcut(Shortcut::command('z'))
@@ -2932,14 +2985,32 @@ impl App for NativeApp {
                   redo_clicked = true;
                 }
               });
+              if edit_panel.is_none() && open_menu == Some(TitleMenu::Edit) {
+                open_menu = None;
+              }
 
               // (View menu: React 0.8.10 has no 查看 menu — view panels live on the
               // right rail, dock/result toggles on the title-bar icons and Alt
               // shortcuts, and appearance/language in Settings → General.)
 
               // Tools
-              let tools_btn = menu_trigger(ui, &theme, t(locale, "menu_tools"), true, true);
-              ui.dropdown_menu(&tools_btn).children(|ui| {
+              let tools_open = open_menu == Some(TitleMenu::Tools);
+              let tools_btn = menu_trigger(
+                ui,
+                &theme,
+                t(locale, "menu_tools"),
+                true,
+                true,
+                tools_open,
+              );
+              if tools_btn.clicked() {
+                open_menu = if tools_open {
+                  None
+                } else {
+                  Some(TitleMenu::Tools)
+                };
+              }
+              let tools_panel = ui.dropdown_menu(&tools_btn).children(|ui| {
                 for tool in [
                   SimpleTool::CsvDiff,
                   SimpleTool::Encoding,
@@ -3011,10 +3082,28 @@ impl App for NativeApp {
                   open_duckdb = true;
                 }
               });
+              if tools_panel.is_none() && open_menu == Some(TitleMenu::Tools) {
+                open_menu = None;
+              }
 
               // Help
-              let help_btn = menu_trigger(ui, &theme, t(locale, "menu_help"), true, true);
-              ui.dropdown_menu(&help_btn).children(|ui| {
+              let help_open = open_menu == Some(TitleMenu::Help);
+              let help_btn = menu_trigger(
+                ui,
+                &theme,
+                t(locale, "menu_help"),
+                true,
+                true,
+                help_open,
+              );
+              if help_btn.clicked() {
+                open_menu = if help_open {
+                  None
+                } else {
+                  Some(TitleMenu::Help)
+                };
+              }
+              let help_panel = ui.dropdown_menu(&help_btn).children(|ui| {
                 if ui.menu_item(t(locale, "menu_load_demo")).clicked() {
                   sample_clicked = true;
                 }
@@ -3024,29 +3113,61 @@ impl App for NativeApp {
                 if ui.menu_item(t(locale, "menu_report_issue")).clicked() {
                   report_issue_clicked = true;
                 }
+                // Update check row: a custom row so the available update can
+                // carry the green dot (React MainMenu's `hasUpdate` dot).
                 let update_info = self.settings.update_result.clone();
-                let update_label = if self.settings.checking_update {
+                let checking = self.settings.checking_update;
+                let update_text = if checking {
                   format!("{} …", t(locale, "menu_update_check"))
-                } else if let Some(info) = update_info.as_ref().filter(|info| info.available) {
-                  format!("{}  v{}", t(locale, "menu_update_check"), info.version)
                 } else {
-                  format!(
-                    "{}  v{}",
-                    t(locale, "menu_update_check"),
-                    env!("CARGO_PKG_VERSION")
-                  )
+                  t(locale, "menu_update_check").to_string()
                 };
-                if ui
-                  .menu_item(update_label)
-                  .disabled(self.settings.checking_update)
-                  .clicked()
-                {
+                let ((), update_resp) = ui
+                  .container(
+                    Style::row()
+                      .w_fill()
+                      .h(28.0)
+                      .px(8.0)
+                      .gap(6.0)
+                      .items_center()
+                      .rounded(5.0),
+                  )
+                  .hover(|s| s.bg(theme.muted))
+                  .children_with_response(|ui| {
+                    ui.text(update_text)
+                      .text_size(12.5)
+                      .text_color(if checking {
+                        theme.foreground.alpha(0.40)
+                      } else {
+                        theme.foreground
+                      });
+                    ui.spacer();
+                    if let Some(info) = update_info.as_ref().filter(|info| info.available) {
+                      ui.container(
+                        Style::row().w(6.0).h(6.0).rounded(3.0).bg(theme.success),
+                      )
+                      .children(|_| {});
+                      ui.text(format!("v{}", info.version))
+                        .mono()
+                        .text_size(10.5)
+                        .text_color(theme.muted_foreground);
+                    } else {
+                      ui.text(format!("v{}", env!("CARGO_PKG_VERSION")))
+                        .mono()
+                        .text_size(10.5)
+                        .text_color(theme.muted_foreground);
+                    }
+                  });
+                if !checking && update_resp.clicked() {
                   check_update_clicked = true;
                 }
                 if ui.menu_item(t(locale, "menu_about")).clicked() {
                   about_clicked = true;
                 }
               });
+              if help_panel.is_none() && open_menu == Some(TitleMenu::Help) {
+                open_menu = None;
+              }
 
               // Execute (React shell's 运行 entry; accent text, disabled without a file
               // or while the active tab is already running)
@@ -3057,6 +3178,7 @@ impl App for NativeApp {
                 t(locale, "run"),
                 run_enabled,
                 !active_running,
+                open_menu == Some(TitleMenu::Run),
               );
               if run_enabled && run_resp.clicked() {
                 run_clicked = true;
@@ -3075,6 +3197,11 @@ impl App for NativeApp {
                 .disabled(!any_file)
                 .response();
               if run_caret.clicked() {
+                open_menu = if open_menu == Some(TitleMenu::Run) {
+                  None
+                } else {
+                  Some(TitleMenu::Run)
+                };
                 self.run_picker_tab = None;
               }
               let mut picker_open: Option<usize> = None;
@@ -3374,6 +3501,9 @@ impl App for NativeApp {
                 });
               if popover_open.is_none() {
                 self.run_picker_tab = None;
+                if open_menu == Some(TitleMenu::Run) {
+                  open_menu = None;
+                }
               }
               if let Some(idx) = picker_open {
                 self.run_picker_tab = Some(idx);
@@ -3553,44 +3683,53 @@ impl App for NativeApp {
               ui.container(Style::row().w(1.0).h(18.0).bg(hairline))
                 .children(|_| {});
 
-              ui.container(Style::row().w(46.0).h(36.0).items_center().justify_center())
-                .children(|ui| {
-                  if ui
-                    .button(t(locale, "header_minimize"))
-                    .icon(IconName::Minus)
-                    .ghost()
-                    .small()
-                    .icon_only()
-                    .tooltip(t(locale, "header_minimize"))
-                    .clicked()
-                  {
-                    ui.minimize_window();
-                  }
+              // Window controls (React title bar): 46px wide full-height hover
+              // wash, close keeps CPUI's red hover button.
+              let ((), min_resp) = ui
+                .container(
+                  Style::row()
+                    .w(46.0)
+                    .h(36.0)
+                    .items_center()
+                    .justify_center(),
+                )
+                .hover(|s| s.bg(theme.foreground.alpha(0.08)))
+                .children_with_response(|ui| {
+                  ui.icon(IconName::Minus)
+                    .size(14.0)
+                    .text_color(theme.foreground);
                 });
-              ui.container(Style::row().w(46.0).h(36.0).items_center().justify_center())
-                .children(|ui| {
-                  let label = if maximized {
-                    t(locale, "header_restore")
+              ui.tooltip(&min_resp, t(locale, "header_minimize"));
+              if min_resp.clicked() {
+                ui.minimize_window();
+              }
+              let max_label = if maximized {
+                t(locale, "header_restore")
+              } else {
+                t(locale, "header_maximize")
+              };
+              let ((), max_resp) = ui
+                .container(
+                  Style::row()
+                    .w(46.0)
+                    .h(36.0)
+                    .items_center()
+                    .justify_center(),
+                )
+                .hover(|s| s.bg(theme.foreground.alpha(0.08)))
+                .children_with_response(|ui| {
+                  ui.icon(if maximized {
+                    IconName::WindowRestore
                   } else {
-                    t(locale, "header_maximize")
-                  };
-                  if ui
-                    .button(label)
-                    .icon(if maximized {
-                      IconName::WindowRestore
-                    } else {
-                      IconName::WindowMaximize
-                    })
-                    .ghost()
-                    .small()
-                    .icon_only()
-                    .maximize_button()
-                    .tooltip(label)
-                    .clicked()
-                  {
-                    ui.set_window_maximized(!maximized);
-                  }
+                    IconName::WindowMaximize
+                  })
+                  .size(14.0)
+                  .text_color(theme.foreground);
                 });
+              ui.tooltip(&max_resp, max_label);
+              if max_resp.clicked() {
+                ui.set_window_maximized(!maximized);
+              }
               if ui
                 .add(TitleCloseButton)
                 .tooltip(t(locale, "header_close"))
@@ -4276,6 +4415,7 @@ impl App for NativeApp {
         }
       }
     }
+    self.open_menu = open_menu;
     let duckdb_actions = render_duckdb_dialog(ui, &mut self.tools.duckdb, locale);
     if let Some(path) = duckdb_actions.load_tables {
       self.tasks.list_duckdb_tables(path);

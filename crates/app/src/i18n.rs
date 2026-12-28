@@ -537,6 +537,16 @@ pub fn t(locale: Locale, key: &str) -> &'static str {
     (Locale::En, "versions_tag_placeholder") => "Add a tag, press Enter",
     (Locale::Zh, "versions_menu_delete") => "删除版本",
     (Locale::En, "versions_menu_delete") => "Delete version",
+    (Locale::Zh, "versions_confirm_restore_title") => "恢复此版本?",
+    (Locale::En, "versions_confirm_restore_title") => "Restore this version?",
+    (Locale::Zh, "versions_confirm_restore_desc") => "这将用所选版本替换当前管道",
+    (Locale::En, "versions_confirm_restore_desc") => {
+      "This will replace the current pipeline with the selected version."
+    }
+    (Locale::Zh, "versions_confirm_delete") => "确定要删除此版本吗?",
+    (Locale::En, "versions_confirm_delete") => "Are you sure you want to delete this version?",
+    (Locale::Zh, "versions_remove_tag") => "移除标签 {tag}",
+    (Locale::En, "versions_remove_tag") => "Remove tag {tag}",
     (Locale::Zh, "variables_empty") => "在步骤参数中写 {{name}} 即可添加变量",
     (Locale::En, "variables_empty") => "Use {{name}} in any step parameter to declare a variable",
     (Locale::Zh, "variables_hint") => "运行时替换 {{name}}；留空则保留占位符",
@@ -2056,6 +2066,10 @@ mod tests {
       "versions_edit_tag",
       "versions_tag_placeholder",
       "versions_menu_delete",
+      "versions_confirm_restore_title",
+      "versions_confirm_restore_desc",
+      "versions_confirm_delete",
+      "versions_remove_tag",
       "variables_empty",
       "variables_hint",
       "variables_missing",
