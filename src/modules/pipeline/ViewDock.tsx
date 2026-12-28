@@ -98,6 +98,15 @@ export function ViewDock({
         />
       )}
 
+      {/* Theme edge: same 2px brand line as the bottom dock, so the canvas
+          boundary stays readable instead of relying on an 8% border. */}
+      {activePanel && (
+        <div
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2px] bg-primary/40"
+          aria-hidden="true"
+        />
+      )}
+
       {/* The body stays mounted while the dock is closed so stateful panels
           (the AI conversation) survive switching between dock tabs. */}
       <div className="dock-panel-in min-w-0 flex-1 overflow-hidden">

@@ -7,7 +7,6 @@ import React, {
 } from "react";
 import {
   Send,
-  X,
   Bot,
   User,
   Loader2,
@@ -25,6 +24,7 @@ import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { DockHeader } from "@/components/ui/DockHeader";
 import { useLanguage } from "@/i18n";
 import {
   AIMessage,
@@ -878,55 +878,45 @@ export const AIPanel = React.memo(function AIPanel({
           aria-label={t.ai}
           className="relative flex h-full min-w-0 flex-1 flex-col bg-canvas-bg"
         >
-          <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/50 px-3">
-            <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-              <Bot className="h-3.5 w-3.5" />
-            </span>
-            <span className="min-w-0 truncate text-xs font-medium">
-              {sessionTitle || t.ai}
-            </span>
-            <span className="ml-auto whitespace-nowrap font-mono text-[9.5px] tabular-nums text-muted-foreground/60">
-              {t.aiTokenUsed} {cumulativeUsage.total_tokens.toLocaleString()}
-            </span>
-            <div className="ml-1 flex shrink-0 items-center gap-0.5">
-              <Tooltip content={t.aiSessions}>
-                <button
-                  type="button"
-                  onClick={() => onHistoryOpenChange?.(!historyOpen)}
-                  aria-label={t.aiSessions}
-                  aria-pressed={historyOpen}
-                  className={`grid h-[22px] w-[22px] place-items-center rounded transition-colors ${
-                    historyOpen
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  <List className="h-3.5 w-3.5" />
-                </button>
-              </Tooltip>
-              <Tooltip content={t.aiDeleteSession}>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteOpen(true)}
-                  disabled={isLoading || (messages.length === 0 && !sessionId)}
-                  aria-label={t.aiDeleteSession}
-                  className="grid h-[22px] w-[22px] place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </Tooltip>
-              <Tooltip content={t.close}>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label={t.close}
-                  className="grid h-[22px] w-[22px] place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </Tooltip>
-            </div>
-          </div>
+          <DockHeader
+            title={sessionTitle || t.ai}
+            onClose={onClose}
+            closeLabel={t.close}
+            actions={
+              <>
+                <span className="mr-1 whitespace-nowrap font-mono text-[9.5px] tabular-nums text-muted-foreground/60">
+                  {t.aiTokenUsed}{" "}
+                  {cumulativeUsage.total_tokens.toLocaleString()}
+                </span>
+                <Tooltip content={t.aiSessions}>
+                  <button
+                    type="button"
+                    onClick={() => onHistoryOpenChange?.(!historyOpen)}
+                    aria-label={t.aiSessions}
+                    aria-pressed={historyOpen}
+                    className={`grid h-[26px] w-[26px] place-items-center rounded-[7px] transition-colors ${
+                      historyOpen
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </button>
+                </Tooltip>
+                <Tooltip content={t.aiDeleteSession}>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    disabled={isLoading || (messages.length === 0 && !sessionId)}
+                    aria-label={t.aiDeleteSession}
+                    className="grid h-[26px] w-[26px] place-items-center rounded-[7px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </Tooltip>
+              </>
+            }
+          />
 
           <div className="flex min-h-0 flex-1">
             {confirmDeleteOpen && (

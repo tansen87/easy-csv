@@ -40,7 +40,7 @@ export function DockHeader({
       )}
     >
       <div className="flex h-9 items-center gap-2 pl-3 pr-1.5">
-        <h3 className="text-[13px] font-medium">{title}</h3>
+        <h3 className="min-w-0 truncate text-[13px] font-medium">{title}</h3>
         <div className="ml-auto flex items-center gap-0.5">
           {actions}
           <Tooltip content={closeLabel}>
