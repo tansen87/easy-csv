@@ -207,7 +207,7 @@ export const enPipeline = {
   gestureZoom: "Zoom",
   gestureWheel: "Wheel",
   gestureLocked: "Read only",
-  saveIntermediateAsInput: "Export this step's result…",
+  saveIntermediateAsInput: "Export this step's result",
   runFromStep: "Run from this step",
   runFromStepNoSteps: "No executable steps after this one",
   runFromStepNeedInput: "Pick an input file for this step first",

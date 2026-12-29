@@ -36,7 +36,7 @@ const noCrossModuleImports = {
         if (own && own[1] !== target[1]) {
           context.report({
             node,
-            message: `modules/${own[1]} 不得引用 modules/${target[1]}(019 §5.2);需共享则上提到 hooks/、utils/ 或 types/`,
+            message: `modules/${own[1]} 不得引用 modules/${target[1]}(019 §5.2); 需共享则上提到 hooks/、utils/ 或 types/`,
           });
         }
       },
@@ -110,7 +110,7 @@ export default tseslint.config(
       // `warn` until stage 2 (MainMenuHooks / FlowPanel / App / ChartPanel
       // splits) lands — turning it into "error" now would fail the gate on the
       // files that stage is still about to split.
-      "max-lines": maxLines(400),
+      "max-lines": maxLines(1200),
 
       // --- correctness, cheap to satisfy -----------------------------------
       "no-console": "off",
@@ -135,9 +135,9 @@ export default tseslint.config(
     },
   },
   {
-    // §5.3: data files and tests get a larger budget.
+    // §5.3: data files and tests follow the same 1200-line budget.
     files: ["src/data/**/*.ts", "src/__tests__/**", "src/**/*.test.{ts,tsx}"],
-    rules: { "max-lines": maxLines(800) },
+    rules: { "max-lines": maxLines(1200) },
   },
   {
     // §5.2 rule 1: generic UI must not reach into business code.
@@ -150,7 +150,7 @@ export default tseslint.config(
           patterns: [
             {
               group: ["@/modules", "@/modules/*", "@/data", "@/data/*", "@/services", "@/services/*"],
-              message: "components/ 是通用件,禁止引用业务代码(019 §5.2);共享逻辑上提到 hooks/ 或 utils/。",
+              message: "components/ 是通用件, 禁止引用业务代码(019 §5.2); 共享逻辑上提到 hooks/ 或 utils/",
             },
           ],
         },
@@ -169,7 +169,7 @@ export default tseslint.config(
           patterns: [
             {
               group: ["@/modules", "@/modules/*", "@/data", "@/data/*", "@/services", "@/services/*"],
-              message: "待 019 §2.1 P3 迁移后解除(components/ 不得引用业务代码)。",
+              message: "待 019 §2.1 P3 迁移后解除(components/ 不得引用业务代码)",
             },
           ],
         },

@@ -164,7 +164,7 @@ export function SimpleAddStepMenu({
         <span className="shrink-0 text-[12.5px] font-medium text-foreground">
           {t.simpleAddStep}
         </span>
-        <div className="absolute left-1/2 top-1/2 flex h-7 w-[200px] max-w-[46%] min-w-0 -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-md border border-border-soft bg-background px-2 transition-[box-shadow] focus-within:ring-2 focus-within:ring-ring/40">
+        <div className="ml-auto flex h-7 w-[200px] max-w-[46%] min-w-0 items-center gap-1.5 rounded-md border border-border-soft bg-background px-2 transition-[box-shadow] focus-within:ring-2 focus-within:ring-ring/40">
           <Search className="h-3 w-3 shrink-0 text-muted-foreground/60" />
           <input
             type="text"
@@ -181,7 +181,7 @@ export function SimpleAddStepMenu({
           type="button"
           onClick={onClose}
           aria-label={t.close}
-          className="ml-auto grid h-6 w-6 flex-none place-items-center rounded text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground"
+          className="grid h-6 w-6 flex-none place-items-center rounded text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
         </button>
