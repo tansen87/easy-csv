@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 
 import { Select } from "@/components/ui/Select";
 import { useLanguage } from "@/i18n";
@@ -79,15 +80,25 @@ export function SimpleExportDialog({
         className="animate-dialog-enter relative w-full max-w-[380px] overflow-hidden rounded-xl border border-border bg-card shadow-xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="px-5 pb-4 pt-[18px]">
+        <div className="flex h-11 items-center justify-between pl-5 pr-2.5">
           <h3
             id={titleId}
             className="text-[13px] leading-5 font-medium text-foreground"
           >
             {t.simpleRunAndExport}
           </h3>
+          <button
+            type="button"
+            aria-label={t.close}
+            onClick={onClose}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
-          <div className="mt-4 flex flex-col gap-1.5">
+        <div className="px-5 pb-4 pt-1">
+          <div className="mt-2 flex flex-col gap-1.5">
             <span className="text-[10.5px] font-medium text-muted-foreground">
               {t.simpleExportFormat}
             </span>
@@ -104,7 +115,7 @@ export function SimpleExportDialog({
                       : "h-8 rounded-md text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
                   }
                 >
-                  {value === "csv" ? "CSV" : "Excel (.xlsx)"}
+                  {value === "csv" ? "CSV" : "Excel"}
                 </button>
               ))}
             </div>
@@ -147,14 +158,7 @@ export function SimpleExportDialog({
           </div>
         </div>
 
-        <div className="flex h-12 items-center justify-end gap-2 border-t border-border px-5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-7 rounded-md px-2.5 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
-          >
-            {t.cancel}
-          </button>
+        <div className="flex h-12 items-center justify-end gap-2 px-5">
           <button
             type="button"
             onClick={() => onSubmit({ format, delimiter, path: savePath })}

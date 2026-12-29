@@ -236,7 +236,7 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
 
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Excel (.xlsx)" }),
+      within(dialog).getByRole("button", { name: "Excel" }),
     );
     expect(within(dialog).queryByText("分隔符")).not.toBeInTheDocument();
     expect(
