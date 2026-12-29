@@ -69,7 +69,10 @@ export function EmptyState({
   const { t } = useLanguage();
 
   return (
-    <div className="relative h-full">
+    <div
+      className="relative h-full"
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <div
         className="absolute inset-0 overflow-y-auto"
         onContextMenu={(e) => e.preventDefault()}

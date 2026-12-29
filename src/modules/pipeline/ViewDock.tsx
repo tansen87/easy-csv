@@ -73,6 +73,7 @@ export function ViewDock({
           ? "relative mt-9 flex h-[calc(100%-2.25rem)] flex-none border-l border-border-soft"
           : "hidden"
       }
+      onContextMenu={(event) => event.preventDefault()}
       style={
         activePanel ? { width: width + DOCK_RAIL_WIDTH } : undefined
       }

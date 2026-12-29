@@ -12,10 +12,7 @@ import { countMatches, filterSettings } from "@/utils/settingsSearch";
 import { SettingsNav } from "./SettingsNav";
 import { SettingsSearch } from "./SettingsSearch";
 import { SettingsTabContent } from "./SettingsTabContent";
-import {
-  SETTINGS_GROUP_IDS,
-  buildSettingsModel,
-} from "./settingsSections";
+import { SETTINGS_GROUP_IDS, buildSettingsModel } from "./settingsSections";
 
 /**
  * The settings dialog. Two columns inside one frame:
@@ -254,7 +251,10 @@ export function SettingsDialog({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-100 flex items-center justify-center">
+    <div
+      className="fixed inset-0 z-100 flex items-center justify-center"
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <div
         className="absolute inset-0 bg-black/20 backdrop-blur-xs"
         onClick={onClose}

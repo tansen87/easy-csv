@@ -61,7 +61,10 @@ export const FirstStepGuide = React.memo(function FirstStepGuide({
   const { t } = useLanguage();
 
   return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none z-10">
+    <div
+      className="absolute inset-0 overflow-hidden pointer-events-none z-10"
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {/* Sample-pipeline reveal caption (design 027 §11.2). Bottom centre: the
           top of the canvas belongs to the data being built on, and a control
           the user must keep clicking sits more naturally at the bottom. */}
