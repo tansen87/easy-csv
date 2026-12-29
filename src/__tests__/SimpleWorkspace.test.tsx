@@ -499,6 +499,27 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(screen.queryByLabelText("在此步骤后添加")).toBeNull();
   });
 
+  it("suppresses the browser context menu inside the workspace", () => {
+    const { container } = render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(fireEvent.contextMenu(container.firstChild as Element)).toBe(false);
+  });
+
   it("shows the input preview on an empty pipeline", () => {
     render(
       <LanguageProvider>

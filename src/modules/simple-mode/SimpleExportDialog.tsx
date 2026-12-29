@@ -65,6 +65,7 @@ export function SimpleExportDialog({
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      onContextMenu={(event) => event.preventDefault()}
     >
       <div
         className="absolute inset-0 bg-black/20"

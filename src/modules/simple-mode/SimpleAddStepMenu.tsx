@@ -159,6 +159,7 @@ export function SimpleAddStepMenu({
       aria-label={t.simpleAddStep}
       className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_22px_50px_-24px_rgba(0,0,0,0.38),0_2px_6px_rgba(0,0,0,0.06)]"
       style={{ left, top, width, height }}
+      onContextMenu={(event) => event.preventDefault()}
     >
       <div className="relative flex h-11 flex-none items-center gap-2 px-3.5">
         <span className="shrink-0 text-[12.5px] font-medium text-foreground">

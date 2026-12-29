@@ -383,7 +383,10 @@ export function SimpleWorkspace({
   );
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-canvas-bg">
+    <div
+      className="absolute inset-0 flex flex-col bg-canvas-bg"
+      onContextMenu={(event) => event.preventDefault()}
+    >
       <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-[78px]">
         {/* File bar: one strip across both columns. It is the sheet's header;
             the two panels under it keep their own gutter, so the split stays
