@@ -459,14 +459,6 @@ export function ParamSheet({
         <div className="ml-auto flex gap-2">
           <Button
             type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setCommandDialog(null)}
-          >
-            {t.cancel}
-          </Button>
-          <Button
-            type="button"
             size="sm"
             onClick={() =>
               handleCommandSubmit({

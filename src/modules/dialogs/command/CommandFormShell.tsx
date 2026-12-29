@@ -114,14 +114,6 @@ export function CommandFormShell({
       <div className="flex h-14 shrink-0 items-center justify-end gap-2 border-t border-border px-5">
         <Button
           type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setCommandDialog(null)}
-        >
-          {t.cancel}
-        </Button>
-        <Button
-          type="button"
           size="sm"
           onClick={() =>
             handleCommandSubmit({

@@ -181,7 +181,7 @@ export function QuickActionShell({
             "no-drag grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[5px] text-muted-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
             !scope && "ml-auto",
           )}
-          aria-label={t.cancel}
+          aria-label={t.close}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -239,13 +239,6 @@ export function QuickActionShell({
             </button>
           )}
           <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-7 rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              {t.cancel}
-            </button>
             <button
               type="button"
               onClick={onApply}
