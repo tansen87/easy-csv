@@ -41,6 +41,15 @@
           if (localStorage.getItem("easy-csv-surface-tint") === "1") {
             root.dataset.surfaceTint = "on";
           }
+          var canvasTone = localStorage.getItem("easy-csv-canvas-tone");
+          root.dataset.canvasTone = [
+            "paper",
+            "neutral",
+            "cool",
+            "white",
+          ].indexOf(canvasTone) >= 0
+            ? canvasTone
+            : "paper";
         } catch (error) {
           // Storage can be unavailable; the provider will retry on mount.
         }

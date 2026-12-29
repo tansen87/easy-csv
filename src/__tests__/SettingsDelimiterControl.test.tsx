@@ -43,6 +43,8 @@ function renderSettings(
         onAccentHueChange={vi.fn()}
         surfaceTint={false}
         onSurfaceTintChange={vi.fn()}
+        canvasTone="paper"
+        onCanvasToneChange={vi.fn()}
         delimiterMode={delimiterMode}
         onDelimiterModeChange={onDelimiterModeChange}
         noHeaders={false}

@@ -25,6 +25,7 @@ export type SettingsControl =
   | "number"
   | "language"
   | "theme"
+  | "canvasTone"
   | "accent"
   | "hue"
   | "action"
@@ -100,6 +101,26 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
           "深色",
           "浅色",
           "配色",
+        ],
+      },
+      {
+        id: "canvas-tone",
+        titleKey: "settingsCanvasTone",
+        descKey: "settingsCanvasToneDesc",
+        control: "canvasTone",
+        keywords: [
+          "canvas",
+          "desk",
+          "background",
+          "canvas colour",
+          "canvas color",
+          "画布",
+          "背景",
+          "底色",
+          "暖纸",
+          "中性",
+          "冷灰",
+          "纯白",
         ],
       },
       {

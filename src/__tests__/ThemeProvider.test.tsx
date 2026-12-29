@@ -23,6 +23,8 @@ function Probe() {
     setAccentHue,
     surfaceTint,
     setSurfaceTint,
+    canvasTone,
+    setCanvasTone,
   } = useTheme();
   return (
     <div>
@@ -31,10 +33,12 @@ function Probe() {
       <span data-testid="resolved">{resolvedTheme}</span>
       <span data-testid="hue">{effectiveHue}</span>
       <span data-testid="tint">{String(surfaceTint)}</span>
+      <span data-testid="canvas-tone">{canvasTone}</span>
       <button onClick={() => setTheme("dark")}>dark</button>
       <button onClick={() => setAccentHue(312)}>custom-hue</button>
       <button onClick={() => setAccentHue(null)}>clear-hue</button>
       <button onClick={() => setSurfaceTint(!surfaceTint)}>toggle-tint</button>
+      <button onClick={() => setCanvasTone("cool")}>canvas-cool</button>
       {ACCENTS.map((preset) => (
         <button key={preset} onClick={() => setAccent(preset)}>
           {preset}
@@ -49,6 +53,7 @@ beforeEach(() => {
   document.documentElement.className = "";
   delete document.documentElement.dataset.accent;
   delete document.documentElement.dataset.surfaceTint;
+  delete document.documentElement.dataset.canvasTone;
   document.documentElement.style.removeProperty("--acc-h");
 });
 
@@ -168,6 +173,24 @@ describe("ThemeProvider — appearance + accent (design 034)", () => {
     expect(window.localStorage.getItem("easy-csv-surface-tint")).toBe("1");
     expect(document.documentElement.dataset.surfaceTint).toBe("on");
     expect(screen.getByTestId("tint").textContent).toBe("true");
+  });
+
+  it("persists the canvas tone and writes it to the document root", () => {
+    render(
+      <ThemeProvider>
+        <Probe />
+      </ThemeProvider>,
+    );
+
+    expect(document.documentElement.dataset.canvasTone).toBe("paper");
+
+    act(() => {
+      screen.getByText("canvas-cool").click();
+    });
+
+    expect(window.localStorage.getItem("easy-csv-canvas-tone")).toBe("cool");
+    expect(document.documentElement.dataset.canvasTone).toBe("cool");
+    expect(screen.getByTestId("canvas-tone").textContent).toBe("cool");
   });
 
   it("follows live system appearance changes while in system mode", () => {

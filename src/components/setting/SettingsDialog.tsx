@@ -137,6 +137,8 @@ export function SettingsDialog({
     setAccentHue,
     surfaceTint,
     setSurfaceTint,
+    canvasTone,
+    setCanvasTone,
   } = useTheme();
   const [query, setQuery] = useState("");
   const [activeGroupId, setActiveGroupId] = useState(
@@ -178,6 +180,7 @@ export function SettingsDialog({
     setAccent("ink");
     setAccentHue(null);
     setSurfaceTint(false);
+    setCanvasTone("paper");
     onDelimiterModeChange("auto");
     onNoHeadersChange(false);
     onSystemNotificationChange(true);
@@ -191,6 +194,7 @@ export function SettingsDialog({
     setAccent,
     setAccentHue,
     setSurfaceTint,
+    setCanvasTone,
     onDelimiterModeChange,
     onNoHeadersChange,
     onSystemNotificationChange,
@@ -307,6 +311,8 @@ export function SettingsDialog({
               onAccentHueChange={setAccentHue}
               surfaceTint={surfaceTint}
               onSurfaceTintChange={setSurfaceTint}
+              canvasTone={canvasTone}
+              onCanvasToneChange={setCanvasTone}
               delimiterMode={delimiterMode}
               onDelimiterModeChange={onDelimiterModeChange}
               noHeaders={noHeaders}

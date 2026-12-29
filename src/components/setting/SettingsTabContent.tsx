@@ -33,7 +33,7 @@ import type { DelimiterMode } from "@/types/xan";
 import type { UpdateSource } from "@/services/update";
 import type { ShortcutActionId, ShortcutMap } from "@/lib/shortcuts";
 import { SettingsRow } from "./SettingsRow";
-import { ACCENTS, type Accent } from "./ThemeProvider";
+import { ACCENTS, type Accent, type CanvasTone } from "./ThemeProvider";
 import {
   sectionElementId,
   type SettingsGroupModel,
@@ -59,6 +59,8 @@ interface SettingsTabContentProps {
   onAccentHueChange: (hue: number | null) => void;
   surfaceTint: boolean;
   onSurfaceTintChange: (on: boolean) => void;
+  canvasTone: CanvasTone;
+  onCanvasToneChange: (tone: CanvasTone) => void;
   delimiterMode: DelimiterMode;
   onDelimiterModeChange: (mode: DelimiterMode) => void;
   noHeaders: boolean;
@@ -249,6 +251,8 @@ export function SettingsTabContent({
   onAccentHueChange,
   surfaceTint,
   onSurfaceTintChange,
+  canvasTone,
+  onCanvasToneChange,
   delimiterMode,
   onDelimiterModeChange,
   noHeaders,
@@ -505,6 +509,22 @@ export function SettingsTabContent({
               { label: t.system, value: "system" as const },
               { label: t.light, value: "light" as const },
               { label: t.dark, value: "dark" as const },
+            ]}
+          />
+        );
+
+      case "canvasTone":
+        return (
+          <SegmentChoice
+            ariaLabel={row.title}
+            value={canvasTone}
+            onChange={onCanvasToneChange}
+            width={280}
+            options={[
+              { label: t.canvasTonePaper, value: "paper" as const },
+              { label: t.canvasToneNeutral, value: "neutral" as const },
+              { label: t.canvasToneCool, value: "cool" as const },
+              { label: t.canvasToneWhite, value: "white" as const },
             ]}
           />
         );
@@ -789,6 +809,7 @@ export function SettingsTabContent({
       // exhaustive: a new control kind cannot silently end up inert.
       case "language":
       case "theme":
+      case "canvasTone":
       case "accent":
       case "hue":
       case "updateSource":

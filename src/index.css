@@ -107,8 +107,11 @@
   --empty-warn: oklch(0.55 0.1 72);
   --empty-ink: var(--brand);
   /* Canvas only: warm paper-grey desk, dot grid, hairlines, one ink accent.
-     Scoped here on purpose - the rest of the app keeps the neutral ramp. */
-  --canvas-bg: oklch(0.965 0.006 85);
+     Scoped here on purpose - the rest of the app keeps the neutral ramp.
+     `--canvas-base` is what the canvas-tone presets override; `--canvas-bg`
+     derives from it so surface tint can layer on top of any chosen tone. */
+  --canvas-base: oklch(0.965 0.006 85);
+  --canvas-bg: var(--canvas-base);
   --canvas-dot: oklch(0.2 0.01 80 / 16%);
   --canvas-ink: var(--brand);
   --canvas-ink-soft: var(--brand-soft);
@@ -235,7 +238,8 @@
   --empty-warn: oklch(0.78 0.11 75);
   --empty-ink: var(--brand);
   /* Canvas only - dark: warm graphite desk, steps + hairlines, no shadows. */
-  --canvas-bg: oklch(0.205 0.006 85);
+  --canvas-base: oklch(0.205 0.006 85);
+  --canvas-bg: var(--canvas-base);
   --canvas-dot: oklch(0.96 0.005 85 / 12%);
   --canvas-ink: var(--brand);
   --canvas-ink-soft: var(--brand-soft);
@@ -351,15 +355,43 @@
   --acc-c: 0.06;
   --acc-h: 282;
 }
+/* Canvas tone presets: only the desk background and its dot grid change;
+   cards, chrome and the text ramp stay on the shared scale. `paper` is the
+   default declared in `:root` / `.dark` above. */
+:root[data-canvas-tone="neutral"] {
+  --canvas-base: oklch(0.962 0 0);
+  --canvas-dot: oklch(0.2 0 0 / 16%);
+}
+:root.dark[data-canvas-tone="neutral"] {
+  --canvas-base: oklch(0.205 0 0);
+  --canvas-dot: oklch(0.96 0 0 / 12%);
+}
+:root[data-canvas-tone="cool"] {
+  --canvas-base: oklch(0.958 0.006 250);
+  --canvas-dot: oklch(0.2 0.01 250 / 16%);
+}
+:root.dark[data-canvas-tone="cool"] {
+  --canvas-base: oklch(0.205 0.006 250);
+  --canvas-dot: oklch(0.96 0.005 250 / 12%);
+}
+:root[data-canvas-tone="white"] {
+  --canvas-base: oklch(1 0 0);
+  --canvas-dot: oklch(0.2 0 0 / 14%);
+}
+:root.dark[data-canvas-tone="white"] {
+  --canvas-base: oklch(0.185 0 0);
+  --canvas-dot: oklch(0.96 0 0 / 12%);
+}
+
 /* Optional surface tint: mixes a small amount of the accent into the canvas
    and cards so the whole window shifts temperature without changing the
    light/dark step hierarchy. Off by default; independent of the accent. */
 :root[data-surface-tint="on"] {
-  --canvas-bg: color-mix(in oklab, var(--brand) 2%, oklch(0.965 0.006 85));
+  --canvas-bg: color-mix(in oklab, var(--brand) 2%, var(--canvas-base));
   --card: color-mix(in oklab, var(--brand) 1.5%, oklch(1 0 0));
 }
 :root.dark[data-surface-tint="on"] {
-  --canvas-bg: color-mix(in oklab, var(--brand) 3%, oklch(0.205 0.006 85));
+  --canvas-bg: color-mix(in oklab, var(--brand) 3%, var(--canvas-base));
   --card: color-mix(in oklab, var(--brand) 2.5%, oklch(0.235 0.004 85));
 }
 

@@ -44,6 +44,8 @@ function renderSettings(maxConcurrentRuns: number) {
         onAccentHueChange={vi.fn()}
         surfaceTint={false}
         onSurfaceTintChange={vi.fn()}
+        canvasTone="paper"
+        onCanvasToneChange={vi.fn()}
         delimiterMode={"auto" as DelimiterMode}
         onDelimiterModeChange={vi.fn()}
         noHeaders={false}

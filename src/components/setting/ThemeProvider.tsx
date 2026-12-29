@@ -11,6 +11,7 @@ export type Accent =
   | "olive"
   | "indigo";
 export type ResolvedTheme = "dark" | "light";
+export type CanvasTone = "paper" | "neutral" | "cool" | "white";
 
 /** Presets understood by the token sheet in `index.css` (design 034). */
 export const ACCENTS: readonly Accent[] = [
@@ -36,6 +37,13 @@ const PRESET_HUES: Record<Accent, { light: number; dark: number }> = {
   indigo: { light: 280, dark: 282 },
 };
 
+const CANVAS_TONES: readonly CanvasTone[] = [
+  "paper",
+  "neutral",
+  "cool",
+  "white",
+];
+const CANVAS_TONE_STORAGE_KEY = "easy-csv-canvas-tone";
 const HUE_STORAGE_KEY = "easy-csv-accent-hue";
 const SURFACE_TINT_STORAGE_KEY = "easy-csv-surface-tint";
 
@@ -62,6 +70,9 @@ interface ThemeProviderState {
   /** Mix a little of the accent into the canvas and card surfaces. */
   surfaceTint: boolean;
   setSurfaceTint: (on: boolean) => void;
+  /** Canvas background preset; cards and text stay on the shared ramp. */
+  canvasTone: CanvasTone;
+  setCanvasTone: (tone: CanvasTone) => void;
 }
 
 const initialState: ThemeProviderState = {
@@ -75,6 +86,8 @@ const initialState: ThemeProviderState = {
   effectiveHue: 250,
   surfaceTint: false,
   setSurfaceTint: () => null,
+  canvasTone: "paper",
+  setCanvasTone: () => null,
 };
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
@@ -84,6 +97,9 @@ const isTheme = (value: unknown): value is Theme =>
 
 const isAccent = (value: unknown): value is Accent =>
   typeof value === "string" && (ACCENTS as readonly string[]).includes(value);
+
+const isCanvasTone = (value: unknown): value is CanvasTone =>
+  typeof value === "string" && (CANVAS_TONES as readonly string[]).includes(value);
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
   ({
@@ -133,6 +149,15 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
       }
     });
 
+    const [canvasTone, setCanvasToneState] = useState<CanvasTone>(() => {
+      try {
+        const stored = localStorage.getItem(CANVAS_TONE_STORAGE_KEY);
+        return isCanvasTone(stored) ? stored : "paper";
+      } catch {
+        return "paper";
+      }
+    });
+
     // `system` needs the live value: without a listener, switching the OS
     // appearance would only apply on the next reload.
     const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => {
@@ -178,6 +203,10 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
         ? "on"
         : "off";
     }, [surfaceTint]);
+
+    useEffect(() => {
+      window.document.documentElement.dataset.canvasTone = canvasTone;
+    }, [canvasTone]);
 
     const setTheme = useCallback(
       (newTheme: Theme) => {
@@ -227,6 +256,15 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
       setSurfaceTintState(on);
     }, []);
 
+    const setCanvasTone = useCallback((tone: CanvasTone) => {
+      try {
+        localStorage.setItem(CANVAS_TONE_STORAGE_KEY, tone);
+      } catch {
+        // localStorage might be disabled
+      }
+      setCanvasToneState(tone);
+    }, []);
+
     const presetHue =
       PRESET_HUES[accent][resolvedTheme === "dark" ? "dark" : "light"];
     const effectiveHue = Math.round(accentHue ?? presetHue);
@@ -243,6 +281,8 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
         effectiveHue,
         surfaceTint,
         setSurfaceTint,
+        canvasTone,
+        setCanvasTone,
       }),
       [
         theme,
@@ -255,6 +295,8 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
         effectiveHue,
         surfaceTint,
         setSurfaceTint,
+        canvasTone,
+        setCanvasTone,
       ]
     );
 

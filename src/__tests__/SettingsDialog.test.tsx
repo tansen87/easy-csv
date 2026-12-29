@@ -124,6 +124,7 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
     expect(rowIds(container)).toEqual([
       "language",
       "theme",
+      "canvas-tone",
       "accent",
       "hue",
       "surface-tint",
@@ -409,6 +410,18 @@ describe("settings dialog — accent row (design 034)", () => {
     fireEvent.click(tintSwitch);
     expect(document.documentElement.dataset.surfaceTint).toBe("on");
     expect(window.localStorage.getItem("easy-csv-surface-tint")).toBe("1");
+  });
+
+  it("writes the canvas tone and resets it to paper", () => {
+    renderDialog();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Cool" }));
+    expect(window.localStorage.getItem("easy-csv-canvas-tone")).toBe("cool");
+    expect(document.documentElement.dataset.canvasTone).toBe("cool");
+
+    fireEvent.click(screen.getByRole("button", { name: /Reset/i }));
+    expect(window.localStorage.getItem("easy-csv-canvas-tone")).toBe("paper");
+    expect(document.documentElement.dataset.canvasTone).toBe("paper");
   });
 
   it("resets appearance and accent to their defaults", () => {

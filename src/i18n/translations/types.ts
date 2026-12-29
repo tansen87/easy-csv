@@ -218,6 +218,12 @@ export interface Translations {
   settingsThemeDesc: string;
   settingsAccent: string;
   settingsAccentDesc: string;
+  settingsCanvasTone: string;
+  settingsCanvasToneDesc: string;
+  canvasTonePaper: string;
+  canvasToneNeutral: string;
+  canvasToneCool: string;
+  canvasToneWhite: string;
   accentInk: string;
   accentTeal: string;
   accentClay: string;
