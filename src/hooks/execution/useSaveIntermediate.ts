@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { readFile, remove, writeFile } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
@@ -12,9 +12,7 @@ export type SaveIntermediateFormat = "csv" | "xlsx";
 
 export interface SaveIntermediateOptions {
   format?: SaveIntermediateFormat;
-  /** Delimiter for the exported CSV (also used for the xlsx temp CSV). */
   delimiter?: string;
-  /** Simple mode passes a typed path; advanced saves still use the dialog. */
   path?: string;
   /**
    * Called with the failing step ids when the run fails, so the simple
@@ -61,6 +59,18 @@ export function useSaveIntermediate({
   resolveRunDelimiter,
   showToast,
 }: UseSaveIntermediateProps) {
+  const activeRunIdRef = useRef<string | null>(null);
+
+  const cancelSaveIntermediate = useCallback(async () => {
+    const runId = activeRunIdRef.current;
+    if (!runId) return;
+    try {
+      await invoke("cancel_pipeline", { runId });
+    } catch {
+      // Cancellation is best-effort; the run will finish or fail on its own.
+    }
+  }, []);
+
   const handleSaveIntermediateAsInput = useCallback(
     async (
       stepId: string,
@@ -143,15 +153,22 @@ export function useSaveIntermediate({
         });
       }
 
+      const runId = `save-intermediate-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 7)}`;
+      activeRunIdRef.current = runId;
       try {
         // No maxOutputBytes: the intermediate must be written in full.
         const result = await invoke<any>("execute_xan_pipeline", {
           commands,
           inputFile,
-          // Not a tracked run - a throwaway id keeps the backend contract happy.
-          runId: `save-intermediate-${Date.now()}`,
+          runId,
           defaultDelimiter: resolveRunDelimiter(),
         });
+        if (result.cancelled) {
+          // The user pressed cancel: leave the workspace quiet, no error toast.
+          return null;
+        }
         if (!result.success) {
           const stepErrors = result.step_errors as
             | Record<string, string>
@@ -236,10 +253,12 @@ export function useSaveIntermediate({
       } catch (error) {
         showToast(`Failed to export: ${error}`, "error");
         return null;
+      } finally {
+        if (activeRunIdRef.current === runId) activeRunIdRef.current = null;
       }
     },
     [getCurrentTab, showToast, resolveRunDelimiter],
   );
 
-  return { handleSaveIntermediateAsInput };
+  return { handleSaveIntermediateAsInput, cancelSaveIntermediate };
 }

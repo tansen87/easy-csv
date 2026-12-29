@@ -50,14 +50,12 @@ import { EmptyState, RecentFile } from "@/modules/data-preview/EmptyState";
 interface HomeViewProps {
   tabs: PipelineTab[];
   selectedTabId: string;
-  /** Workspace surface. Both modes render the same tab pipeline. */
   viewMode?: ViewMode;
-/** Latest run previews for the selected tab. */
   onRunAndExport?: (
     request: SimpleExportRequest,
   ) => Promise<string | null> | void;
-  /** A simple export run is in flight. */
   isSimpleExporting?: boolean;
+  onCancelSimpleExport?: () => void;
   onTabChange: (tabId: string) => void;
   onRemoveTab: (tabId: string) => void;
   onRenameTab: (tabId: string, name: string) => void;
@@ -152,6 +150,7 @@ export const HomeView = React.memo(function HomeView({
   viewMode = "advanced",
   onRunAndExport,
   isSimpleExporting = false,
+  onCancelSimpleExport,
   onTabChange,
   onRemoveTab,
   onRenameTab,
@@ -451,6 +450,7 @@ export const HomeView = React.memo(function HomeView({
             inputFileName={inputFileName}
             isExecuting={isExecuting || isSimpleExporting}
             onRunAndExport={onRunAndExport}
+            onCancel={onCancelSimpleExport}
             exportDelimiter={delimiter || ","}
             onAddQuick={handleQuickAction}
             onOpenCommand={setCommandDialog}

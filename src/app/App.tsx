@@ -1208,7 +1208,8 @@ function AppContent() {
     [execution.cancelRun],
   );
 
-  const { handleSaveIntermediateAsInput } = useSaveIntermediate({
+  const { handleSaveIntermediateAsInput, cancelSaveIntermediate } =
+    useSaveIntermediate({
     getCurrentTab: tabsCtl.getCurrentTab,
     resolveRunDelimiter: tabsCtl.resolveRunDelimiter,
     showToast,
@@ -1256,6 +1257,10 @@ function AppContent() {
     },
     [handleSaveIntermediateAsInput, tabsCtl.setStepErrors],
   );
+
+  const handleCancelSimpleExport = useCallback(() => {
+    void cancelSaveIntermediate();
+  }, [cancelSaveIntermediate]);
 
   const handleSavePipelineAndMarkSaved = useCallback(() => {
     handleSavePipeline();
@@ -2144,6 +2149,7 @@ function AppContent() {
                     viewMode={viewMode}
                     onRunAndExport={handleRunAndExportSimple}
                     isSimpleExporting={isSimpleExporting}
+                    onCancelSimpleExport={handleCancelSimpleExport}
                     tabs={tabsHook.tabs}
                     selectedTabId={tabsHook.selectedTabId}
                     onTabChange={tabsHook.setSelectedTabId}

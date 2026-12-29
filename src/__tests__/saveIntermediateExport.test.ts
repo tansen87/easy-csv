@@ -163,4 +163,63 @@ describe("useSaveIntermediate export options", () => {
     expect(vi.mocked(remove)).toHaveBeenCalledWith(tempCsv);
     expect(vi.mocked(remove)).toHaveBeenCalledWith("C:\\out.easycsv.xlsx");
   });
+
+  it("stops quietly when the run is cancelled", async () => {
+    vi.mocked(invoke).mockImplementation((async (name: string) => {
+      if (name === "execute_xan_pipeline") {
+        return { success: false, cancelled: true, error: "" };
+      }
+      return null;
+    }) as never);
+    const onStepErrors = vi.fn();
+    const { result, showToast } = setup();
+
+    let returned: string | null = "sentinel";
+    await act(async () => {
+      returned = await result.current.handleSaveIntermediateAsInput("s1", {
+        path: "C:\\out.csv",
+        onStepErrors,
+      });
+    });
+
+    expect(returned).toBeNull();
+    expect(onStepErrors).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("cancels the in-flight export by its run id", async () => {
+    let resolveRun: ((value: unknown) => void) | null = null;
+    vi.mocked(invoke).mockImplementation(((name: string) => {
+      if (name === "execute_xan_pipeline") {
+        return new Promise((resolve) => {
+          resolveRun = resolve;
+        });
+      }
+      return Promise.resolve(null);
+    }) as never);
+    const { result } = setup();
+
+    let pending: Promise<string | null> | null = null;
+    await act(async () => {
+      pending = result.current.handleSaveIntermediateAsInput("s1", {
+        path: "C:\\out.csv",
+      });
+      await Promise.resolve();
+    });
+    const runCall = vi
+      .mocked(invoke)
+      .mock.calls.find(([name]) => name === "execute_xan_pipeline");
+    const runId = (runCall?.[1] as { runId: string }).runId;
+
+    await act(async () => {
+      await result.current.cancelSaveIntermediate();
+    });
+    expect(invoke).toHaveBeenCalledWith("cancel_pipeline", { runId });
+
+    await act(async () => {
+      resolveRun?.({ success: false, cancelled: true, error: "" });
+      await pending;
+    });
+  });
 });

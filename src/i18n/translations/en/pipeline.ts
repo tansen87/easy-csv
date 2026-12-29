@@ -364,6 +364,8 @@ export const enPipeline = {
   simpleRead: "Read",
   simpleDone: "Executed",
   simpleRunning: "Running",
+  simpleCancelRun: "Cancel run",
+  simpleRunCancelled: "Run cancelled",
   simpleExportedTo: "Exported to {path}",
   simpleFailed: "Execution failed",
   simplePreview: "Preview",

@@ -38,7 +38,7 @@ interface SimpleWorkspaceProps {
   onRunAndExport?: (
     request: SimpleExportRequest,
   ) => Promise<string | null> | void;
-  /** Input delimiter, used as the initial export choice. */
+  onCancel?: () => void;
   exportDelimiter?: string;
   onAddQuick: (request: QuickActionRequest) => void;
   onOpenCommand: (state: CommandDialogState) => void;
@@ -114,6 +114,7 @@ export function SimpleWorkspace({
   inputFileName,
   isExecuting,
   onRunAndExport,
+  onCancel,
   exportDelimiter = ",",
   onAddQuick,
   onOpenCommand,
@@ -129,6 +130,8 @@ export function SimpleWorkspace({
   const [exportPath, setExportPath] = useState("");
   /** Where the last successful run-and-export wrote its file. */
   const [exportedPath, setExportedPath] = useState<string | null>(null);
+  /** The user asked to stop the last run; cleared when a new one starts. */
+  const [cancelRequested, setCancelRequested] = useState(false);
 
   const fileName = inputFileName || tab?.name || "";
 
@@ -423,6 +426,17 @@ export function SimpleWorkspace({
                 </span>
                 <RunTimer running intervalMs={1000} className="shrink-0" />
               </div>
+            ) : cancelRequested ? (
+              <div
+                role="status"
+                className="flex min-w-0 items-center gap-2 text-muted-foreground"
+              >
+                <span
+                  className="h-1.5 w-1.5 flex-none rounded-full bg-muted-foreground/50"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{t.simpleRunCancelled}</span>
+              </div>
             ) : status ? (
               <div
                 role="status"
@@ -448,6 +462,18 @@ export function SimpleWorkspace({
                 </span>
               </div>
             ) : null}
+            {isExecuting && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCancelRequested(true);
+                  onCancel?.();
+                }}
+                className="ml-auto h-6 shrink-0 rounded-md px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+              >
+                {t.simpleCancelRun}
+              </button>
+            )}
           </footer>
         </div>
       </div>
@@ -460,6 +486,7 @@ export function SimpleWorkspace({
           onSubmit={async (options) => {
             setExportOpen(false);
             setExportedPath(null);
+            setCancelRequested(false);
             const path = await onRunAndExport({
               stepId: lastExecutable.id,
               ...options,

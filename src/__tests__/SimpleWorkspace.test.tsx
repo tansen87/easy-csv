@@ -306,6 +306,30 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(screen.getByRole("timer")).toBeInTheDocument();
   });
 
+  it("offers a cancel action while running", () => {
+    const onCancel = vi.fn();
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting
+          onCancel={onCancel}
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "取消运行" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the numeric sort flag in the step row", () => {
     const numeric = [
       makeStep("s1", "sort", { select: "金额", numeric: true }),

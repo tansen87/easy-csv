@@ -353,6 +353,8 @@ export const zhPipeline = {
   simpleRead: "已读取",
   simpleDone: "已执行",
   simpleRunning: "运行中",
+  simpleCancelRun: "取消运行",
+  simpleRunCancelled: "已取消运行",
   simpleExportedTo: "导出到 {path}",
   simpleFailed: "执行失败",
   simplePreview: "预览",

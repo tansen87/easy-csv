@@ -1516,6 +1516,8 @@ export interface Translations {
   simpleRead: string;
   simpleDone: string;
   simpleRunning: string;
+  simpleCancelRun: string;
+  simpleRunCancelled: string;
   simpleExportedTo: string;
   simpleFailed: string;
   simplePreview: string;
