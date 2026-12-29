@@ -1453,6 +1453,15 @@ export interface Translations {
   templateStepCountShort: string;
   templateCountUnit: string;
   templateEmptyTitle: string;
+  workflowExportCurrent: string;
+  workflowImportTitle: string;
+  workflowImportQuestion: string;
+  workflowImportMulti: string;
+  workflowImportToLibrary: string;
+  workflowImportOpenTab: string;
+  workflowImportFailed: string;
+  workflowImportedToLibrary: string;
+  workflowOpenedInTab: string;
 
   // First-run onboarding
   onboardingStartTitle: string;

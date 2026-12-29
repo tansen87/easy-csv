@@ -98,7 +98,11 @@ export function useAppBootstrap({
           const paths = event.payload.paths;
           if (paths.length > 0) {
             const filePath = paths[0];
-            if (filePath.toLowerCase().endsWith(".easycsv-flow.json")) {
+            const lower = filePath.toLowerCase();
+            if (
+              lower.endsWith(".easycsv-flow.json") ||
+              lower.endsWith(".easycsv-template.json")
+            ) {
               void importPipelineFromPath(filePath);
             } else {
               void loadCsvData(selectedTabId, filePath);

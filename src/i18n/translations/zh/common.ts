@@ -27,7 +27,7 @@ export const zhCommon = {
   emptyTitle: "把表格串成一条管道",
   emptySubtitle: "打开数据, 按列筛选、排序、分组, 一键执行并导出",
   emptyFormats: "CSV · Excel · Parquet · DuckDB",
-  emptyImportFlow: "导入 .easycsv-flow.json 工作流",
+  emptyImportFlow: "导入工作流文件",
   emptyAddStepShort: "添加操作",
   emptySampleCaption: "示例销售数据 219 行 · 第 8 行金额为空, 会被 search 去掉",
   emptyResultRows: "5 行",

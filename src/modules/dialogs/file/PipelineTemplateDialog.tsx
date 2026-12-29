@@ -19,6 +19,7 @@ interface PipelineTemplateDialogProps {
   onDelete: (id: string) => void;
   onExport: (id: string) => void;
   onImport: () => void;
+  onExportWorkflow: () => void;
 }
 
 /** `MM-DD` for templates from this year, `YYYY-MM-DD` for older ones. */
@@ -46,6 +47,7 @@ export function PipelineTemplateDialog({
   onDelete,
   onExport,
   onImport,
+  onExportWorkflow,
 }: PipelineTemplateDialogProps) {
   const { t } = useLanguage();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -341,6 +343,16 @@ export function PipelineTemplateDialog({
             >
               <Upload className="h-3.5 w-3.5" />
               {t.templateImport}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={currentStepCount === 0}
+              className="h-7 gap-1.5 px-2 text-[11.5px] text-muted-foreground disabled:opacity-50"
+              onClick={onExportWorkflow}
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t.workflowExportCurrent}
             </Button>
           </div>
           <div className="flex items-center gap-2">

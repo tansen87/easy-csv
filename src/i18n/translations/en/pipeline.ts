@@ -315,7 +315,7 @@ export const enPipeline = {
   templateRename: "Rename",
   templateDelete: "Delete",
   templateExport: "Export",
-  templateImport: "Import",
+  templateImport: "Import file",
   confirmDeleteTemplate: "Delete this template?",
   confirmDeleteTemplateBody: "This cannot be undone",
   templateSaved: "Pipeline saved as template",
@@ -323,12 +323,23 @@ export const enPipeline = {
   templateNameRequired:
     "Add steps to the pipeline before saving as a template.",
   templateImportFailed: "The selected file is not a valid template file.",
-  paletteTemplates: "Templates",
+  paletteTemplates: "Templates & workflows",
   templateSaveAsTitle: "Save as template",
   templateStepCount: "{n} steps in current pipeline",
   templateStepCountShort: "{n} steps",
   templateCountUnit: "total",
   templateEmptyTitle: "No templates yet",
+  workflowExportCurrent: "Export file",
+  workflowImportTitle: "Import workflow",
+  workflowImportQuestion:
+    "“{name}” can be added to the library, or it can replace the pipeline in the current tab.",
+  workflowImportMulti:
+    "This file contains {count} workflows. They will all be added to the library.",
+  workflowImportToLibrary: "Add to library",
+  workflowImportOpenTab: "Open in current tab",
+  workflowImportFailed: "The selected file is not a valid workflow file.",
+  workflowImportedToLibrary: "Imported {count} template(s)",
+  workflowOpenedInTab: "Imported {count} steps into the current tab",
 
   // Simple mode (design 089)
   simpleMode: "Simple",

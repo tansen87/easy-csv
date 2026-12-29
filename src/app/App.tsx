@@ -27,6 +27,7 @@ import { AboutDialog } from "@/modules/dialogs/app/AboutDialog";
 import { PluginSetupDialog } from "@/modules/plugins";
 import { ConfirmDialog } from "@/modules/dialogs/common/ConfirmDialog";
 import { PipelineTemplateDialog } from "@/modules/dialogs/file/PipelineTemplateDialog";
+import { WorkflowImportDialog } from "@/modules/dialogs/file/WorkflowImportDialog";
 import { VariableValuesDialog } from "@/modules/dialogs/common/VariableValuesDialog";
 import { ExecutionHistoryDialog } from "@/modules/dialogs/app/ExecutionHistoryDialog";
 import { VariablePanel } from "@/modules/variables/VariablePanel";
@@ -69,7 +70,6 @@ import { usesCustomTitleBar } from "@/lib/platform";
 import { usePipelineTabs } from "@/hooks/usePipelineTabs";
 import { useFileOpen } from "@/hooks/fileIO/useFileOpen";
 import { useFileSave } from "@/hooks/fileIO/useFileSave";
-import { useImportExport } from "@/hooks/fileIO/useImportExport";
 import { useExecution } from "@/hooks/execution/useExecution";
 import { useSaveIntermediate } from "@/hooks/execution/useSaveIntermediate";
 import { useRunFromStep } from "@/hooks/execution/useRunFromStep";
@@ -118,6 +118,13 @@ import {
   serializeTabSnapshot,
   deserializeTabSnapshot,
 } from "@/utils/session";
+import {
+  buildWorkflowFile,
+  parseWorkflowFile,
+  workflowSnapshotFromTab,
+  withoutSnapshotData,
+  type WorkflowFileEntry,
+} from "@/utils/workflowFile";
 import {
   buildSimpleEdges,
   isSimpleChainPrefix,
@@ -713,78 +720,69 @@ function AppContent() {
     [tabsHook, pipeline, selectedStep],
   );
 
-  // Import pipeline from path
+  /** Import destination picked in the import dialog; `null` when it is closed. */
+  const [pendingWorkflowImport, setPendingWorkflowImport] = useState<{
+    fileName: string;
+    entries: WorkflowFileEntry[];
+  } | null>(null);
+
+  /**
+   * Put one workflow entry into the current tab: pipeline, edges and canvas
+   * input position, then re-read its input file. Returns the number of steps
+   * applied (0 = nothing usable).
+   */
+  const applyWorkflowEntryToCurrentTab = useCallback(
+    (entry: WorkflowFileEntry): number => {
+      const snapshot = entry.snapshot;
+      const tab = deserializeTabSnapshot({
+        ...snapshot,
+        id: snapshot.id || `workflow-${Date.now()}`,
+      });
+      if (!tab || tab.pipeline.length === 0) return 0;
+      pipeline.updateTabPipeline(
+        tab.pipeline,
+        undefined,
+        tab.edges,
+        tab.inputPosition,
+      );
+      if (snapshot.inputFile) {
+        void tabsHook.loadCsvData(
+          tabsHook.selectedTabId,
+          snapshot.inputFile,
+          snapshot.defaultDelimiter,
+        );
+      }
+      return tab.pipeline.length;
+    },
+    [pipeline, tabsHook],
+  );
+
+  // Opened from a recent file / "open with": apply straight into the current tab.
   const handleImportPipelineFromPath = useCallback(
     async (filePath: string) => {
       try {
-        const { readFile } = await import("@tauri-apps/plugin-fs");
-        const { xanCommands: cmds } = await import("@/data/commands");
-        const fileContent = await readFile(filePath);
-        const jsonContent = new TextDecoder().decode(fileContent);
-        const pipelineData = JSON.parse(jsonContent);
-
-        if (!pipelineData.pipeline || !Array.isArray(pipelineData.pipeline)) {
-          showToastRef.current("Invalid pipeline file format", "error");
-          return;
-        }
-
-        const importedPipeline: PipelineStep[] = pipelineData.pipeline
-          .map(
-            (stepData: {
-              id?: string;
-              commandId: string;
-              parameters?: Record<string, any>;
-              alias?: string;
-              position?: { x: number; y: number };
-            }) => {
-              const command = cmds.find((cmd) => cmd.id === stepData.commandId);
-              if (!command) return null;
-              return {
-                id:
-                  stepData.id ||
-                  `${command.id}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-                command,
-                parameters: stepData.parameters || {},
-                alias: stepData.alias,
-                position: stepData.position,
-              };
-            },
-          )
-          .filter(
-            (step: PipelineStep | null): step is PipelineStep => step !== null,
-          );
-
-        if (importedPipeline.length === 0) {
-          showToastRef.current(
-            "No valid commands found in pipeline file",
-            "error",
-          );
-          return;
-        }
-
-        pipeline.updateTabPipeline(
-          importedPipeline,
-          undefined,
-          pipelineData.edges,
-          pipelineData.inputPosition,
+        const { readFile: readFs } = await import("@tauri-apps/plugin-fs");
+        const entries = parseWorkflowFile(
+          new TextDecoder().decode(await readFs(filePath)),
         );
-        if (pipelineData.inputFile) {
-          tabsHook.loadCsvData(
-            tabsHook.selectedTabId,
-            pipelineData.inputFile,
-            pipelineData.defaultDelimiter,
-          );
+        if (entries.length === 0) {
+          showToastRef.current(t.workflowImportFailed, "error");
+          return;
         }
-
+        const count = applyWorkflowEntryToCurrentTab(entries[0]);
+        if (count === 0) {
+          showToastRef.current(t.workflowImportFailed, "error");
+          return;
+        }
         showToastRef.current(
-          `Imported pipeline with ${importedPipeline.length} steps`,
+          t.workflowOpenedInTab.replace("{count}", String(count)),
           "success",
         );
       } catch (error) {
-        showToastRef.current(`Failed to import pipeline: ${error}`, "error");
+        showToastRef.current(`Failed to import workflow: ${error}`, "error");
       }
     },
-    [pipeline, tabsHook, showToastRef],
+    [applyWorkflowEntryToCurrentTab, showToastRef, t],
   );
 
   // Open URL
@@ -863,16 +861,63 @@ function AppContent() {
     showToast,
   });
 
-  const { handleExportPipeline, handleImportPipeline } = useImportExport({
-    getCurrentPipeline: tabsCtl.getCurrentPipeline,
-    getCurrentTab: tabsCtl.getCurrentTab,
-    resolveRunDelimiter: tabsCtl.resolveRunDelimiter,
-    showToast,
-    formatDateTime,
-    updateTabPipeline: tabsCtl.updateTabPipeline,
-    loadCsvData: tabsHook.loadCsvData,
-    selectedTabId: tabsHook.selectedTabId,
-  });
+  /** Export the current tab's pipeline as the shared v2 workflow file. */
+  const handleExportWorkflow = useCallback(async () => {
+    const tab = tabsHook.getCurrentTab();
+    if (!tab) return;
+    if (tabsCtl.getCurrentPipeline().length === 0) {
+      showToast("No pipeline to export", "warning");
+      return;
+    }
+    try {
+      const file = buildWorkflowFile([
+        {
+          name: tab.name,
+          snapshot: workflowSnapshotFromTab(tab, tabsCtl.resolveRunDelimiter()),
+        },
+      ]);
+      const filePath = await saveDialog({
+        filters: [{ name: "EasyCSV Workflow", extensions: ["json"] }],
+        defaultPath: `${tab.name}.easycsv-flow.json`,
+      });
+      if (!filePath) return;
+      await writeFile(
+        filePath,
+        new TextEncoder().encode(JSON.stringify(file, null, 2)),
+      );
+      showToast(`Workflow exported to: ${filePath}`, "success");
+    } catch (error) {
+      showToast(`Failed to export workflow: ${error}`, "error");
+    }
+  }, [tabsHook, tabsCtl, showToast]);
+
+  /**
+   * One picker for both saved templates and workflow files. The destination
+   * (template library vs. current tab) is asked afterwards in
+   * `WorkflowImportDialog`, so the menu no longer needs two import rows.
+   */
+  const handleOpenWorkflowFile = useCallback(async () => {
+    const file = await openDialog({
+      multiple: false,
+      filters: [{ name: "EasyCSV Workflow", extensions: ["json"] }],
+    });
+    if (!file) return;
+    try {
+      const entries = parseWorkflowFile(
+        new TextDecoder().decode(await readFile(file)),
+      );
+      if (entries.length === 0) {
+        showToast(t.workflowImportFailed, "error");
+        return;
+      }
+      setPendingWorkflowImport({
+        fileName: file.split(/[\\/]/).pop() || file,
+        entries,
+      });
+    } catch {
+      showToast(t.workflowImportFailed, "error");
+    }
+  }, [showToast, t]);
 
   /**
    * Open the dock on the log tab — the one entry point for "show me the logs".
@@ -1218,9 +1263,9 @@ function AppContent() {
   }, [handleSavePipeline, markPipelineSaved]);
 
   const handleExportPipelineAndMarkSaved = useCallback(() => {
-    handleExportPipeline();
+    void handleExportWorkflow();
     markPipelineSaved();
-  }, [handleExportPipeline, markPipelineSaved]);
+  }, [handleExportWorkflow, markPipelineSaved]);
 
   const handleSaveVersionAndMarkSaved = useCallback(
     async (message?: string, tags?: string[]) => {
@@ -1548,21 +1593,21 @@ function AppContent() {
       const template = templateStore.templates.find((tpl) => tpl.id === id);
       if (!template) return;
       try {
+        const file = buildWorkflowFile([
+          {
+            name: template.name,
+            description: template.description,
+            snapshot: withoutSnapshotData(template.snapshot),
+          },
+        ]);
         const filePath = await saveDialog({
-          filters: [
-            {
-              name: "EasyCSV Template",
-              extensions: ["easycsv-template.json"],
-            },
-          ],
-          defaultPath: `${template.name}.easycsv-template.json`,
+          filters: [{ name: "EasyCSV Workflow", extensions: ["json"] }],
+          defaultPath: `${template.name}.easycsv-flow.json`,
         });
         if (!filePath) return;
-        const payload = { version: 1, templates: [template] };
-        const encoder = new TextEncoder();
         await writeFile(
           filePath,
-          encoder.encode(JSON.stringify(payload, null, 2)),
+          new TextEncoder().encode(JSON.stringify(file, null, 2)),
         );
         showToast(`Exported: ${template.name}`, "success");
       } catch (error) {
@@ -1572,47 +1617,47 @@ function AppContent() {
     [templateStore.templates, showToast],
   );
 
-  const handleImportTemplate = useCallback(async () => {
-    const file = await openDialog({
-      multiple: false,
-      filters: [
-        {
-          name: "EasyCSV Template",
-          extensions: ["easycsv-template.json"],
-        },
-      ],
-    });
-    if (!file) return;
+  /** "加入模板库" in the import dialog. */
+  const handleAddWorkflowToLibrary = useCallback(async () => {
+    if (!pendingWorkflowImport) return;
+    const entries = pendingWorkflowImport.entries;
     try {
-      const content = await readFile(file);
-      const text = new TextDecoder().decode(content);
-      const data = JSON.parse(text);
-      let incoming: PipelineTemplate[] = [];
-      if (Array.isArray(data)) {
-        incoming = data;
-      } else if (Array.isArray(data?.templates)) {
-        incoming = data.templates as PipelineTemplate[];
-      } else if (data && typeof data === "object" && data.snapshot) {
-        incoming = [data as PipelineTemplate];
-      }
-      if (incoming.length === 0) {
-        showToast(t.templateImportFailed, "error");
-        return;
-      }
-      for (const tpl of incoming) {
-        if (!tpl.snapshot) continue;
-        const imported: PipelineTemplate = {
-          ...tpl,
-          id: `tpl-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      for (const entry of entries) {
+        await templateStore.savePipelineTemplate({
+          id: `tpl-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+          name: entry.name,
+          description: entry.description,
+          created: formatDateTime(new Date()),
           updated: formatDateTime(new Date()),
-        };
-        await templateStore.savePipelineTemplate(imported);
+          snapshot: entry.snapshot,
+        });
       }
-      showToast(`Imported ${incoming.length} template(s)`, "success");
+      setPendingWorkflowImport(null);
+      showToast(
+        t.workflowImportedToLibrary.replace("{count}", String(entries.length)),
+        "success",
+      );
     } catch (error) {
-      showToast(t.templateImportFailed, "error");
+      showToast(`Failed to import workflow: ${error}`, "error");
     }
-  }, [templateStore, showToast, t, formatDateTime]);
+  }, [pendingWorkflowImport, templateStore, formatDateTime, showToast, t]);
+
+  /** "在当前标签页打开" in the import dialog (single-entry files only). */
+  const handleOpenPendingWorkflowInTab = useCallback(() => {
+    if (!pendingWorkflowImport) return;
+    const count = applyWorkflowEntryToCurrentTab(
+      pendingWorkflowImport.entries[0],
+    );
+    setPendingWorkflowImport(null);
+    if (count > 0) {
+      showToast(
+        t.workflowOpenedInTab.replace("{count}", String(count)),
+        "success",
+      );
+    } else {
+      showToast(t.workflowImportFailed, "error");
+    }
+  }, [pendingWorkflowImport, applyWorkflowEntryToCurrentTab, showToast, t]);
 
   // Keyboard shortcuts
   useKeyboardShortcuts(
@@ -1620,7 +1665,7 @@ function AppContent() {
       onOpenFile: handleOpenFile,
       onOpenNewTabWithFile: handleOpenNewTabWithFile,
       onSavePipeline: handleSavePipelineAndMarkSaved,
-      onImportPipeline: handleImportPipeline,
+      onImportPipeline: handleOpenWorkflowFile,
       onExportPipeline: handleExportPipelineAndMarkSaved,
       onUndo: () => {
         pipeline.undo();
@@ -1984,8 +2029,6 @@ function AppContent() {
                   onOpenFile={handleOpenFile}
                   onOpenNewTabWithFile={handleOpenNewTabWithFile}
                   onSavePipeline={handleSavePipelineAndMarkSaved}
-                  onImportPipeline={handleImportPipeline}
-                  onExportPipeline={handleExportPipelineAndMarkSaved}
                   onUseOrSaveTemplate={openTemplates}
                   onLoadDemo={handleLoadDemo}
                   onHelp={onHelp}
@@ -2116,7 +2159,7 @@ function AppContent() {
                     onEdgesChange={onEdgesChange}
                     onInputPositionChange={onInputPositionChange}
                     onOpenFile={handleOpenFile}
-                    onImportPipeline={handleImportPipeline}
+                    onImportPipeline={() => void handleOpenWorkflowFile()}
                     onOpenUrl={handleOpenUrl}
                     branchProgress={currentRun?.branch ?? null}
                     executionStates={executionStates}
@@ -2489,7 +2532,17 @@ function AppContent() {
                 if (tpl) setTemplateToDelete(tpl);
               }}
               onExport={(id) => void handleExportTemplate(id)}
-              onImport={() => void handleImportTemplate()}
+              onImport={() => void handleOpenWorkflowFile()}
+              onExportWorkflow={() => void handleExportWorkflow()}
+            />
+
+            <WorkflowImportDialog
+              isOpen={pendingWorkflowImport !== null}
+              fileName={pendingWorkflowImport?.fileName ?? ""}
+              entries={pendingWorkflowImport?.entries ?? []}
+              onAddToLibrary={() => void handleAddWorkflowToLibrary()}
+              onOpenInCurrentTab={handleOpenPendingWorkflowInTab}
+              onCancel={() => setPendingWorkflowImport(null)}
             />
 
             <ConfirmDialog
@@ -2564,7 +2617,6 @@ function AppContent() {
               onShowToast={showToast}
             />
 
-            {/* Concatenate CSV files with xan cat rows (default union) */}
             <CatCsvDialog
               isOpen={ui.showCatCsv}
               onClose={() => ui.setShowCatCsv(false)}
@@ -2572,7 +2624,6 @@ function AppContent() {
               onShowToast={showToast}
             />
 
-            {/* Unified batch format conversion (design 093) */}
             <ConvertFormatDialog
               isOpen={ui.showConvertFormat}
               onClose={() => ui.setShowConvertFormat(false)}
@@ -2580,7 +2631,6 @@ function AppContent() {
               onShowToast={showToast}
             />
 
-            {/* Excel multi-file merge (design 025) */}
             <MergeExcelDialog
               isOpen={ui.showMergeExcel}
               onClose={() => ui.setShowMergeExcel(false)}
@@ -2588,7 +2638,6 @@ function AppContent() {
               onShowToast={showToast}
             />
 
-            {/* .duckdb table picker (design 024) */}
             {duckdbTableDialog && (
               <DuckdbTableDialog
                 filePath={duckdbTableDialog.filePath}

@@ -95,8 +95,6 @@ interface MainMenuProps {
   onOpenFile: () => void;
   onOpenNewTabWithFile: () => void;
   onSavePipeline: () => void;
-  onImportPipeline: () => void;
-  onExportPipeline: () => void;
   onUseOrSaveTemplate: () => void;
   /** Opens the built-in sample. Sits first in the Help menu. */
   onLoadDemo: () => void;
@@ -178,8 +176,6 @@ export const MainMenu = React.memo(function MainMenu({
   onOpenFile,
   onOpenNewTabWithFile,
   onSavePipeline,
-  onImportPipeline,
-  onExportPipeline,
   onUseOrSaveTemplate,
   onLoadDemo,
   onHelp,
@@ -633,18 +629,6 @@ export const MainMenu = React.memo(function MainMenu({
                   Ctrl N
                 </kbd>
               </button>
-              <button
-                onClick={() => {
-                  onUseOrSaveTemplate();
-                  setActiveMenu(null);
-                }}
-                className="group flex items-center gap-2 w-full h-8 px-2.5 rounded-lg text-xs font-medium text-foreground transition-colors hover:bg-foreground/8"
-              >
-                <span className="flex-1 text-left">{t.paletteTemplates}</span>
-                <kbd className="text-[10px] text-muted-foreground/70 border border-border rounded px-1 leading-4 group-disabled:opacity-50">
-                  Ctrl T
-                </kbd>
-              </button>
               <div className="mx-2.5 my-1.5 border-t border-foreground/15" />
               <button
                 onClick={() => {
@@ -665,31 +649,14 @@ export const MainMenu = React.memo(function MainMenu({
               </button>
               <button
                 onClick={() => {
-                  onImportPipeline();
+                  onUseOrSaveTemplate();
                   setActiveMenu(null);
                 }}
                 className="group flex items-center gap-2 w-full h-8 px-2.5 rounded-lg text-xs font-medium text-foreground transition-colors hover:bg-foreground/8"
               >
-                <span className="flex-1 text-left">{t.importWorkflow}</span>
+                <span className="flex-1 text-left">{t.paletteTemplates}</span>
                 <kbd className="text-[10px] text-muted-foreground/70 border border-border rounded px-1 leading-4 group-disabled:opacity-50">
-                  Ctrl I
-                </kbd>
-              </button>
-              <button
-                onClick={() => {
-                  onExportPipeline();
-                  setActiveMenu(null);
-                }}
-                disabled={currentPipelineLength === 0}
-                className={`group flex items-center gap-2 w-full h-8 px-2.5 rounded-lg text-xs font-medium transition-colors ${
-                  currentPipelineLength === 0
-                    ? "text-foreground/40 cursor-not-allowed"
-                    : "text-foreground hover:bg-foreground/8"
-                }`}
-              >
-                <span className="flex-1 text-left">{t.exportWorkflow}</span>
-                <kbd className="text-[10px] text-muted-foreground/70 border border-border rounded px-1 leading-4 group-disabled:opacity-50">
-                  Ctrl E
+                  Ctrl T
                 </kbd>
               </button>
             </div>

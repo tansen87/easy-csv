@@ -619,7 +619,7 @@ describe("menu-bar dropdowns (design 054)", () => {
     container.querySelector<HTMLElement>(`[data-menu-trigger="${menu}"]`)!;
 
   it("walks the open dropdown with arrows and skips disabled entries", () => {
-    // An empty pipeline disables 保存为脚本 / 导出工作流, leaving four items.
+    // An empty pipeline disables 保存为脚本, leaving three enabled rows.
     renderMenu({ activeMenu: "file", currentPipelineLength: 0 });
 
     const enabled = () =>
@@ -628,18 +628,16 @@ describe("menu-bar dropdowns (design 054)", () => {
           '[role="menu"] button:not([disabled])',
         ),
       );
-    // Index into the enabled list: locale-independent, and index 3 proves the
-    // two disabled rows were stepped over rather than focused.
     const at = () => enabled().indexOf(document.activeElement as HTMLElement);
 
-    expect(enabled().length).toBe(4);
+    expect(enabled().length).toBe(3);
     const visited: number[] = [];
     for (let i = 0; i < 5; i += 1) {
       fireEvent.keyDown(window, { key: "ArrowDown" });
       visited.push(at());
     }
 
-    expect(visited).toEqual([0, 1, 2, 3, 0]);
+    expect(visited).toEqual([0, 1, 2, 0, 1]);
   });
 
   it("returns focus to the trigger when Escape closes the menu", () => {
