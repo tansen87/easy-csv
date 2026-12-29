@@ -62,6 +62,27 @@ export function isSimpleChainPrefix(
   });
 }
 
+/**
+ * Topology-based check for a straight chain: ignores edge array order and
+ * tolerates missing trailing links (a step added in advanced mode before it
+ * was wired). Every existing edge must be a distinct link of the chain built
+ * for `steps`; any branch or rewired edge is rejected.
+ */
+export function isLinearChain(
+  steps: PipelineStep[],
+  edges: PipelineEdge[],
+): boolean {
+  const chain = buildSimpleEdges(steps);
+  const expected = new Set(chain.map((edge) => `${edge.source}\0${edge.target}`));
+  const seen = new Set<string>();
+  for (const edge of edges) {
+    const key = `${edge.source}\0${edge.target}`;
+    if (!expected.has(key) || seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
 const isOutputStep = (step: PipelineStep) => step.command?.id === "output";
 
 /** Output is terminal: keep any output step at the end of the linear chain. */

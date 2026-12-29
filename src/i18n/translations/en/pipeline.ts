@@ -414,6 +414,8 @@ export const enPipeline = {
   simpleDeleteStep: "Delete step",
   simpleDragStep: "Drag to reorder steps",
   simpleInsertAfterStep: "Add step after this",
+  simpleReorderLockedHint:
+    "This flow has branches; reorder steps on the advanced canvas",
   simpleColumnsCount: "{count} columns",
   simplePreviewRows: "Preview of {count} rows",
   simpleAllColumns: "All columns",

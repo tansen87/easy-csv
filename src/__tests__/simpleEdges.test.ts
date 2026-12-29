@@ -4,6 +4,7 @@ import { buildExecutionBranches } from "@/hooks/execution/buildBranches";
 import {
   buildSimpleEdges,
   insertStepAfter,
+  isLinearChain,
   isSimpleChain,
   isSimpleChainPrefix,
   moveStepTo,
@@ -55,6 +56,30 @@ describe("simple-mode wiring (design 089)", () => {
 
     expect(isSimpleChain(steps, branch)).toBe(false);
     expect(isSimpleChainPrefix(steps, branch)).toBe(false);
+  });
+
+  it("checks linear topology regardless of edge order or missing tail links", () => {
+    const chain = buildSimpleEdges(steps);
+
+    // Edge array order differs, but the graph is still the same straight chain.
+    expect(isLinearChain(steps, [chain[1], chain[0], chain[2]])).toBe(true);
+    // A step added in advanced mode without its incoming edge is still linear.
+    expect(isLinearChain(steps, chain.slice(0, 2))).toBe(true);
+    expect(isLinearChain(steps, [])).toBe(true);
+    // Duplicate links or a branch/rewire are not linear.
+    expect(isLinearChain(steps, [chain[0], chain[0], chain[1]])).toBe(false);
+    expect(
+      isLinearChain(steps, [
+        chain[0],
+        chain[1],
+        { id: "e-a-c", source: "a", target: "c" },
+      ]),
+    ).toBe(false);
+    expect(
+      isLinearChain(steps, [
+        { id: "e-table-node-b", source: "table-node", target: "b" },
+      ]),
+    ).toBe(false);
   });
 });
 

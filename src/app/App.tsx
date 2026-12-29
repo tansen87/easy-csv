@@ -128,7 +128,7 @@ import {
 import {
   buildSimpleEdges,
   insertStepAfter,
-  isSimpleChainPrefix,
+  isLinearChain,
   moveStepTo,
 } from "@/modules/simple-mode/lib/simpleEdges";
 import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
@@ -508,7 +508,7 @@ function AppContent() {
       // append) and rebuild the whole chain so display order === run order.
       // A deliberately branched advanced graph is left alone (its edges are
       // not a prefix of the linear chain).
-      if (isSimpleMode && isSimpleChainPrefix(currentPipeline, currentEdges)) {
+      if (isSimpleMode && isLinearChain(currentPipeline, currentEdges)) {
         const nextPipeline = insertStepAfter(
           currentPipeline,
           newStep,
@@ -664,7 +664,7 @@ function AppContent() {
       // branched advanced graph alone.
       if (
         isSimpleMode &&
-        isSimpleChainPrefix(currentPipeline, currentEdges)
+        isLinearChain(currentPipeline, currentEdges)
       ) {
         updatedEdges = buildSimpleEdges(updatedPipeline);
       }
@@ -685,7 +685,7 @@ function AppContent() {
       const currentEdges = currentTab?.edges || [];
       if (
         !isSimpleMode ||
-        !isSimpleChainPrefix(currentPipeline, currentEdges)
+        !isLinearChain(currentPipeline, currentEdges)
       ) {
         return;
       }

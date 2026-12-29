@@ -40,8 +40,8 @@ import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport
 import { draftFromStep } from "@/modules/simple-mode/lib/draftFromStep";
 import {
   buildSimpleEdges,
+  isLinearChain,
   isSimpleChain,
-  isSimpleChainPrefix,
 } from "@/modules/simple-mode/lib/simpleEdges";
 import type { ViewMode } from "@/hooks/useViewMode";
 import { FirstStepGuide } from "@/components/onboarding/FirstStepGuide";
@@ -276,7 +276,7 @@ export const HomeView = React.memo(function HomeView({
   useEffect(() => {
     if (viewMode !== "simple" || !selectedTabId || !onEdgesChange) return;
     if (pipeline.length < 2 || isSimpleChain(pipeline, edges)) return;
-    if (edges.length > 0 && !isSimpleChainPrefix(pipeline, edges)) return;
+    if (edges.length > 0 && !isLinearChain(pipeline, edges)) return;
     onEdgesChange(selectedTabId, buildSimpleEdges(pipeline));
   }, [viewMode, selectedTabId, pipeline, edges, onEdgesChange]);
 

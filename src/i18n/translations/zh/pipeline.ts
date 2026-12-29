@@ -403,6 +403,7 @@ export const zhPipeline = {
   simpleDeleteStep: "删除步骤",
   simpleDragStep: "拖动调整步骤顺序",
   simpleInsertAfterStep: "在此步骤后添加",
+  simpleReorderLockedHint: "当前流程包含分支, 请在高级画布调整步骤顺序",
   simpleColumnsCount: "{count} 列",
   simplePreviewRows: "预览 {count} 行",
   simpleAllColumns: "全部列",
