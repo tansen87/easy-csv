@@ -13,13 +13,28 @@ import {
  */
 
 function Probe() {
-  const { theme, setTheme, accent, setAccent, resolvedTheme } = useTheme();
+  const {
+    theme,
+    setTheme,
+    accent,
+    setAccent,
+    resolvedTheme,
+    effectiveHue,
+    setAccentHue,
+    surfaceTint,
+    setSurfaceTint,
+  } = useTheme();
   return (
     <div>
       <span data-testid="theme">{theme}</span>
       <span data-testid="accent">{accent}</span>
       <span data-testid="resolved">{resolvedTheme}</span>
+      <span data-testid="hue">{effectiveHue}</span>
+      <span data-testid="tint">{String(surfaceTint)}</span>
       <button onClick={() => setTheme("dark")}>dark</button>
+      <button onClick={() => setAccentHue(312)}>custom-hue</button>
+      <button onClick={() => setAccentHue(null)}>clear-hue</button>
+      <button onClick={() => setSurfaceTint(!surfaceTint)}>toggle-tint</button>
       {ACCENTS.map((preset) => (
         <button key={preset} onClick={() => setAccent(preset)}>
           {preset}
@@ -33,6 +48,8 @@ beforeEach(() => {
   window.localStorage.clear();
   document.documentElement.className = "";
   delete document.documentElement.dataset.accent;
+  delete document.documentElement.dataset.surfaceTint;
+  document.documentElement.style.removeProperty("--acc-h");
 });
 
 describe("ThemeProvider — appearance + accent (design 034)", () => {
@@ -107,6 +124,50 @@ describe("ThemeProvider — appearance + accent (design 034)", () => {
     expect(document.documentElement.classList.contains("light")).toBe(false);
     expect(document.documentElement.style.colorScheme).toBe("dark");
     expect(screen.getByTestId("resolved").textContent).toBe("dark");
+  });
+
+  it("persists a custom hue, applies it inline and clears it on preset change", () => {
+    render(
+      <ThemeProvider>
+        <Probe />
+      </ThemeProvider>,
+    );
+
+    act(() => {
+      screen.getByText("custom-hue").click();
+    });
+
+    expect(window.localStorage.getItem("easy-csv-accent-hue")).toBe("312");
+    expect(document.documentElement.style.getPropertyValue("--acc-h")).toBe(
+      "312",
+    );
+    expect(screen.getByTestId("hue").textContent).toBe("312");
+
+    act(() => {
+      screen.getByText("teal").click();
+    });
+
+    expect(window.localStorage.getItem("easy-csv-accent-hue")).toBeNull();
+    expect(document.documentElement.style.getPropertyValue("--acc-h")).toBe("");
+    expect(screen.getByTestId("hue").textContent).toBe("200");
+  });
+
+  it("toggles the surface tint on the document root and persists it", () => {
+    render(
+      <ThemeProvider>
+        <Probe />
+      </ThemeProvider>,
+    );
+
+    expect(document.documentElement.dataset.surfaceTint).toBe("off");
+
+    act(() => {
+      screen.getByText("toggle-tint").click();
+    });
+
+    expect(window.localStorage.getItem("easy-csv-surface-tint")).toBe("1");
+    expect(document.documentElement.dataset.surfaceTint).toBe("on");
+    expect(screen.getByTestId("tint").textContent).toBe("true");
   });
 
   it("follows live system appearance changes while in system mode", () => {

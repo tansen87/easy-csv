@@ -226,6 +226,10 @@ export interface Translations {
   accentPurple: string;
   accentOlive: string;
   accentIndigo: string;
+  settingsHue: string;
+  settingsHueDesc: string;
+  settingsSurfaceTint: string;
+  settingsSurfaceTintDesc: string;
   /** When a settings change takes effect - the footer's left-hand note. */
   settingsLiveNote: string;
   /** Accessible names for the concurrency stepper's two buttons. */

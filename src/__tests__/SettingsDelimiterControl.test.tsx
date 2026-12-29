@@ -39,6 +39,10 @@ function renderSettings(
         onThemeChange={vi.fn()}
         accent="ink"
         onAccentChange={vi.fn()}
+        effectiveHue={250}
+        onAccentHueChange={vi.fn()}
+        surfaceTint={false}
+        onSurfaceTintChange={vi.fn()}
         delimiterMode={delimiterMode}
         onDelimiterModeChange={onDelimiterModeChange}
         noHeaders={false}

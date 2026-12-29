@@ -54,6 +54,11 @@ interface SettingsTabContentProps {
   onThemeChange: (theme: "dark" | "light" | "system") => void;
   accent: Accent;
   onAccentChange: (accent: Accent) => void;
+  /** Effective hue (preset / custom / system) shown by the slider. */
+  effectiveHue: number;
+  onAccentHueChange: (hue: number | null) => void;
+  surfaceTint: boolean;
+  onSurfaceTintChange: (on: boolean) => void;
   delimiterMode: DelimiterMode;
   onDelimiterModeChange: (mode: DelimiterMode) => void;
   noHeaders: boolean;
@@ -240,6 +245,10 @@ export function SettingsTabContent({
   onThemeChange,
   accent,
   onAccentChange,
+  effectiveHue,
+  onAccentHueChange,
+  surfaceTint,
+  onSurfaceTintChange,
   delimiterMode,
   onDelimiterModeChange,
   noHeaders,
@@ -392,7 +401,9 @@ export function SettingsTabContent({
                   ? doubleClickFitView
                   : row.id === "auto-open-logs"
                     ? autoShowLogPanel
-                    : autoCheckUpdate;
+                    : row.id === "surface-tint"
+                      ? surfaceTint
+                      : autoCheckUpdate;
         const change =
           row.id === "no-headers"
             ? onNoHeadersChange
@@ -404,7 +415,9 @@ export function SettingsTabContent({
                   ? onDoubleClickFitViewChange
                   : row.id === "auto-open-logs"
                     ? onAutoShowLogPanelChange
-                    : onAutoCheckUpdateChange;
+                    : row.id === "surface-tint"
+                      ? onSurfaceTintChange
+                      : onAutoCheckUpdateChange;
         return (
           <SettingsSwitch
             ref={(node) => {
@@ -513,6 +526,27 @@ export function SettingsTabContent({
               indigo: t.accentIndigo,
             }}
           />
+        );
+
+      case "hue":
+        return (
+          <div className="flex items-center gap-2">
+            <input
+              type="range"
+              min={0}
+              max={360}
+              step={1}
+              value={effectiveHue}
+              aria-label={row.title}
+              onChange={(event) =>
+                onAccentHueChange(Number(event.target.value))
+              }
+              className="hue-slider"
+            />
+            <span className="w-9 text-right font-mono text-[10.5px] tabular-nums text-muted-foreground">
+              {effectiveHue}°
+            </span>
+          </div>
         );
 
       case "updateSource":
@@ -756,6 +790,7 @@ export function SettingsTabContent({
       case "language":
       case "theme":
       case "accent":
+      case "hue":
       case "updateSource":
         return undefined;
       default: {

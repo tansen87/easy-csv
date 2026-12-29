@@ -12,11 +12,18 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
   /* Brand (design 034, default = ink). `primary` follows the accent, so the
-     existing primary usages (buttons, selection, focus, tabs) switch together. */
-  --brand: oklch(0.42 0.055 250);
+     existing primary usages (buttons, selection, focus, tabs) switch together.
+     Each preset only sets `--acc-l / --acc-c / --acc-h`; the emphasis layers
+     derive from them, so the hue slider can override `--acc-h` alone while
+     lightness/chroma stay locked for contrast. */
+  --acc-l: 0.42;
+  --acc-c: 0.055;
+  --acc-h: 250;
+  --brand: oklch(var(--acc-l) var(--acc-c) var(--acc-h));
   --brand-foreground: oklch(0.985 0 0);
   --brand-soft: color-mix(in oklab, var(--brand) 9%, transparent);
   --brand-border: color-mix(in oklab, var(--brand) 40%, transparent);
+  --brand-ink: var(--brand);
   /* Window chrome: the menu/title row is one step *below* the desk.
      In light mode `--card` and `--background` are both plain white, so the bar
      used to be the accent tinted over white — which lands on `--canvas-bg`
@@ -171,10 +178,14 @@
      rise, so this token rises (design 087). */
   --popover: oklch(0.27 0.004 85);
   --popover-foreground: oklch(0.96 0.002 85);
-  --brand: oklch(0.78 0.045 245);
+  --acc-l: 0.78;
+  --acc-c: 0.045;
+  --acc-h: 245;
+  --brand: oklch(var(--acc-l) var(--acc-c) var(--acc-h));
   --brand-foreground: oklch(0.205 0 0);
   --brand-soft: color-mix(in oklab, var(--brand) 12%, transparent);
   --brand-border: color-mix(in oklab, var(--brand) 46%, transparent);
+  --brand-ink: var(--brand);
   /* Same declaration as light (design 087 §7.6), and it means the same thing:
      the bar is one step away from the desk *toward the ink*. In light the ink
      is dark, so the bar goes down; here the ink is light, so it goes up. No
@@ -264,51 +275,92 @@
   --shadow-2xl: 0px 6px 15px 0px hsl(0 0% 0% / 0.75);
 }
 
-/* Accent overrides (design 034). Only the brand tokens change: the neutral
-   surfaces stay shared, so a new theme is one block here plus one label. */
+/* Accent presets (design 034). Only `--acc-l / --acc-c / --acc-h` change:
+   the neutral surfaces stay shared, so a new theme is one row of numbers here
+   plus one label. The hue slider sets `--acc-h` inline on `<html>`, which
+   overrides the preset hue while keeping its locked lightness/chroma. */
 :root[data-accent="teal"] {
-  --brand: oklch(0.43 0.06 200);
+  --acc-l: 0.43;
+  --acc-c: 0.06;
+  --acc-h: 200;
 }
 :root.dark[data-accent="teal"] {
-  --brand: oklch(0.78 0.05 200);
+  --acc-l: 0.78;
+  --acc-c: 0.05;
+  --acc-h: 200;
 }
 :root[data-accent="clay"] {
-  --brand: oklch(0.47 0.075 50);
+  --acc-l: 0.47;
+  --acc-c: 0.075;
+  --acc-h: 50;
 }
 :root.dark[data-accent="clay"] {
-  --brand: oklch(0.79 0.06 55);
+  --acc-l: 0.79;
+  --acc-c: 0.06;
+  --acc-h: 55;
 }
 :root[data-accent="graphite"] {
-  --brand: oklch(0.30 0.006 80);
+  --acc-l: 0.30;
+  --acc-c: 0.006;
+  --acc-h: 80;
 }
 :root.dark[data-accent="graphite"] {
-  --brand: oklch(0.80 0.004 85);
+  --acc-l: 0.80;
+  --acc-c: 0.004;
+  --acc-h: 85;
 }
 /* Pink and purple sit at the same lightness/saturation as the first four:
    dark enough for 4.5:1 on white, light enough in dark mode. */
 :root[data-accent="pink"] {
-  --brand: oklch(0.47 0.09 355);
+  --acc-l: 0.47;
+  --acc-c: 0.09;
+  --acc-h: 355;
 }
 :root.dark[data-accent="pink"] {
-  --brand: oklch(0.79 0.06 352);
+  --acc-l: 0.79;
+  --acc-c: 0.06;
+  --acc-h: 352;
 }
 :root[data-accent="purple"] {
-  --brand: oklch(0.46 0.085 305);
+  --acc-l: 0.46;
+  --acc-c: 0.085;
+  --acc-h: 305;
 }
 :root.dark[data-accent="purple"] {
-  --brand: oklch(0.78 0.055 305);
+  --acc-l: 0.78;
+  --acc-c: 0.055;
+  --acc-h: 305;
 }
 :root[data-accent="olive"] {
-  --brand: oklch(0.45 0.07 120);
+  --acc-l: 0.45;
+  --acc-c: 0.07;
+  --acc-h: 120;
 }
 :root.dark[data-accent="olive"] {
-  --brand: oklch(0.79 0.055 120);
+  --acc-l: 0.79;
+  --acc-c: 0.055;
+  --acc-h: 120;
 }
 :root[data-accent="indigo"] {
-  --brand: oklch(0.44 0.075 280);
+  --acc-l: 0.44;
+  --acc-c: 0.075;
+  --acc-h: 280;
 }
 :root.dark[data-accent="indigo"] {
-  --brand: oklch(0.79 0.06 282);
+  --acc-l: 0.79;
+  --acc-c: 0.06;
+  --acc-h: 282;
+}
+/* Optional surface tint: mixes a small amount of the accent into the canvas
+   and cards so the whole window shifts temperature without changing the
+   light/dark step hierarchy. Off by default; independent of the accent. */
+:root[data-surface-tint="on"] {
+  --canvas-bg: color-mix(in oklab, var(--brand) 2%, oklch(0.965 0.006 85));
+  --card: color-mix(in oklab, var(--brand) 1.5%, oklch(1 0 0));
+}
+:root.dark[data-surface-tint="on"] {
+  --canvas-bg: color-mix(in oklab, var(--brand) 3%, oklch(0.205 0.006 85));
+  --card: color-mix(in oklab, var(--brand) 2.5%, oklch(0.235 0.004 85));
 }
 
 @theme inline {
@@ -324,6 +376,7 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-soft: var(--brand-soft);
   --color-brand-border: var(--brand-border);
+  --color-brand-ink: var(--brand-ink);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -904,6 +957,46 @@ input[type="radio"] {
 }
 [data-swatch] {
   background-color: var(--swatch);
+}
+
+/* Hue slider in the theme row: the rainbow track is functional (it shows the
+   hue axis), the thumb stays the current accent. */
+.hue-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 130px;
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    90deg,
+    oklch(0.62 0.12 0),
+    oklch(0.62 0.12 60),
+    oklch(0.62 0.12 120),
+    oklch(0.62 0.12 180),
+    oklch(0.62 0.12 240),
+    oklch(0.62 0.12 300),
+    oklch(0.62 0.12 360)
+  );
+}
+.hue-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--brand);
+  border: 2px solid var(--card);
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+.hue-slider:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.hue-slider:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
 }
 
 /* -- Custom title bar ---

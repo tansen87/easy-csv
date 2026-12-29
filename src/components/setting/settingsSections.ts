@@ -26,6 +26,7 @@ export type SettingsControl =
   | "language"
   | "theme"
   | "accent"
+  | "hue"
   | "action"
   | "disclosure"
   | "provider"
@@ -132,6 +133,29 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
           "靛青",
           "粉色",
           "紫色",
+        ],
+      },
+      {
+        id: "hue",
+        titleKey: "settingsHue",
+        descKey: "settingsHueDesc",
+        control: "hue",
+        keywords: ["hue", "色相", "色温", "hue slider", "调色"],
+      },
+      {
+        id: "surface-tint",
+        titleKey: "settingsSurfaceTint",
+        descKey: "settingsSurfaceTintDesc",
+        control: "checkbox",
+        keywords: [
+          "tint",
+          "surface",
+          "tinted",
+          "微染色",
+          "表面",
+          "染色",
+          "画布",
+          "卡片",
         ],
       },
     ],

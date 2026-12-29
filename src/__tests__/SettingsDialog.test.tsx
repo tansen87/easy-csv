@@ -125,6 +125,8 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
       "language",
       "theme",
       "accent",
+      "hue",
+      "surface-tint",
     ]);
 
     for (const group of SETTINGS_GROUPS) {
@@ -383,15 +385,49 @@ describe("settings dialog — accent row (design 034)", () => {
     expect(rowIds(container)).toEqual(["accent"]);
   });
 
-  it("resets appearance and accent to their defaults", () => {
+  it("writes the hue override and clears it when choosing a preset", () => {
     renderDialog();
 
+    fireEvent.change(screen.getByRole("slider", { name: "Hue" }), {
+      target: { value: "312" },
+    });
+    expect(window.localStorage.getItem("easy-csv-accent-hue")).toBe("312");
+    expect(document.documentElement.style.getPropertyValue("--acc-h")).toBe(
+      "312",
+    );
+
     fireEvent.click(screen.getByRole("radio", { name: "Teal" }));
+    expect(window.localStorage.getItem("easy-csv-accent-hue")).toBeNull();
+  });
+
+  it("toggles surface tint from its row", () => {
+    const { container } = renderDialog();
+
+    const tintSwitch = container.querySelector(
+      '[data-settings-row="surface-tint"] [role="switch"]',
+    ) as HTMLElement;
+    fireEvent.click(tintSwitch);
+    expect(document.documentElement.dataset.surfaceTint).toBe("on");
+    expect(window.localStorage.getItem("easy-csv-surface-tint")).toBe("1");
+  });
+
+  it("resets appearance and accent to their defaults", () => {
+    const { container } = renderDialog();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Teal" }));
+    fireEvent.click(
+      container.querySelector(
+        '[data-settings-row="surface-tint"] [role="switch"]',
+      ) as HTMLElement,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Reset/i }));
 
     expect(window.localStorage.getItem("easy-csv-accent")).toBe("ink");
+    expect(window.localStorage.getItem("easy-csv-surface-tint")).toBe("0");
+    expect(window.localStorage.getItem("easy-csv-accent-hue")).toBeNull();
     expect(window.localStorage.getItem("vite-ui-theme")).toBe("system");
     expect(document.documentElement.dataset.accent).toBe("ink");
+    expect(document.documentElement.dataset.surfaceTint).toBe("off");
   });
 });
 

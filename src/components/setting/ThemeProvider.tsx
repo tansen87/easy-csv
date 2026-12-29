@@ -24,6 +24,21 @@ export const ACCENTS: readonly Accent[] = [
   "indigo",
 ];
 
+/** Hue per preset and appearance; mirrors the `[data-accent]` blocks in index.css. */
+const PRESET_HUES: Record<Accent, { light: number; dark: number }> = {
+  ink: { light: 250, dark: 245 },
+  teal: { light: 200, dark: 200 },
+  clay: { light: 50, dark: 55 },
+  graphite: { light: 80, dark: 85 },
+  pink: { light: 355, dark: 352 },
+  purple: { light: 305, dark: 305 },
+  olive: { light: 120, dark: 120 },
+  indigo: { light: 280, dark: 282 },
+};
+
+const HUE_STORAGE_KEY = "easy-csv-accent-hue";
+const SURFACE_TINT_STORAGE_KEY = "easy-csv-surface-tint";
+
 interface ThemeProviderProps {
   children: React.ReactNode;
   defaultTheme?: Theme;
@@ -39,6 +54,14 @@ interface ThemeProviderState {
   setAccent: (accent: Accent) => void;
   /** Appearance after resolving `system`, so consumers don't re-read matchMedia. */
   resolvedTheme: ResolvedTheme;
+  /** Custom hue override (0..360); `null` uses the preset's own hue. */
+  accentHue: number | null;
+  setAccentHue: (hue: number | null) => void;
+  /** Effective hue currently applied, for the settings readout. */
+  effectiveHue: number;
+  /** Mix a little of the accent into the canvas and card surfaces. */
+  surfaceTint: boolean;
+  setSurfaceTint: (on: boolean) => void;
 }
 
 const initialState: ThemeProviderState = {
@@ -47,6 +70,11 @@ const initialState: ThemeProviderState = {
   accent: "ink",
   setAccent: () => null,
   resolvedTheme: "light",
+  accentHue: null,
+  setAccentHue: () => null,
+  effectiveHue: 250,
+  surfaceTint: false,
+  setSurfaceTint: () => null,
 };
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
@@ -84,6 +112,27 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
       }
     });
 
+    const [accentHue, setAccentHueState] = useState<number | null>(() => {
+      try {
+        const raw = localStorage.getItem(HUE_STORAGE_KEY);
+        if (raw == null) return null;
+        const value = Number(raw);
+        return Number.isFinite(value) && value >= 0 && value <= 360
+          ? Math.round(value)
+          : null;
+      } catch {
+        return null;
+      }
+    });
+
+    const [surfaceTint, setSurfaceTintState] = useState<boolean>(() => {
+      try {
+        return localStorage.getItem(SURFACE_TINT_STORAGE_KEY) === "1";
+      } catch {
+        return false;
+      }
+    });
+
     // `system` needs the live value: without a listener, switching the OS
     // appearance would only apply on the next reload.
     const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => {
@@ -116,6 +165,20 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
       window.document.documentElement.dataset.accent = accent;
     }, [accent]);
 
+    // The hue override is a single inline custom property; removing it hands
+    // the hue back to the preset block in index.css.
+    useEffect(() => {
+      const root = window.document.documentElement;
+      if (accentHue == null) root.style.removeProperty("--acc-h");
+      else root.style.setProperty("--acc-h", String(accentHue));
+    }, [accentHue]);
+
+    useEffect(() => {
+      window.document.documentElement.dataset.surfaceTint = surfaceTint
+        ? "on"
+        : "off";
+    }, [surfaceTint]);
+
     const setTheme = useCallback(
       (newTheme: Theme) => {
         try {
@@ -132,13 +195,41 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
       (newAccent: Accent) => {
         try {
           localStorage.setItem(accentStorageKey, newAccent);
+          // A preset carries its own hue: drop any custom hue override.
+          localStorage.removeItem(HUE_STORAGE_KEY);
         } catch {
           // localStorage might be disabled
         }
         setAccentState(newAccent);
+        setAccentHueState(null);
       },
       [accentStorageKey]
     );
+
+    const setAccentHue = useCallback((hue: number | null) => {
+      const next =
+        hue == null ? null : Math.min(360, Math.max(0, Math.round(hue)));
+      try {
+        if (next == null) localStorage.removeItem(HUE_STORAGE_KEY);
+        else localStorage.setItem(HUE_STORAGE_KEY, String(next));
+      } catch {
+        // localStorage might be disabled
+      }
+      setAccentHueState(next);
+    }, []);
+
+    const setSurfaceTint = useCallback((on: boolean) => {
+      try {
+        localStorage.setItem(SURFACE_TINT_STORAGE_KEY, on ? "1" : "0");
+      } catch {
+        // localStorage might be disabled
+      }
+      setSurfaceTintState(on);
+    }, []);
+
+    const presetHue =
+      PRESET_HUES[accent][resolvedTheme === "dark" ? "dark" : "light"];
+    const effectiveHue = Math.round(accentHue ?? presetHue);
 
     const value = useMemo(
       () => ({
@@ -147,8 +238,24 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = React.memo(
         accent,
         setAccent,
         resolvedTheme,
+        accentHue,
+        setAccentHue,
+        effectiveHue,
+        surfaceTint,
+        setSurfaceTint,
       }),
-      [theme, setTheme, accent, setAccent, resolvedTheme]
+      [
+        theme,
+        setTheme,
+        accent,
+        setAccent,
+        resolvedTheme,
+        accentHue,
+        setAccentHue,
+        effectiveHue,
+        surfaceTint,
+        setSurfaceTint,
+      ]
     );
 
     return (

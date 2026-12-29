@@ -19,11 +19,28 @@
               window.matchMedia("(prefers-color-scheme: dark)").matches);
           root.classList.add(dark ? "dark" : "light");
           root.style.colorScheme = dark ? "dark" : "light";
+          var presets = [
+            "ink",
+            "teal",
+            "clay",
+            "graphite",
+            "pink",
+            "purple",
+            "olive",
+            "indigo",
+          ];
           var accent = localStorage.getItem("easy-csv-accent");
           root.dataset.accent =
-            accent === "teal" || accent === "clay" || accent === "graphite"
-              ? accent
-              : "ink";
+            presets.indexOf(accent) >= 0 ? accent : "ink";
+          var hue = parseFloat(
+            localStorage.getItem("easy-csv-accent-hue") || "",
+          );
+          if (Number.isFinite(hue) && hue >= 0 && hue <= 360) {
+            root.style.setProperty("--acc-h", String(hue));
+          }
+          if (localStorage.getItem("easy-csv-surface-tint") === "1") {
+            root.dataset.surfaceTint = "on";
+          }
         } catch (error) {
           // Storage can be unavailable; the provider will retry on mount.
         }

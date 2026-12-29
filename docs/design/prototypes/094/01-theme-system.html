@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 094-01 · 主题系统升级 · 可交互预览</title>
+<style>
+  :root{
+    --font:"Inter","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
+
+  /* 主题作用域：body 与缩略预览共用同一套 token 派生 */
+  .theme{
+    --acc-l:.42; --acc-c:.055; --acc-h:250;
+    --stage:#f4f2ee;
+    --bg:#fff;
+    --fg:oklch(0.145 0 0);
+    --card-base:#fff;
+    --muted:oklch(0.97 0 0);
+    --muted-fg:oklch(0.52 0 0);
+    --border:oklch(0.922 0 0);
+    --border-soft:oklch(0.2 0.01 80 / 8%);
+    --canvas-base:oklch(0.965 0.006 85);
+    --canvas-dot:oklch(0.2 0.01 80 / 16%);
+    --brand-fg:oklch(0.985 0 0);
+    --success:oklch(0.52 0.09 150);
+    --warning:oklch(0.55 0.1 72);
+    --danger:oklch(0.577 0.245 27.325);
+    --chart-2:oklch(0.58 0.1 145);
+    --chart-3:oklch(0.6 0.12 30);
+    --chart-4:oklch(0.55 0.12 300);
+    --chart-5:oklch(0.57 0.11 350);
+    --shadow-card:0 1px 2px oklch(0.2 0.02 80 / 6%);
+    --shadow-win:0 18px 46px -30px oklch(0.2 0.02 80 / 30%);
+
+    /* 4 层强调派生：只依赖 --acc-l / --acc-c / --acc-h */
+    --brand:oklch(var(--acc-l) var(--acc-c) var(--acc-h));
+    --brand-soft:color-mix(in oklab, var(--brand) 9%, transparent);
+    --brand-border:color-mix(in oklab, var(--brand) 40%, transparent);
+    --primary:var(--brand);
+    --primary-fg:var(--brand-fg);
+    --ring:var(--brand);
+    --chart-1:var(--brand);
+
+    /* 表面：默认中性；微染色开关只混入少量主题色 */
+    --canvas-bg:var(--canvas-base);
+    --card:var(--card-base);
+    --chrome:color-mix(in oklab, var(--fg) 3.5%, var(--canvas-bg));
+    --chrome-border:color-mix(in oklab, var(--brand) 14%, transparent);
+  }
+  .theme.dark,
+  .dark .theme{
+    --stage:oklch(0.115 0.004 85);
+    --bg:oklch(0.185 0.004 85);
+    --fg:oklch(0.96 0.002 85);
+    --card-base:oklch(0.235 0.004 85);
+    --muted:oklch(0.30 0.004 85);
+    --muted-fg:oklch(0.735 0.004 85);
+    --border:oklch(1 0 0 / 10%);
+    --border-soft:oklch(0.96 0.005 85 / 9%);
+    --canvas-base:oklch(0.205 0.006 85);
+    --canvas-dot:oklch(0.96 0.005 85 / 12%);
+    --brand-fg:oklch(0.205 0 0);
+    --success:oklch(0.74 0.1 150);
+    --warning:oklch(0.78 0.11 75);
+    --danger:oklch(0.704 0.191 22.216);
+    --chart-2:oklch(0.72 0.1 145);
+    --chart-3:oklch(0.76 0.12 35);
+    --chart-4:oklch(0.72 0.12 300);
+    --chart-5:oklch(0.74 0.11 350);
+    --brand-soft:color-mix(in oklab, var(--brand) 12%, transparent);
+    --brand-border:color-mix(in oklab, var(--brand) 46%, transparent);
+    --chrome-border:color-mix(in oklab, var(--fg) 12%, transparent);
+    --shadow-card:none;
+    --shadow-win:0 20px 50px -22px oklch(0 0 0 / 62%);
+  }
+
+  /* 8 个预设：亮/暗各一组 L/C，色相滑杆只覆盖 --acc-h */
+  body[data-accent="ink"], .mini[data-accent="ink"]{--acc-l:.42;--acc-c:.055;--acc-h:250}
+  body.dark[data-accent="ink"], .dark .mini[data-accent="ink"]{--acc-l:.78;--acc-c:.045;--acc-h:245}
+  body[data-accent="teal"], .mini[data-accent="teal"]{--acc-l:.43;--acc-c:.06;--acc-h:200}
+  body.dark[data-accent="teal"], .dark .mini[data-accent="teal"]{--acc-l:.78;--acc-c:.05;--acc-h:200}
+  body[data-accent="clay"], .mini[data-accent="clay"]{--acc-l:.47;--acc-c:.075;--acc-h:50}
+  body.dark[data-accent="clay"], .dark .mini[data-accent="clay"]{--acc-l:.79;--acc-c:.06;--acc-h:55}
+  body[data-accent="graphite"], .mini[data-accent="graphite"]{--acc-l:.30;--acc-c:.006;--acc-h:80}
+  body.dark[data-accent="graphite"], .dark .mini[data-accent="graphite"]{--acc-l:.80;--acc-c:.004;--acc-h:85}
+  body[data-accent="pink"], .mini[data-accent="pink"]{--acc-l:.47;--acc-c:.09;--acc-h:355}
+  body.dark[data-accent="pink"], .dark .mini[data-accent="pink"]{--acc-l:.79;--acc-c:.06;--acc-h:352}
+  body[data-accent="purple"], .mini[data-accent="purple"]{--acc-l:.46;--acc-c:.085;--acc-h:305}
+  body.dark[data-accent="purple"], .dark .mini[data-accent="purple"]{--acc-l:.78;--acc-c:.055;--acc-h:305}
+  body[data-accent="olive"], .mini[data-accent="olive"]{--acc-l:.45;--acc-c:.07;--acc-h:120}
+  body.dark[data-accent="olive"], .dark .mini[data-accent="olive"]{--acc-l:.79;--acc-c:.055;--acc-h:120}
+  body[data-accent="indigo"], .mini[data-accent="indigo"]{--acc-l:.44;--acc-c:.075;--acc-h:280}
+  body.dark[data-accent="indigo"], .dark .mini[data-accent="indigo"]{--acc-l:.79;--acc-c:.06;--acc-h:282}
+  body[data-accent="system"]{--acc-l:.50;--acc-c:.12;--acc-h:250}
+  body.dark[data-accent="system"]{--acc-l:.78;--acc-c:.08;--acc-h:250}
+
+  /* 表面微染色：只改画布与卡片的色温，不动明暗层级 */
+  body[data-tint="on"]{
+    --canvas-bg:color-mix(in oklab, var(--brand) 2%, var(--canvas-base));
+    --card:color-mix(in oklab, var(--brand) 1.5%, var(--card-base));
+  }
+  body.dark[data-tint="on"]{
+    --canvas-bg:color-mix(in oklab, var(--brand) 3%, var(--canvas-base));
+    --card:color-mix(in oklab, var(--brand) 2.5%, var(--card-base));
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--stage);color:var(--fg);
+    font-family:var(--font);font-size:14px;line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+    transition:background-color .18s ease,color .18s ease;
+  }
+  .page{max-width:1180px;margin:0 auto;padding:56px 32px 112px}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* 文档头 */
+  .doc-head{display:grid;grid-template-columns:76px minmax(0,1fr);gap:24px;padding-bottom:26px;
+            border-bottom:1px solid color-mix(in oklab,var(--fg) 16%,transparent)}
+  .doc-no{font-family:var(--mono);font-size:12px;color:var(--muted-fg);padding-top:6px}
+  h1{margin:0 0 8px;font-size:27px;font-weight:500;line-height:1.28;letter-spacing:-.01em}
+  .lede{margin:0;max-width:800px;font-size:13.5px;color:var(--muted-fg)}
+  .lede code{font-family:var(--mono);font-size:11.5px}
+  .decision{display:block;margin:16px 0 0;padding:8px 12px;border-left:2px solid var(--brand);
+            background:var(--brand-soft);font-size:12.5px;max-width:820px;color:var(--fg)}
+  .decision b{font-weight:500}
+
+  /* 控制条 */
+  .bar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;
+       margin-top:24px;padding:10px 0;border-bottom:1px solid var(--border);background:var(--stage)}
+  .bar-group{display:inline-flex;align-items:center;gap:8px;flex:none}
+  .bar-lab{font-family:var(--mono);font-size:10.5px;color:var(--muted-fg);white-space:nowrap;flex:none}
+  .bar-hint{font-family:var(--mono);font-size:10.5px;color:var(--muted-fg);font-variant-numeric:tabular-nums;
+            white-space:nowrap;flex:none}
+  .bar-state{margin-left:auto}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:7px;background:var(--bg);overflow:hidden}
+  .seg button{height:26px;padding:0 11px;border:0;background:transparent;color:var(--muted-fg);
+       font-family:var(--font);font-size:11.5px;cursor:pointer}
+  .seg button + button{border-left:1px solid var(--border)}
+  .seg button[aria-pressed="true"]{background:var(--brand-soft);color:var(--brand);font-weight:500}
+  .seg button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+
+  .dots{display:inline-flex;align-items:center;gap:8px}
+  .dot{width:20px;height:20px;padding:0;border:0;border-radius:5px;background:var(--sw);cursor:pointer;
+       outline:1px solid transparent;outline-offset:2px;transition:outline-color .12s ease}
+  .dot[aria-pressed="true"]{outline-color:var(--fg)}
+  .dot:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+  input.hue{-webkit-appearance:none;appearance:none;width:130px;height:4px;border-radius:999px;cursor:pointer;
+    background:linear-gradient(90deg,oklch(.62 .12 0),oklch(.62 .12 60),oklch(.62 .12 120),oklch(.62 .12 180),
+      oklch(.62 .12 240),oklch(.62 .12 300),oklch(.62 .12 360));outline:none}
+  input.hue::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+    background:var(--brand);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--border);cursor:pointer}
+  input.hue:disabled{opacity:.35;cursor:default}
+
+  /* 章节 */
+  section{margin-top:56px}
+  .sec-hd{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+  .sec-no{font-family:var(--mono);font-size:11px;color:var(--brand)}
+  h2{margin:0;font-size:18px;font-weight:500;letter-spacing:-.005em}
+  .sec-note{margin:0 0 20px;max-width:860px;font-size:13px;color:var(--muted-fg)}
+  .sec-note code{font-family:var(--mono);font-size:11px}
+  p{margin:0 0 12px;font-size:13px;color:var(--muted-fg);max-width:840px}
+
+  /* 应用外壳 */
+  .app{width:100%;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg);
+       box-shadow:var(--shadow-win);transition:background-color .18s ease}
+  .titlebar{display:flex;align-items:center;height:36px;padding-left:12px;background:var(--chrome);
+       box-shadow:inset 0 -1px 0 var(--chrome-border);transition:background-color .18s ease}
+  .brandmark{font-size:12px;font-weight:500;letter-spacing:-.005em;margin-right:18px}
+  .menu{display:flex;gap:14px;font-size:12px;color:color-mix(in oklab,var(--fg) 62%,transparent)}
+  .winbtns{display:flex;margin-left:auto;height:100%}
+  .winbtn{display:grid;place-items:center;width:42px;height:100%;color:color-mix(in oklab,var(--fg) 45%,transparent)}
+  .winbtn svg{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:1}
+
+  .workspace{position:relative;background-color:var(--canvas-bg);
+    background-image:radial-gradient(var(--canvas-dot) 1px,transparent 1px);background-size:16px 16px;
+    padding:16px;transition:background-color .18s ease}
+  .sheet{border:1px solid var(--border);border-radius:12px;background:var(--card);overflow:hidden;
+         box-shadow:var(--shadow-card);transition:background-color .18s ease}
+
+  .sheet-head{display:flex;align-items:center;gap:12px;height:44px;padding:0 16px}
+  .meta{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted-fg);flex:none}
+  .meta-t{font-size:11px;font-weight:500;color:color-mix(in oklab,var(--fg) 70%,transparent)}
+  .meta .sep{width:1px;height:10px;background:var(--border)}
+  .filename{font-size:13px;font-weight:500;color:var(--fg);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .grow{flex:1}
+  .ghost-btn{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 9px;border:0;border-radius:6px;
+    background:transparent;color:color-mix(in oklab,var(--fg) 70%,transparent);font-family:var(--font);font-size:11px;
+    font-weight:500;cursor:pointer}
+  .ghost-btn:hover{background:color-mix(in oklab,var(--fg) 5%,transparent);color:var(--fg)}
+  .primary-btn{height:32px;padding:0 14px;border:1px solid transparent;border-radius:8px;background:var(--primary);
+    color:var(--primary-fg);font-family:var(--font);font-size:12px;font-weight:500;cursor:pointer;
+    transition:background-color .12s ease}
+  .primary-btn:hover{background:color-mix(in oklab,var(--primary) 90%,var(--fg))}
+  .primary-btn.sm{height:26px;padding:0 10px;border-radius:6px;font-size:11px}
+  .ghost-btn.sm{height:26px;border:1px solid var(--border);border-radius:6px;padding:0 9px}
+
+  .sheet-body{display:flex;min-height:318px}
+  .preview-pane{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between}
+  .data-table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
+  .data-table th{height:28px;padding:0 10px;text-align:left;font-weight:400;font-size:10.5px;color:var(--muted-fg);
+    border-bottom:1px solid var(--border-soft)}
+  .data-table td{height:29px;padding:0 10px;border-bottom:1px solid var(--border-soft);color:var(--fg)}
+  .data-table tr:last-child td{border-bottom:0}
+  .data-table .num{text-align:right;font-family:var(--mono);font-size:10.5px}
+
+  .chart-strip{border-top:1px solid var(--border-soft);padding:10px 14px 12px}
+  .chart-hd{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;font-size:10.5px;color:var(--muted-fg)}
+  .chart-hd b{font-weight:500;color:var(--fg);font-size:11px}
+  .chart-bars{display:flex;align-items:flex-end;gap:22px;height:44px;border-bottom:1px solid var(--border-soft);padding:0 4px}
+  .chart-col{display:flex;flex-direction:column;align-items:center;gap:3px;flex:1;min-width:0}
+  .chart-bar{width:16px;border-radius:2px 2px 0 0;display:block}
+  .b1{background:var(--chart-1)}
+  .b2{background:var(--chart-2)}
+  .b3{background:var(--chart-3)}
+  .b4{background:var(--chart-4)}
+  .b5{background:var(--chart-5)}
+  .chart-xlab{font-size:9px;color:var(--muted-fg);line-height:1}
+
+  .steps-pane{width:352px;flex:none;padding:8px 0 4px}
+  .step{position:relative;border-top:1px solid var(--border-soft)}
+  .step:first-child{border-top:0}
+  .step-row{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;min-height:48px;padding-right:12px}
+  .step-no{font-family:var(--mono);font-size:10px;text-align:center;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+  .step-body{display:grid;grid-template-columns:50px minmax(0,1fr);align-items:baseline;gap:6px;min-width:0}
+  .verb{font-size:10.5px;font-weight:500;color:var(--muted-fg)}
+  .detail{font-size:12.5px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .step.selected{background:var(--brand-soft);border-top-color:var(--brand-border);
+    box-shadow:inset 2px 0 0 var(--brand)}
+  .step.selected + .step{border-top-color:var(--brand-border)}
+  .step.selected .step-no{color:var(--brand);font-weight:500}
+  .step-editor{display:flex;align-items:flex-end;gap:8px;padding:0 12px 10px 44px}
+  .field-wrap{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+  .field-label{font-size:9.5px;color:var(--muted-fg)}
+  .field{height:28px;width:100%;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);
+    color:var(--fg);font-family:var(--font);font-size:11.5px;outline:none}
+  .field.focused{border-color:var(--brand-border);box-shadow:0 0 0 3px var(--brand-soft)}
+  .step-add{display:flex;align-items:center;gap:6px;height:40px;padding:0 12px 0 44px;
+    border-top:1px solid var(--border-soft);font-size:11.5px;font-weight:500;color:color-mix(in oklab,var(--fg) 70%,transparent)}
+
+  .sheet-foot{display:flex;align-items:center;gap:8px;height:36px;padding:0 16px;font-size:11px}
+  .status-dot{width:6px;height:6px;border-radius:50%;background:var(--success);flex:none}
+  .status-text{color:color-mix(in oklab,var(--fg) 80%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .link{margin-left:auto;color:var(--brand);font-size:11px;text-decoration:none;white-space:nowrap;flex:none}
+  .link:hover{text-decoration:underline;text-underline-offset:2px}
+
+  /* 4 层强调图例 */
+  .legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+  .leg{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+  .leg-chip{width:26px;height:26px;border-radius:6px;flex:none}
+  .leg-chip.brand{background:var(--brand)}
+  .leg-chip.soft{background:var(--brand-soft);box-shadow:inset 0 0 0 1px var(--brand-border)}
+  .leg-chip.border{background:var(--card);box-shadow:inset 0 0 0 2px var(--brand-border)}
+  .leg-chip.ink{display:grid;place-items:center;background:var(--card);box-shadow:inset 0 0 0 1px var(--border)}
+  .leg-chip.ink::after{content:"";width:3px;height:14px;border-radius:2px;background:var(--brand)}
+  .leg b{display:block;font-family:var(--mono);font-size:10.5px;font-weight:500;color:var(--fg)}
+  .leg span{display:block;font-size:10.5px;color:var(--muted-fg);line-height:1.45}
+
+  /* 设置面板原型 */
+  .settings{width:100%;max-width:680px;border:1px solid var(--border);border-radius:10px;overflow:hidden;
+    background:var(--bg);box-shadow:var(--shadow-win)}
+  .set-head{display:flex;align-items:center;height:40px;padding:0 14px;border-bottom:1px solid var(--border);
+    font-size:12.5px;font-weight:500}
+  .set-close{margin-left:auto;width:24px;height:24px;border:0;background:transparent;color:var(--muted-fg);
+    display:grid;place-items:center;border-radius:5px;cursor:pointer}
+  .set-close:hover{background:var(--muted);color:var(--fg)}
+  .set-close svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.3}
+  .set-body{display:grid;grid-template-columns:136px minmax(0,1fr);min-height:356px}
+  .set-nav{padding:10px 8px;border-right:1px solid var(--border-soft);background:color-mix(in oklab,var(--muted) 45%,transparent)}
+  .nav-item{position:relative;display:flex;align-items:center;height:28px;padding:0 10px;border-radius:5px;
+    font-size:11.5px;color:var(--muted-fg)}
+  .nav-item.active{color:var(--brand);font-weight:500;background:var(--brand-soft)}
+  .nav-item.active::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;border-radius:1px;background:var(--brand)}
+  .set-main{padding:8px 18px 14px}
+  .set-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:12px 0;
+    border-bottom:1px solid var(--border-soft)}
+  .set-row:last-of-type{border-bottom:0}
+  .set-info{min-width:0}
+  .set-title{font-size:12.5px;font-weight:500;color:var(--fg);line-height:1.5}
+  .set-desc{font-size:10.5px;color:var(--muted-fg);line-height:1.5;margin-top:1px}
+  .set-ctl{display:flex;align-items:center;gap:8px;flex:none}
+  .set-ctl .seg button{height:24px;padding:0 9px;font-size:11px}
+  .set-ctl .dot{width:18px;height:18px}
+  .hue-row{display:flex;align-items:center;gap:8px}
+  .hue-val{font-family:var(--mono);font-size:10px;color:var(--muted-fg);width:34px;text-align:right;font-variant-numeric:tabular-nums}
+
+  .switch{position:relative;width:32px;height:18px;border:0;border-radius:999px;background:var(--muted);
+    box-shadow:inset 0 0 0 1px var(--border);cursor:pointer;padding:0;transition:background-color .14s ease}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+    background:var(--bg);box-shadow:0 1px 2px oklch(0 0 0 / 18%);transition:transform .14s ease}
+  .switch[aria-checked="true"]{background:var(--brand);box-shadow:none}
+  .switch[aria-checked="true"]::after{transform:translateX(14px);background:var(--brand-fg)}
+  .switch:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+  .set-preview{display:flex;align-items:center;gap:16px;margin-top:8px;padding-top:12px;border-top:1px solid var(--border-soft)}
+  .set-preview-note{font-size:10.5px;color:var(--muted-fg);line-height:1.6;max-width:260px}
+  .set-preview-note b{display:block;font-size:11.5px;font-weight:500;color:var(--fg);margin-bottom:2px}
+
+  /* 迷你窗口（设置预览 & 8 色相缩略） */
+  .mini{width:100%;max-width:220px;border:1px solid var(--border);border-radius:8px;overflow:hidden;
+    background:var(--canvas-bg);box-shadow:var(--shadow-card);flex:none}
+  .mini-chrome{display:flex;align-items:center;gap:3px;height:16px;padding:0 7px;background:var(--chrome);
+    box-shadow:inset 0 -1px 0 var(--chrome-border)}
+  .mini-chrome i{width:3px;height:3px;border-radius:50%;background:color-mix(in oklab,var(--fg) 30%,transparent)}
+  .mini-chrome i:first-child{margin-right:3px;width:18px;height:3px;border-radius:1px;background:color-mix(in oklab,var(--fg) 45%,transparent)}
+  .mini-body{display:flex;flex-direction:column;gap:5px;padding:8px}
+  .mini-btn{align-self:flex-end;height:20px;padding:0 9px;border-radius:5px;background:var(--primary);color:var(--primary-fg);
+    font-size:8.5px;font-weight:500;display:inline-flex;align-items:center}
+  .mini-row{display:flex;align-items:center;gap:5px;height:22px;padding:0 6px;border-radius:4px;
+    background:var(--card);border:1px solid var(--border-soft);font-size:8.5px;color:var(--fg)}
+  .mini-row.selected{background:var(--brand-soft);border-color:var(--brand-border);box-shadow:inset 2px 0 0 var(--brand)}
+  .mini-no{font-family:var(--mono);font-size:7.5px;color:var(--muted-fg);width:12px}
+  .mini-row.selected .mini-no{color:var(--brand);font-weight:500}
+  .mini-input{display:flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;background:var(--bg);
+    border:1px solid var(--brand-border);box-shadow:0 0 0 2px var(--brand-soft);font-size:8.5px;color:var(--fg)}
+  .mini-foot{display:flex;align-items:center;justify-content:space-between;padding-top:1px}
+  .mini-link{font-size:8px;color:var(--brand);text-decoration:underline;text-underline-offset:1px}
+  .mini-bars{display:flex;align-items:flex-end;gap:2px;height:14px}
+  .mini-bars i{width:4px;border-radius:1px;display:block}
+  .mini-bars i:nth-child(1){background:var(--chart-1)}
+  .mini-bars i:nth-child(2){background:var(--chart-2)}
+  .mini-bars i:nth-child(3){background:var(--chart-3)}
+
+  /* 8 色相网格 */
+  .hue-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+  .hue-card{border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:12px;
+    display:flex;flex-direction:column;gap:10px}
+  .hue-card .mini{max-width:none}
+  .hue-cap{display:flex;align-items:baseline;justify-content:space-between;font-size:11.5px;color:var(--fg)}
+  .hue-cap .mono{font-size:9.5px;color:var(--muted-fg)}
+
+  /* 实现要点 */
+  .notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+  .note{border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:12px 14px}
+  .note b{display:block;font-size:11.5px;font-weight:500;margin-bottom:4px}
+  .note p{margin:0;font-size:11px;line-height:1.6}
+  .note code{font-family:var(--mono);font-size:10px;color:var(--muted-fg)}
+
+  .foot{margin-top:40px;padding-top:14px;border-top:1px solid var(--border);font-size:11px;color:var(--muted-fg);
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+</style>
+</head>
+<body class="theme" data-accent="ink" data-tint="off">
+<div class="page">
+
+  <header class="doc-head">
+    <div class="doc-no">094-01</div>
+    <div>
+      <h1>主题系统升级：可交互原型</h1>
+      <p class="lede">不是只换按钮颜色。把主题色拆成 4 层强调 token（主操作 / 选中底 / 描边焦点 / 指示与链接），让选中、编辑、焦点、图表、链接一起跟随；同时支持色相自定义与可选的表面微染色。下面所有开关都可以直接点。</p>
+      <div class="decision"><b>怎么看：</b>先在顶栏切「外观」和「主题色」，拖动「色相」；再开「微染色」对比画布和卡片的色温变化。第 03 节是 8 个预设色相在同一界面下的缩略对比。</div>
+    </div>
+  </header>
+
+  <div class="bar">
+    <div class="bar-group">
+      <span class="bar-lab">外观</span>
+      <div class="seg" role="group" aria-label="外观">
+        <button type="button" data-theme-set="light" aria-pressed="true">浅色</button>
+        <button type="button" data-theme-set="dark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+
+    <div class="bar-group">
+      <span class="bar-lab">主题色</span>
+      <div class="dots" role="group" aria-label="主题色">
+        <button type="button" class="dot" data-accent-set="ink" style="--sw:oklch(0.42 0.055 250)" aria-label="墨蓝" aria-pressed="true"></button>
+        <button type="button" class="dot" data-accent-set="teal" style="--sw:oklch(0.43 0.06 200)" aria-label="青碧" aria-pressed="false"></button>
+        <button type="button" class="dot" data-accent-set="clay" style="--sw:oklch(0.47 0.075 50)" aria-label="赭石" aria-pressed="false"></button>
+        <button type="button" class="dot" data-accent-set="graphite" style="--sw:oklch(0.30 0.006 80)" aria-label="石墨" aria-pressed="false"></button>
+        <button type="button" class="dot" data-accent-set="pink" style="--sw:oklch(0.47 0.09 355)" aria-label="胭脂" aria-pressed="false"></button>
+        <button type="button" class="dot" data-accent-set="purple" style="--sw:oklch(0.46 0.085 305)" aria-label="青莲" aria-pressed="false"></button>
+        <button type="button" class="dot" data-accent-set="olive" style="--sw:oklch(0.45 0.07 120)" aria-label="橄榄" aria-pressed="false"></button>
+        <button type="button" class="dot" data-accent-set="indigo" style="--sw:oklch(0.44 0.075 280)" aria-label="靛青" aria-pressed="false"></button>
+      </div>
+    </div>
+
+    <div class="bar-group">
+      <span class="bar-lab">色相</span>
+      <input class="hue" type="range" min="0" max="360" step="1" value="250" data-hue aria-label="色相" />
+      <span class="bar-hint" id="hueReadout">250°</span>
+    </div>
+
+    <div class="bar-group">
+      <span class="bar-lab">表面</span>
+      <div class="seg" role="group" aria-label="表面微染色">
+        <button type="button" data-tint-set="off" aria-pressed="true">关</button>
+        <button type="button" data-tint-set="on" aria-pressed="false">微染色</button>
+      </div>
+    </div>
+
+    <span class="bar-hint bar-state" id="stateHint">墨蓝 · H 250° · 微染色 关</span>
+  </div>
+
+  <!-- 01 -->
+  <section>
+    <div class="sec-hd"><span class="sec-no">01</span><h2>主界面：主题色落在哪些地方</h2></div>
+    <p class="sec-note">同一套界面，强调色按 4 层分工使用：主按钮与图表主色用 <code>--brand</code>；选中步骤背景与焦点光晕用 <code>--brand-soft</code>；选中描边与输入焦点边框用 <code>--brand-border</code>；步骤序号、链接、左侧指示线用 <code>--brand</code> 本体。成功/警告/危险保持固定语义色，不跟主题漂移。</p>
+
+    <div class="app">
+      <div class="titlebar">
+        <span class="brandmark">Easy CSV</span>
+        <nav class="menu"><span>文件</span><span>编辑</span><span>查看</span><span>工具</span><span>帮助</span><span>运行</span></nav>
+        <div class="winbtns">
+          <span class="winbtn"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></span>
+          <span class="winbtn"><svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx=".5"/></svg></span>
+          <span class="winbtn"><svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg></span>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <div class="sheet">
+          <div class="sheet-head">
+            <div class="meta">
+              <span class="meta-t">数据预览</span>
+              <span class="sep"></span>
+              <span class="mono">6 列</span>
+              <span class="sep"></span>
+              <span>预览 16 行</span>
+            </div>
+            <div class="filename">sales-2026.csv</div>
+            <div class="grow"></div>
+            <button type="button" class="ghost-btn">+ 添加步骤</button>
+            <button type="button" class="primary-btn">运行并导出</button>
+          </div>
+
+          <div class="sheet-body">
+            <div class="preview-pane">
+              <table class="data-table">
+                <thead>
+                  <tr><th>日期</th><th>地区</th><th>品类</th><th class="num">金额</th><th class="num">数量</th><th>备注</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>2026-07-01</td><td>华东</td><td>数码</td><td class="num">12,950.81</td><td class="num">9</td><td>—</td></tr>
+                  <tr><td>2026-07-01</td><td>西南</td><td>服饰</td><td class="num">14,447.65</td><td class="num">5</td><td>加急</td></tr>
+                  <tr><td>2026-07-02</td><td>华北</td><td>家居</td><td class="num">8,320.40</td><td class="num">3</td><td>—</td></tr>
+                  <tr><td>2026-07-02</td><td>华东</td><td>数码</td><td class="num">9,481.20</td><td class="num">7</td><td>复购</td></tr>
+                  <tr><td>2026-07-03</td><td>华南</td><td>服饰</td><td class="num">6,275.90</td><td class="num">4</td><td>—</td></tr>
+                  <tr><td>2026-07-03</td><td>西南</td><td>家居</td><td class="num">5,910.00</td><td class="num">2</td><td>—</td></tr>
+                </tbody>
+              </table>
+
+              <div class="chart-strip">
+                <div class="chart-hd"><b>金额分布</b><span>按地区 · 万元</span></div>
+                <div class="chart-bars">
+                  <div class="chart-col"><span class="chart-bar b1" style="height:34px"></span><span class="chart-xlab">华东</span></div>
+                  <div class="chart-col"><span class="chart-bar b2" style="height:28px"></span><span class="chart-xlab">西南</span></div>
+                  <div class="chart-col"><span class="chart-bar b3" style="height:21px"></span><span class="chart-xlab">华北</span></div>
+                  <div class="chart-col"><span class="chart-bar b4" style="height:17px"></span><span class="chart-xlab">华南</span></div>
+                  <div class="chart-col"><span class="chart-bar b5" style="height:11px"></span><span class="chart-xlab">东北</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="steps-pane">
+              <div class="step">
+                <div class="step-row">
+                  <span class="step-no">01</span>
+                  <div class="step-body"><span class="verb">筛选</span><span class="detail">金额 &gt; 100</span></div>
+                </div>
+              </div>
+              <div class="step selected">
+                <div class="step-row">
+                  <span class="step-no">02</span>
+                  <div class="step-body"><span class="verb">分组</span><span class="detail">按 地区 · 求和 金额</span></div>
+                </div>
+                <div class="step-editor">
+                  <div class="field-wrap">
+                    <span class="field-label">分组列</span>
+                    <input class="field focused" value="地区" readonly aria-label="分组列" />
+                  </div>
+                  <button type="button" class="ghost-btn sm">取消</button>
+                  <button type="button" class="primary-btn sm">应用</button>
+                </div>
+              </div>
+              <div class="step">
+                <div class="step-row">
+                  <span class="step-no">03</span>
+                  <div class="step-body"><span class="verb">排序</span><span class="detail">金额 降序</span></div>
+                </div>
+              </div>
+              <div class="step-add">+ 添加步骤</div>
+            </div>
+          </div>
+
+          <div class="sheet-foot">
+            <span class="status-dot"></span>
+            <span class="status-text">已导出到 sales-2026_easycsv_20261229_1030.csv</span>
+            <a class="link" href="#" onclick="return false">打开所在文件夹</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <div class="leg">
+        <span class="leg-chip brand"></span>
+        <div><b>--brand</b><span>主按钮 · 图表主色</span></div>
+      </div>
+      <div class="leg">
+        <span class="leg-chip soft"></span>
+        <div><b>--brand-soft</b><span>选中步骤背景 · 输入焦点光晕</span></div>
+      </div>
+      <div class="leg">
+        <span class="leg-chip border"></span>
+        <div><b>--brand-border</b><span>选中描边 · 输入焦点边框</span></div>
+      </div>
+      <div class="leg">
+        <span class="leg-chip ink"></span>
+        <div><b>--brand-ink</b><span>步骤序号 · 链接 · 指示线</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 -->
+  <section>
+    <div class="sec-hd"><span class="sec-no">02</span><h2>设置面板：色相可调 + 表面微染色</h2></div>
+    <p class="sec-note">预设色块只决定一组色相；拖动滑杆可以只改色相 <code>h</code>，明度 <code>l</code> 与彩度 <code>c</code> 仍由系统按亮/暗两套锁定，保证对比度不会因为随手选色而崩掉。面板里的控件和顶栏同步。</p>
+
+    <div class="settings">
+      <div class="set-head">
+        <span>设置</span>
+        <button type="button" class="set-close" aria-label="关闭">
+          <svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+        </button>
+      </div>
+      <div class="set-body">
+        <nav class="set-nav" aria-label="设置分类">
+          <div class="nav-item active">通用</div>
+          <div class="nav-item">外观</div>
+          <div class="nav-item">快捷键</div>
+          <div class="nav-item">AI 助手</div>
+          <div class="nav-item">关于</div>
+        </nav>
+        <div class="set-main">
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-title">外观</div>
+              <div class="set-desc">跟随系统时随系统明暗自动切换</div>
+            </div>
+            <div class="set-ctl">
+              <div class="seg" role="group" aria-label="外观">
+                <button type="button" data-theme-set="light" aria-pressed="true">浅色</button>
+                <button type="button" data-theme-set="dark" aria-pressed="false">深色</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-title">主题色</div>
+              <div class="set-desc">只改色相，明度与彩度由系统锁定</div>
+            </div>
+            <div class="set-ctl">
+              <div class="dots" role="group" aria-label="主题色">
+                <button type="button" class="dot" data-accent-set="ink" style="--sw:oklch(0.42 0.055 250)" aria-label="墨蓝" aria-pressed="true"></button>
+                <button type="button" class="dot" data-accent-set="teal" style="--sw:oklch(0.43 0.06 200)" aria-label="青碧" aria-pressed="false"></button>
+                <button type="button" class="dot" data-accent-set="clay" style="--sw:oklch(0.47 0.075 50)" aria-label="赭石" aria-pressed="false"></button>
+                <button type="button" class="dot" data-accent-set="graphite" style="--sw:oklch(0.30 0.006 80)" aria-label="石墨" aria-pressed="false"></button>
+                <button type="button" class="dot" data-accent-set="pink" style="--sw:oklch(0.47 0.09 355)" aria-label="胭脂" aria-pressed="false"></button>
+                <button type="button" class="dot" data-accent-set="purple" style="--sw:oklch(0.46 0.085 305)" aria-label="青莲" aria-pressed="false"></button>
+                <button type="button" class="dot" data-accent-set="olive" style="--sw:oklch(0.45 0.07 120)" aria-label="橄榄" aria-pressed="false"></button>
+                <button type="button" class="dot" data-accent-set="indigo" style="--sw:oklch(0.44 0.075 280)" aria-label="靛青" aria-pressed="false"></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-title">色相</div>
+              <div class="set-desc">在任意预设基础上微调色相</div>
+            </div>
+            <div class="set-ctl hue-row">
+              <input class="hue" type="range" min="0" max="360" step="1" value="250" data-hue aria-label="色相" />
+              <span class="hue-val" data-hue-readout>250°</span>
+            </div>
+          </div>
+
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-title">表面微染色</div>
+              <div class="set-desc">画布与卡片混入 2% 主题色，只改色温不改层级</div>
+            </div>
+            <div class="set-ctl">
+              <button type="button" class="switch" role="switch" aria-checked="false" aria-label="表面微染色" data-tint-toggle></button>
+            </div>
+          </div>
+
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-title">跟随系统强调色</div>
+              <div class="set-desc">读取 Windows / macOS 的系统强调色</div>
+            </div>
+            <div class="set-ctl">
+              <button type="button" class="switch" role="switch" aria-checked="false" aria-label="跟随系统强调色" data-system-toggle></button>
+            </div>
+          </div>
+
+          <div class="set-preview">
+            <div class="mini" aria-hidden="true">
+              <div class="mini-chrome"><i></i><i></i><i></i></div>
+              <div class="mini-body">
+                <div class="mini-btn">运行并导出</div>
+                <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+                <div class="mini-row"><span class="mini-no">03</span><span>排序 金额 降序</span></div>
+                <div class="mini-input">地区</div>
+                <div class="mini-foot">
+                  <span class="mini-link">打开文件夹</span>
+                  <span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span>
+                </div>
+              </div>
+            </div>
+            <div class="set-preview-note">
+              <b>实时预览</b>
+              切换色块或拖动色相，整个设置面板与主界面立即更新，不需要确认按钮。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 -->
+  <section>
+    <div class="sec-hd"><span class="sec-no">03</span><h2>8 个色相，同一套界面</h2></div>
+    <p class="sec-note">每个预设只换一组 <code>l / c / h</code>，DOM 与组件完全不变。缩略图里的主按钮、选中步骤、焦点输入、链接和图表第一色都来自同一组派生 token。</p>
+
+    <div class="hue-grid">
+      <div class="hue-card">
+        <div class="mini theme" data-accent="ink">
+          <div class="mini-chrome"><i></i><i></i><i></i></div>
+          <div class="mini-body">
+            <div class="mini-btn">运行并导出</div>
+            <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+            <div class="mini-input">地区</div>
+            <div class="mini-foot"><span class="mini-link">打开文件夹</span><span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span></div>
+          </div>
+        </div>
+        <div class="hue-cap"><span>墨蓝 Ink</span><span class="mono">H 250°</span></div>
+      </div>
+
+      <div class="hue-card">
+        <div class="mini theme" data-accent="teal">
+          <div class="mini-chrome"><i></i><i></i><i></i></div>
+          <div class="mini-body">
+            <div class="mini-btn">运行并导出</div>
+            <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+            <div class="mini-input">地区</div>
+            <div class="mini-foot"><span class="mini-link">打开文件夹</span><span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span></div>
+          </div>
+        </div>
+        <div class="hue-cap"><span>青碧 Teal</span><span class="mono">H 200°</span></div>
+      </div>
+
+      <div class="hue-card">
+        <div class="mini theme" data-accent="clay">
+          <div class="mini-chrome"><i></i><i></i><i></i></div>
+          <div class="mini-body">
+            <div class="mini-btn">运行并导出</div>
+            <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+            <div class="mini-input">地区</div>
+            <div class="mini-foot"><span class="mini-link">打开文件夹</span><span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span></div>
+          </div>
+        </div>
+        <div class="hue-cap"><span>赭石 Clay</span><span class="mono">H 50°</span></div>
+      </div>
+
+      <div class="hue-card">
+        <div class="mini theme" data-accent="graphite">
+          <div class="mini-chrome"><i></i><i></i><i></i></div>
+          <div class="mini-body">
+            <div class="mini-btn">运行并导出</div>
+            <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+            <div class="mini-input">地区</div>
+            <div class="mini-foot"><span class="mini-link">打开文件夹</span><span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span></div>
+          </div>
+        </div>
+        <div class="hue-cap"><span>石墨 Graphite</span><span class="mono">H 80°</span></div>
+      </div>
+
+      <div class="hue-card">
+        <div class="mini theme" data-accent="pink">
+          <div class="mini-chrome"><i></i><i></i><i></i></div>
+          <div class="mini-body">
+            <div class="mini-btn">运行并导出</div>
+            <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+            <div class="mini-input">地区</div>
+            <div class="mini-foot"><span class="mini-link">打开文件夹</span><span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span></div>
+          </div>
+        </div>
+        <div class="hue-cap"><span>胭脂 Pink</span><span class="mono">H 355°</span></div>
+      </div>
+
+      <div class="hue-card">
+        <div class="mini theme" data-accent="purple">
+          <div class="mini-chrome"><i></i><i></i><i></i></div>
+          <div class="mini-body">
+            <div class="mini-btn">运行并导出</div>
+            <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+            <div class="mini-input">地区</div>
+            <div class="mini-foot"><span class="mini-link">打开文件夹</span><span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span></div>
+          </div>
+        </div>
+        <div class="hue-cap"><span>青莲 Purple</span><span class="mono">H 305°</span></div>
+      </div>
+
+      <div class="hue-card">
+        <div class="mini theme" data-accent="olive">
+          <div class="mini-chrome"><i></i><i></i><i></i></div>
+          <div class="mini-body">
+            <div class="mini-btn">运行并导出</div>
+            <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+            <div class="mini-input">地区</div>
+            <div class="mini-foot"><span class="mini-link">打开文件夹</span><span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span></div>
+          </div>
+        </div>
+        <div class="hue-cap"><span>橄榄 Olive</span><span class="mono">H 120°</span></div>
+      </div>
+
+      <div class="hue-card">
+        <div class="mini theme" data-accent="indigo">
+          <div class="mini-chrome"><i></i><i></i><i></i></div>
+          <div class="mini-body">
+            <div class="mini-btn">运行并导出</div>
+            <div class="mini-row selected"><span class="mini-no">02</span><span>分组 按 地区</span></div>
+            <div class="mini-input">地区</div>
+            <div class="mini-foot"><span class="mini-link">打开文件夹</span><span class="mini-bars"><i style="height:12px"></i><i style="height:9px"></i><i style="height:6px"></i></span></div>
+          </div>
+        </div>
+        <div class="hue-cap"><span>靛青 Indigo</span><span class="mono">H 280°</span></div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note">
+        <b>1 · 色相参数化</b>
+        <p>预设只存 <code>l / c / h</code>，派生统一写成 <code>oklch(var(--acc-l) var(--acc-c) var(--acc-h))</code>；新增颜色只加一行数字，滑杆直接覆盖 <code>--acc-h</code>。</p>
+      </div>
+      <div class="note">
+        <b>2 · 4 层强调 token</b>
+        <p><code>--brand</code>、<code>--brand-soft</code>、<code>--brand-border</code>、<code>--brand-ink</code> 统一从色相派生，组件只引用这四层，不再手写颜色。</p>
+      </div>
+      <div class="note">
+        <b>3 · 表面与系统</b>
+        <p>微染色用 <code>color-mix(in oklab, var(--brand) 2%, var(--canvas-base))</code>，可独立开关；系统强调色接入后作为 <code>system</code> 预设。</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>原型 094-01 · 仅用于视觉评审，未修改现有代码</span>
+    <span class="mono">docs/design/prototypes/094/01-theme-system.html</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  const PRESET_LABELS = {
+    ink:"墨蓝", teal:"青碧", clay:"赭石", graphite:"石墨",
+    pink:"胭脂", purple:"青莲", olive:"橄榄", indigo:"靛青", system:"跟随系统"
+  };
+  const body = document.body;
+  let currentPreset = "ink";
+  let systemOn = false;
+  let lastNonSystem = "ink";
+
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const isDark = () => body.classList.contains("dark");
+
+  function readHue(){
+    const raw = getComputedStyle(body).getPropertyValue("--acc-h");
+    const n = parseFloat(raw);
+    return Number.isFinite(n) ? Math.round(n) : 250;
+  }
+
+  function syncHueUI(){
+    const h = readHue();
+    $$("[data-hue]").forEach((input) => {
+      input.value = String(h);
+      input.disabled = systemOn;
+    });
+    $$("[data-hue-readout]").forEach((el) => { el.textContent = h + "°"; });
+    document.getElementById("hueReadout").textContent = h + "°";
+  }
+
+  function syncState(){
+    const h = readHue();
+    const tint = body.dataset.tint === "on" ? "微染色 开" : "微染色 关";
+    const label = PRESET_LABELS[currentPreset] || currentPreset;
+    document.getElementById("stateHint").textContent =
+      label + " · H " + h + "° · " + tint;
+  }
+
+  function syncPressed(){
+    $$("[data-accent-set]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(!systemOn && btn.dataset.accentSet === currentPreset));
+    });
+    $$("[data-theme-set]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.themeSet === (isDark() ? "dark" : "light")));
+    });
+    $$("[data-tint-set]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.tintSet === (body.dataset.tint === "on" ? "on" : "off")));
+    });
+    $$("[data-tint-toggle]").forEach((btn) => {
+      btn.setAttribute("aria-checked", String(body.dataset.tint === "on"));
+    });
+    $$("[data-system-toggle]").forEach((btn) => {
+      btn.setAttribute("aria-checked", String(systemOn));
+    });
+  }
+
+  function setTheme(mode){
+    body.classList.toggle("dark", mode === "dark");
+    syncPressed();
+    syncHueUI();
+    syncState();
+  }
+
+  function setAccent(preset){
+    systemOn = false;
+    currentPreset = preset;
+    lastNonSystem = preset;
+    body.dataset.accent = preset;
+    body.style.removeProperty("--acc-h");
+    syncPressed();
+    syncHueUI();
+    syncState();
+  }
+
+  function setHue(value){
+    if (systemOn){
+      systemOn = false;
+      body.dataset.accent = lastNonSystem;
+      currentPreset = lastNonSystem;
+    }
+    body.style.setProperty("--acc-h", String(value));
+    $$("[data-hue]").forEach((input) => { if (input !== document.activeElement) input.value = String(value); });
+    $$("[data-hue-readout]").forEach((el) => { el.textContent = value + "°"; });
+    document.getElementById("hueReadout").textContent = value + "°";
+    syncPressed();
+    syncState();
+  }
+
+  function setTint(on){
+    body.dataset.tint = on ? "on" : "off";
+    syncPressed();
+    syncState();
+  }
+
+  function setSystem(on){
+    systemOn = on;
+    if (on){
+      lastNonSystem = currentPreset === "system" ? lastNonSystem : currentPreset;
+      currentPreset = "system";
+      body.dataset.accent = "system";
+      body.style.removeProperty("--acc-h");
+    } else {
+      currentPreset = lastNonSystem;
+      body.dataset.accent = lastNonSystem;
+      body.style.removeProperty("--acc-h");
+    }
+    syncPressed();
+    syncHueUI();
+    syncState();
+  }
+
+  $$("[data-theme-set]").forEach((btn) => {
+    btn.addEventListener("click", () => setTheme(btn.dataset.themeSet));
+  });
+  $$("[data-accent-set]").forEach((btn) => {
+    btn.addEventListener("click", () => setAccent(btn.dataset.accentSet));
+  });
+  $$("[data-hue]").forEach((input) => {
+    input.addEventListener("input", () => setHue(Number(input.value)));
+  });
+  $$("[data-tint-set]").forEach((btn) => {
+    btn.addEventListener("click", () => setTint(btn.dataset.tintSet === "on"));
+  });
+  $$("[data-tint-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => setTint(body.dataset.tint !== "on"));
+  });
+  $$("[data-system-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => setSystem(!systemOn));
+  });
+
+  syncPressed();
+  syncHueUI();
+  syncState();
+})();
+</script>
+</body>
+</html>

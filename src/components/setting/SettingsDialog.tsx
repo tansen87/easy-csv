@@ -128,7 +128,16 @@ export function SettingsDialog({
   showToast,
 }: SettingsDialogProps) {
   const { t } = useLanguage();
-  const { theme, setTheme, accent, setAccent } = useTheme();
+  const {
+    theme,
+    setTheme,
+    accent,
+    setAccent,
+    effectiveHue,
+    setAccentHue,
+    surfaceTint,
+    setSurfaceTint,
+  } = useTheme();
   const [query, setQuery] = useState("");
   const [activeGroupId, setActiveGroupId] = useState(
     SETTINGS_GROUP_IDS[0] ?? "",
@@ -167,6 +176,8 @@ export function SettingsDialog({
     // the pre-030 footer reset (design 034 §2.5).
     setTheme("system");
     setAccent("ink");
+    setAccentHue(null);
+    setSurfaceTint(false);
     onDelimiterModeChange("auto");
     onNoHeadersChange(false);
     onSystemNotificationChange(true);
@@ -178,6 +189,8 @@ export function SettingsDialog({
   }, [
     setTheme,
     setAccent,
+    setAccentHue,
+    setSurfaceTint,
     onDelimiterModeChange,
     onNoHeadersChange,
     onSystemNotificationChange,
@@ -290,6 +303,10 @@ export function SettingsDialog({
               onThemeChange={setTheme}
               accent={accent}
               onAccentChange={setAccent}
+              effectiveHue={effectiveHue}
+              onAccentHueChange={setAccentHue}
+              surfaceTint={surfaceTint}
+              onSurfaceTintChange={setSurfaceTint}
               delimiterMode={delimiterMode}
               onDelimiterModeChange={onDelimiterModeChange}
               noHeaders={noHeaders}

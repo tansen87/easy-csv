@@ -40,6 +40,10 @@ function renderSettings(maxConcurrentRuns: number) {
         onThemeChange={vi.fn()}
         accent="ink"
         onAccentChange={vi.fn()}
+        effectiveHue={250}
+        onAccentHueChange={vi.fn()}
+        surfaceTint={false}
+        onSurfaceTintChange={vi.fn()}
         delimiterMode={"auto" as DelimiterMode}
         onDelimiterModeChange={vi.fn()}
         noHeaders={false}
