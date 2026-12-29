@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
 import { Button } from "@/components/ui/Button";
 import { useLanguage } from "@/i18n";
+import appIcon from "@/assets/app-icon.png";
 
 const REPO_URL = "https://github.com/tansen87/easy-csv";
 const REPO_LABEL = "github.com/tansen87/easy-csv";
@@ -140,20 +141,29 @@ export function AboutDialog({ isOpen, onClose }: AboutDialogProps) {
         onClick={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <div className="flex h-12 items-center border-b border-border/60 px-4">
-          <h3 className="text-sm font-medium">Easy Csv</h3>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.close}
-            className="ml-auto h-7 w-7 text-muted-foreground"
-            onClick={onClose}
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t.close}
+          className="absolute right-3 top-3 z-10 h-7 w-7 text-muted-foreground"
+          onClick={onClose}
+        >
+          <X className="h-3.5 w-3.5" />
+        </Button>
+
+        <div className="flex flex-col items-center px-5 pt-8">
+          <img
+            src={appIcon}
+            alt=""
+            draggable={false}
+            className="h-16 w-16 rounded-[14px] shadow-sm"
+          />
+          <h3 className="mt-3 text-base font-semibold text-foreground">
+            Easy Csv
+          </h3>
         </div>
 
-        <div className="px-5 pb-2 pt-2">
+        <div className="px-5 pb-2 pt-4">
           <div>
             {/* Rows grow instead of truncating: the OS release ("Windows 11
                 Pro 24H2 (26100.2314) · x64") does not fit 400px in mono, and a
