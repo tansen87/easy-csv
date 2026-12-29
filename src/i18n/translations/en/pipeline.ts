@@ -412,6 +412,8 @@ export const enPipeline = {
   simpleOpFillDesc: "Use the previous or a fixed value",
   simpleEditStep: "Edit step",
   simpleDeleteStep: "Delete step",
+  simpleDragStep: "Drag to reorder steps",
+  simpleInsertAfterStep: "Add step after this",
   simpleColumnsCount: "{count} columns",
   simplePreviewRows: "Preview of {count} rows",
   simpleAllColumns: "All columns",

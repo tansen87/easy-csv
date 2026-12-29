@@ -127,7 +127,9 @@ import {
 } from "@/utils/workflowFile";
 import {
   buildSimpleEdges,
+  insertStepAfter,
   isSimpleChainPrefix,
+  moveStepTo,
 } from "@/modules/simple-mode/lib/simpleEdges";
 import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
 import {
@@ -478,6 +480,7 @@ function AppContent() {
       alias?: string,
       autoConnect = false,
       simpleDraft?: Record<string, unknown>,
+      insertAfterStepId?: string,
     ) => {
       const newStep: PipelineStep = {
         id: `${command.id}-${Date.now()}`,
@@ -501,21 +504,31 @@ function AppContent() {
       const currentTab = tabsHook.getCurrentTab();
       const currentEdges = currentTab?.edges || [];
 
-      // Simple mode is a single straight line. Finish an empty or partially
-      // wired simple chain before appending, so the older steps do not remain
-      // as extra branches. A deliberately branched advanced graph is left
-      // alone (its next edge is not a prefix of the linear chain).
-      const baseEdges =
-        isSimpleMode && isSimpleChainPrefix(currentPipeline, currentEdges)
-          ? buildSimpleEdges(currentPipeline)
-          : currentEdges;
+      // Simple mode is one straight line: insert at the requested position (or
+      // append) and rebuild the whole chain so display order === run order.
+      // A deliberately branched advanced graph is left alone (its edges are
+      // not a prefix of the linear chain).
+      if (isSimpleMode && isSimpleChainPrefix(currentPipeline, currentEdges)) {
+        const nextPipeline = insertStepAfter(
+          currentPipeline,
+          newStep,
+          insertAfterStepId,
+        );
+        pipeline.updateTabPipeline(
+          nextPipeline,
+          undefined,
+          buildSimpleEdges(nextPipeline),
+        );
+        setSelectedStep(newStep);
+        return;
+      }
 
       const sourceId =
         currentPipeline.length > 0
           ? currentPipeline[currentPipeline.length - 1].id
           : "table-node";
 
-      const newEdges = [...baseEdges];
+      const newEdges = [...currentEdges];
       if (
         (autoConnect || isSimpleMode) &&
         !newEdges.some((e) => e.source === sourceId && e.target === newStep.id)
@@ -662,6 +675,29 @@ function AppContent() {
       }
     },
     [tabsHook, pipeline, selectedStep, isSimpleMode],
+  );
+
+  // Simple-mode drag / keyboard reorder: one commit with the rebuilt chain.
+  const handleSimpleReorder = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      const currentPipeline = tabsHook.getCurrentPipeline();
+      const currentTab = tabsHook.getCurrentTab();
+      const currentEdges = currentTab?.edges || [];
+      if (
+        !isSimpleMode ||
+        !isSimpleChainPrefix(currentPipeline, currentEdges)
+      ) {
+        return;
+      }
+      const nextPipeline = moveStepTo(currentPipeline, fromIndex, toIndex);
+      if (nextPipeline === currentPipeline) return;
+      pipeline.updateTabPipeline(
+        nextPipeline,
+        undefined,
+        buildSimpleEdges(nextPipeline),
+      );
+    },
+    [tabsHook, pipeline, isSimpleMode],
   );
 
   // Step update
@@ -2161,6 +2197,7 @@ function AppContent() {
                     onStepAliasUpdate={handleStepAliasUpdate}
                     onStepDelete={handleStepRemove}
                     onTableDelete={handleClearInputData}
+                    onSimpleReorder={handleSimpleReorder}
                     onPipelineReorder={pipeline.updateTabPipeline}
                     onEdgesChange={onEdgesChange}
                     onInputPositionChange={onInputPositionChange}

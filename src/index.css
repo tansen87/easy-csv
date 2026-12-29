@@ -991,6 +991,37 @@ input[type="radio"] {
   background-color: var(--swatch);
 }
 
+/* Simple-mode step drag: rows ease into their new slots, and the lifted copy
+   pops in when picked up. */
+.simple-step-row {
+  transition:
+    transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1),
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+@keyframes simple-ghost-lift {
+  from {
+    transform: scale(0.96);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1.015);
+    opacity: 1;
+  }
+}
+.simple-drag-ghost {
+  animation: simple-ghost-lift 150ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .simple-step-row {
+    transition: none;
+  }
+  .simple-drag-ghost {
+    animation: none;
+  }
+}
+
 /* Hue slider in the theme row: the rainbow track is functional (it shows the
    hue axis), the thumb stays the current accent. */
 .hue-slider {

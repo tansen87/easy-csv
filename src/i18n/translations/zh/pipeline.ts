@@ -401,6 +401,8 @@ export const zhPipeline = {
   simpleOpFillDesc: "用上一个值或固定值补齐",
   simpleEditStep: "编辑步骤",
   simpleDeleteStep: "删除步骤",
+  simpleDragStep: "拖动调整步骤顺序",
+  simpleInsertAfterStep: "在此步骤后添加",
   simpleColumnsCount: "{count} 列",
   simplePreviewRows: "预览 {count} 行",
   simpleAllColumns: "全部列",

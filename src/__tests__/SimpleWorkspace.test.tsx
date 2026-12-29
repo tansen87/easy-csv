@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LanguageProvider } from "@/i18n";
-import type { PipelineStep } from "@/types/xan";
+import type { PipelineStep, PipelineTab } from "@/types/xan";
 import { SimpleWorkspace } from "@/modules/simple-mode/SimpleWorkspace";
 import { buildExportPath } from "@/modules/simple-mode/lib/simpleExport";
 
@@ -379,6 +379,124 @@ describe("SimpleWorkspace (design 089)", () => {
 
     fireEvent.click(screen.getAllByLabelText("删除步骤")[0]);
     expect(onDeleteStep).toHaveBeenCalledWith("f1");
+  });
+
+  it("inserts a step after the chosen row from the hover insert button", () => {
+    const onAddQuick = vi.fn();
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={onAddQuick}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getAllByLabelText("在此步骤后添加")[0]);
+    expect(document.querySelectorAll("[data-simple-op]").length).toBe(15);
+    fireEvent.click(document.querySelector('[data-simple-op="search"]')!);
+
+    expect(onAddQuick).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "filter",
+        headers,
+        insertAfterStepId: "f1",
+      }),
+    );
+  });
+
+  it("reorders by keyboard and drag handle on a straight chain", () => {
+    const onReorderStep = vi.fn();
+    const { container } = render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+          onReorderStep={onReorderStep}
+        />
+      </LanguageProvider>,
+    );
+
+    const firstRow = container.querySelector(
+      '[data-simple-step="f1"]',
+    ) as HTMLElement;
+    fireEvent.keyDown(firstRow, { key: "ArrowDown", altKey: true });
+    expect(onReorderStep).toHaveBeenCalledWith(0, 1);
+
+    onReorderStep.mockClear();
+    expect(screen.getAllByLabelText("拖动调整步骤顺序")).toHaveLength(2);
+    const stepRows = container.querySelectorAll("[data-simple-step]");
+    const first = stepRows[0] as HTMLElement;
+    fireEvent.pointerDown(first, {
+      button: 0,
+      pointerId: 1,
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(first, {
+      pointerId: 1,
+      clientX: 10,
+      clientY: 30,
+    });
+    fireEvent.pointerUp(first, {
+      pointerId: 1,
+      clientX: 10,
+      clientY: 30,
+    });
+    expect(onReorderStep).toHaveBeenCalledWith(0, 1);
+  });
+
+  it("locks reorder and insert when the graph is branched", () => {
+    const tab = {
+      id: "t1",
+      name: "订单",
+      pipeline: steps,
+      edges: [
+        { id: "e-table-node-f1", source: "table-node", target: "f1" },
+        { id: "e-f1-s1", source: "f1", target: "s1" },
+        { id: "e-f1-other", source: "f1", target: "other" },
+      ],
+      inputFile: "C:\\订单明细.csv",
+      variables: [],
+    } as unknown as PipelineTab;
+
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          tab={tab}
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={vi.fn()}
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+          onReorderStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.queryByLabelText("拖动调整步骤顺序")).toBeNull();
+    expect(screen.queryByLabelText("在此步骤后添加")).toBeNull();
   });
 
   it("shows the input preview on an empty pipeline", () => {

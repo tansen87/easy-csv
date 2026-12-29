@@ -65,6 +65,7 @@ interface HomeViewProps {
     alias?: string,
     autoConnect?: boolean,
     simpleDraft?: Record<string, unknown>,
+    insertAfterStepId?: string,
   ) => void;
   onStepClick?: (step: PipelineStep) => void;
   onStepUpdate?: (
@@ -75,6 +76,7 @@ interface HomeViewProps {
   ) => void;
   onStepAliasUpdate?: (stepId: string, alias: string) => void;
   onStepDelete?: (stepId: string | string[], extraEdgeIds?: string[]) => void;
+  onSimpleReorder?: (fromIndex: number, toIndex: number) => void;
   onPipelineReorder?: (tabId: string, newPipeline: PipelineStep[]) => void;
   onTableDelete?: () => void;
   selectedStepId?: string;
@@ -159,6 +161,7 @@ export const HomeView = React.memo(function HomeView({
   onStepUpdate,
   onStepAliasUpdate,
   onStepDelete,
+  onSimpleReorder,
   onPipelineReorder,
   onTableDelete,
   selectedStepId,
@@ -344,6 +347,7 @@ export const HomeView = React.memo(function HomeView({
             result.alias,
             undefined,
             viewMode === "simple" ? simpleDraft : undefined,
+            viewMode === "simple" ? quickAction?.insertAfterStepId : undefined,
           );
         }
       }
@@ -361,6 +365,9 @@ export const HomeView = React.memo(function HomeView({
         type: result.type,
         params: result.params,
         ...(editingId ? { isUpdate: true, stepId: editingId } : {}),
+        ...(!editingId && quickAction?.insertAfterStepId
+          ? { insertAfterStepId: quickAction.insertAfterStepId }
+          : {}),
       });
     },
     [quickAction],
@@ -456,6 +463,7 @@ export const HomeView = React.memo(function HomeView({
             onOpenCommand={setCommandDialog}
             onEditStep={handleSimpleEditStep}
             onDeleteStep={(stepId) => onStepDelete?.(stepId)}
+            onReorderStep={onSimpleReorder}
           />
         ) : (
           <FlowPanel
@@ -770,7 +778,18 @@ export const HomeView = React.memo(function HomeView({
       {commandDialog && (
         <CommandDialog
           commandDialog={commandDialog}
-          onAddCommand={onAddCommand}
+          onAddCommand={(command, params) =>
+            onAddCommand(
+              command,
+              params,
+              undefined,
+              undefined,
+              undefined,
+              viewMode === "simple"
+                ? commandDialog.insertAfterStepId
+                : undefined,
+            )
+          }
           onStepUpdate={onStepUpdate}
           setCommandDialog={setCommandDialog}
           headers={headers}

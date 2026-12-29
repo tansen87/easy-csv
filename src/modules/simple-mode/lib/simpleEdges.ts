@@ -61,3 +61,60 @@ export function isSimpleChainPrefix(
     );
   });
 }
+
+const isOutputStep = (step: PipelineStep) => step.command?.id === "output";
+
+/** Output is terminal: keep any output step at the end of the linear chain. */
+function pinOutputLast(steps: PipelineStep[]): PipelineStep[] {
+  const regular = steps.filter((step) => !isOutputStep(step));
+  const output = steps.filter(isOutputStep);
+  return output.length > 0 ? [...regular, ...output] : steps;
+}
+
+/**
+ * Insert a step after `afterStepId` (or at the end when it is absent/unknown).
+ * Used by simple mode so "add after this step" lands at the requested index;
+ * output stays pinned at the end.
+ */
+export function insertStepAfter(
+  steps: PipelineStep[],
+  step: PipelineStep,
+  afterStepId?: string,
+): PipelineStep[] {
+  const index = afterStepId
+    ? steps.findIndex((candidate) => candidate.id === afterStepId)
+    : -1;
+  const at = index >= 0 ? index + 1 : steps.length;
+  const next = [...steps.slice(0, at), step, ...steps.slice(at)];
+  return pinOutputLast(next);
+}
+
+/**
+ * Move a step to another index. Output cannot be moved and stays pinned last;
+ * returns the original array when the order would not change, so callers can
+ * skip committing a no-op.
+ */
+export function moveStepTo(
+  steps: PipelineStep[],
+  fromIndex: number,
+  toIndex: number,
+): PipelineStep[] {
+  if (
+    fromIndex < 0 ||
+    fromIndex >= steps.length ||
+    toIndex < 0 ||
+    toIndex >= steps.length ||
+    fromIndex === toIndex
+  ) {
+    return steps;
+  }
+  const moving = steps[fromIndex];
+  if (isOutputStep(moving)) return steps;
+
+  const next = [...steps];
+  next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moving);
+  const pinned = pinOutputLast(next);
+  const unchanged = pinned.every((step, index) => step.id === steps[index]?.id);
+  return unchanged ? steps : pinned;
+}

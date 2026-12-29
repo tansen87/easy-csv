@@ -1,8 +1,15 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowDownUp,
   ArrowRight,
   Filter,
+  GripVertical,
   Plus,
   Table2,
   Trash2,
@@ -22,6 +29,7 @@ import { SimpleAddStepMenu } from "@/modules/simple-mode/SimpleAddStepMenu";
 import { SimpleExportDialog } from "@/modules/simple-mode/SimpleExportDialog";
 import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
 import { buildExportPath } from "@/modules/simple-mode/lib/simpleExport";
+import { isSimpleChainPrefix } from "@/modules/simple-mode/lib/simpleEdges";
 import { SimpleTable } from "@/modules/simple-mode/SimpleTable";
 import {
   describeSimpleStep,
@@ -44,7 +52,11 @@ interface SimpleWorkspaceProps {
   onOpenCommand: (state: CommandDialogState) => void;
   onEditStep: (step: PipelineStep, anchor?: { x: number; y: number }) => void;
   onDeleteStep: (stepId: string) => void;
+  onReorderStep?: (fromIndex: number, toIndex: number) => void;
 }
+
+/** Step rows are a fixed single-line height; used for the live reorder gap. */
+const STEP_ROW_HEIGHT = 52;
 
 const VERB_LABEL: Record<SimpleVerb, string | null> = {
   search: "simpleVerbSearch",
@@ -120,12 +132,50 @@ export function SimpleWorkspace({
   onOpenCommand,
   onEditStep,
   onDeleteStep,
+  onReorderStep,
 }: SimpleWorkspaceProps) {
   const { t } = useLanguage();
   const [menu, setMenu] = useState<{
     open: boolean;
     anchor: { left: number; top: number; bottom: number } | null;
+    insertAfterStepId?: string;
   }>({ open: false, anchor: null });
+  /** Index of the row being dragged, and the insertion point under the pointer. */
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    index: number;
+    before: boolean;
+  } | null>(null);
+  const stepsListRef = useRef<HTMLDivElement>(null);
+  /** Pointer down on a row, waiting to pass the drag threshold. */
+  const dragPendingRef = useRef<{
+    index: number;
+    pointerId: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+  /** Mirrors `dragIndex` for synchronous pointerup reads. */
+  const dragIndexRef = useRef<number | null>(null);
+  /** Suppresses the click that follows a drag so it does not open the editor. */
+  const justDraggedRef = useRef(false);
+  /** A click on the grip itself should not open the editor either. */
+  const pointerDownOnGripRef = useRef(false);
+  /** Floating copy that follows the pointer while a row is being dragged. */
+  const [dragGhost, setDragGhost] = useState<{
+    index: number;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const ghostStartYRef = useRef(0);
+  const ghostTopRef = useRef(0);
+  const ghostDeltaRef = useRef(0);
+  /** Row tops before the drag, so the drop can animate via FLIP. */
+  const flipTopsRef = useRef<Map<string, number> | null>(null);
+  /** Untransformed row rects captured when the drag starts. */
+  const dragRectsRef = useRef<Array<{ top: number; bottom: number }>>([]);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportPath, setExportPath] = useState("");
   /** Where the last successful run-and-export wrote its file. */
@@ -142,17 +192,21 @@ export function SimpleWorkspace({
     setExportOpen(true);
   }, [tab?.inputFile, fileName]);
 
-  const openMenuAt = useCallback((element: HTMLElement) => {
-    const rect = element.getBoundingClientRect();
-    setMenu({
-      open: true,
-      anchor: { left: rect.left, top: rect.top, bottom: rect.bottom },
-    });
-  }, []);
+  const openMenuAt = useCallback(
+    (element: HTMLElement, insertAfterStepId?: string) => {
+      const rect = element.getBoundingClientRect();
+      setMenu({
+        open: true,
+        anchor: { left: rect.left, top: rect.top, bottom: rect.bottom },
+        insertAfterStepId,
+      });
+    },
+    [],
+  );
 
   const quickAt = useCallback(
-    (kind: QuickActionKind, x: number, y: number) => {
-      onAddQuick({ kind, x, y, col: 0, headers });
+    (kind: QuickActionKind, x: number, y: number, insertAfterStepId?: string) => {
+      onAddQuick({ kind, x, y, col: 0, headers, insertAfterStepId });
     },
     [headers, onAddQuick],
   );
@@ -171,6 +225,98 @@ export function SimpleWorkspace({
     [steps],
   );
 
+  // Reordering is only safe on a straight chain; a deliberately branched
+  // advanced graph keeps its order and is edited on the canvas instead.
+  const canReorder = useMemo(
+    () => isSimpleChainPrefix(steps, tab?.edges ?? []),
+    [steps, tab?.edges],
+  );
+
+  const prefersReducedMotion = useCallback(() => {
+    return (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }, []);
+
+  /** Clear the drag bookkeeping but keep the ghost for its landing animation. */
+  const clearDragState = useCallback(() => {
+    dragPendingRef.current = null;
+    dragIndexRef.current = null;
+    pointerDownOnGripRef.current = false;
+    dragRectsRef.current = [];
+    setDragIndex(null);
+    setDropTarget(null);
+  }, []);
+
+  const endDrag = useCallback(() => {
+    clearDragState();
+    setDragGhost(null);
+  }, [clearDragState]);
+
+  // The outer ghost only translates; pointermove updates it directly so it
+  // tracks the cursor without re-rendering the list on every move.
+  useLayoutEffect(() => {
+    if (dragGhost && ghostRef.current) {
+      ghostRef.current.style.transform = "translate3d(0, 0px, 0)";
+      ghostRef.current.style.opacity = "1";
+    }
+  }, [dragGhost]);
+
+  // After a reorder commits, slide every row from its pre-drag position to its
+  // new one instead of snapping (FLIP).
+  useLayoutEffect(() => {
+    const previous = flipTopsRef.current;
+    if (!previous) return;
+    flipTopsRef.current = null;
+    if (prefersReducedMotion()) return;
+    const container = stepsListRef.current;
+    if (!container) return;
+    container
+      .querySelectorAll<HTMLElement>("[data-simple-step]")
+      .forEach((row) => {
+        const id = row.dataset.simpleStep;
+        const before = id ? previous.get(id) : undefined;
+        if (before == null) return;
+        const after = row.getBoundingClientRect().top;
+        const delta = before - after;
+        if (Math.abs(delta) > 0.5 && typeof row.animate === "function") {
+          row.animate(
+            [
+              { transform: `translateY(${delta}px)` },
+              { transform: "translateY(0)" },
+            ],
+            {
+              duration: 220,
+              easing: "cubic-bezier(0.2, 0.7, 0.3, 1)",
+            },
+          );
+        }
+      });
+  }, [steps, prefersReducedMotion]);
+
+  const findDropTarget = useCallback((clientY: number) => {
+    const container = stepsListRef.current;
+    if (!container) return null;
+    const rows = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-simple-step]"),
+    );
+    if (rows.length === 0) return null;
+    for (let index = 0; index < rows.length; index++) {
+      // Use the rects captured before rows started shifting; live rects include
+      // the slide transform and would make the target flicker.
+      const rect =
+        dragRectsRef.current[index] ?? rows[index].getBoundingClientRect();
+      if (clientY < rect.bottom) {
+        return {
+          index,
+          before: clientY < rect.top + (rect.bottom - rect.top) / 2,
+        };
+      }
+    }
+    return { index: rows.length - 1, before: false };
+  }, []);
+
   const failedIndex = steps.findIndex((step) => step.error);
   const status = failedIndex >= 0
     ? {
@@ -186,6 +332,47 @@ export function SimpleWorkspace({
           tone: "success" as const,
           text: t.simpleExportedTo.replace("{path}", exportedPath),
         }
+      : null;
+
+  const describeRow = useCallback(
+    (step: PipelineStep) => {
+      const desc = describeSimpleStep(step);
+      const verbKey = VERB_LABEL[desc.verb];
+      const verb = verbKey
+        ? (t[verbKey as keyof typeof t] as string)
+        : step.alias || step.command.name;
+      const keepLabel =
+        desc.keep === "last"
+          ? t.dedupKeepLast
+          : desc.keep === "duplicates"
+            ? t.dedupKeepDuplicates
+            : "";
+      const orderLabel =
+        desc.order === "desc"
+          ? t.simpleSortDesc
+          : desc.order === "asc"
+            ? t.simpleSortAsc
+            : "";
+      const detail = [
+        desc.detail || (desc.all ? t.simpleAllColumns : ""),
+        orderLabel,
+        desc.numeric ? t.sortNumeric : "",
+        keepLabel,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return { verb, detail };
+    },
+    [t],
+  );
+
+  // While dragging, rows between the source and the insertion point slide over
+  // to open the gap the row will land in.
+  const rawInsert =
+    dragIndex !== null && dropTarget
+      ? dropTarget.before
+        ? dropTarget.index
+        : dropTarget.index + 1
       : null;
 
   const meta = `${headers.length} ${t.simpleColumnUnit}`;
@@ -303,37 +490,42 @@ export function SimpleWorkspace({
               </ScrollArea>
             ) : (
               <ScrollArea type="auto" className="min-h-0 flex-1" hideHorizontalScrollbar blockContent>
-                <div className="relative">
+                <div className="relative" ref={stepsListRef}>
                   <span
-                    className="pointer-events-none absolute bottom-0 left-6 top-0 w-px bg-border"
+                    className="pointer-events-none absolute bottom-0 left-[28px] top-0 w-px bg-border"
                     aria-hidden="true"
                   />
                   {steps.map((step, index) => {
-                    const desc = describeSimpleStep(step);
-                    const verbKey = VERB_LABEL[desc.verb];
-                    const verb = verbKey
-                      ? (t[verbKey as keyof typeof t] as string)
-                      : step.alias || step.command.name;
-                    const keepLabel =
-                      desc.keep === "last"
-                        ? t.dedupKeepLast
-                        : desc.keep === "duplicates"
-                          ? t.dedupKeepDuplicates
-                          : "";
-                    const orderLabel =
-                      desc.order === "desc"
-                        ? t.simpleSortDesc
-                        : desc.order === "asc"
-                          ? t.simpleSortAsc
-                          : "";
-                    const detail = [
-                      desc.detail || (desc.all ? t.simpleAllColumns : ""),
-                      orderLabel,
-                      desc.numeric ? t.sortNumeric : "",
-                      keepLabel,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ");
+                    const { verb, detail } = describeRow(step);
+                    const isOutput = step.command.id === "output";
+                    const canDrag =
+                      canReorder &&
+                      !isOutput &&
+                      steps.length > 1 &&
+                      !!onReorderStep;
+                    const canInsert = canReorder && !isOutput;
+                    // Rows between the dragged row and the insertion point slide
+                    // aside so the drop gap opens smoothly.
+                    let shiftY = 0;
+                    if (
+                      dragIndex !== null &&
+                      rawInsert !== null &&
+                      index !== dragIndex
+                    ) {
+                      if (
+                        dragIndex < rawInsert &&
+                        index > dragIndex &&
+                        index < rawInsert
+                      ) {
+                        shiftY = -STEP_ROW_HEIGHT;
+                      } else if (
+                        dragIndex > rawInsert &&
+                        index >= rawInsert &&
+                        index < dragIndex
+                      ) {
+                        shiftY = STEP_ROW_HEIGHT;
+                      }
+                    }
                     return (
                       <div
                         key={step.id}
@@ -341,13 +533,225 @@ export function SimpleWorkspace({
                         tabIndex={0}
                         data-simple-step={step.id}
                         aria-label={t.simpleEditStep}
-                        onClick={(event) =>
+                        style={
+                          shiftY !== 0
+                            ? { transform: `translateY(${shiftY}px)` }
+                            : undefined
+                        }
+                        onClick={(event) => {
+                          if (justDraggedRef.current) return;
                           onEditStep(step, {
                             x: event.clientX,
                             y: event.clientY,
-                          })
-                        }
+                          });
+                        }}
+                        onPointerDown={(event) => {
+                          if (
+                            event.button !== 0 ||
+                            !canReorder ||
+                            !onReorderStep ||
+                            isOutput ||
+                            steps.length < 2
+                          ) {
+                            return;
+                          }
+                          const target = event.target as HTMLElement | null;
+                          const interactive = target?.closest(
+                            "button, input, textarea, select, a",
+                          );
+                          if (
+                            interactive &&
+                            !interactive.hasAttribute("data-drag-handle")
+                          ) {
+                            return;
+                          }
+                          pointerDownOnGripRef.current =
+                            !!interactive?.hasAttribute("data-drag-handle");
+                          dragPendingRef.current = {
+                            index,
+                            pointerId: event.pointerId,
+                            startX: event.clientX,
+                            startY: event.clientY,
+                          };
+                          event.currentTarget.setPointerCapture?.(
+                            event.pointerId,
+                          );
+                        }}
+                        onPointerMove={(event) => {
+                          const pending = dragPendingRef.current;
+                          if (!pending || pending.pointerId !== event.pointerId) {
+                            return;
+                          }
+                          if (dragIndexRef.current === null) {
+                            const distance = Math.hypot(
+                              event.clientX - pending.startX,
+                              event.clientY - pending.startY,
+                            );
+                            if (distance < 4) return;
+                            dragIndexRef.current = pending.index;
+                            justDraggedRef.current = true;
+                            ghostStartYRef.current = event.clientY;
+                            ghostDeltaRef.current = 0;
+                            const rect =
+                              event.currentTarget.getBoundingClientRect();
+                            ghostTopRef.current = rect.top;
+                            setDragGhost({
+                              index: pending.index,
+                              left: rect.left,
+                              top: rect.top,
+                              width: rect.width,
+                              height: rect.height,
+                            });
+                            const container = stepsListRef.current;
+                            if (container) {
+                              const tops = new Map<string, number>();
+                              const rects: Array<{
+                                top: number;
+                                bottom: number;
+                              }> = [];
+                              container
+                                .querySelectorAll<HTMLElement>(
+                                  "[data-simple-step]",
+                                )
+                                .forEach((row) => {
+                                  const id = row.dataset.simpleStep;
+                                  const rect = row.getBoundingClientRect();
+                                  if (id) tops.set(id, rect.top);
+                                  rects.push({
+                                    top: rect.top,
+                                    bottom: rect.bottom,
+                                  });
+                                });
+                              flipTopsRef.current = tops;
+                              dragRectsRef.current = rects;
+                            }
+                            setDragIndex(pending.index);
+                          }
+                          const dy = event.clientY - ghostStartYRef.current;
+                          ghostDeltaRef.current = dy;
+                          if (ghostRef.current) {
+                            ghostRef.current.style.transform = `translate3d(0, ${dy}px, 0)`;
+                          }
+                          const target = findDropTarget(event.clientY);
+                          if (target) {
+                            setDropTarget((previous) =>
+                              previous &&
+                              previous.index === target.index &&
+                              previous.before === target.before
+                                ? previous
+                                : target,
+                            );
+                          }
+                        }}
+                        onPointerUp={(event) => {
+                          const pending = dragPendingRef.current;
+                          if (!pending || pending.pointerId !== event.pointerId) {
+                            return;
+                          }
+                          const activeIndex = dragIndexRef.current;
+                          dragPendingRef.current = null;
+                          const wasGripClick = pointerDownOnGripRef.current;
+                          pointerDownOnGripRef.current = false;
+                          event.currentTarget.releasePointerCapture?.(
+                            event.pointerId,
+                          );
+                          if (activeIndex === null) {
+                            if (wasGripClick) {
+                              justDraggedRef.current = true;
+                              window.setTimeout(() => {
+                                justDraggedRef.current = false;
+                              }, 0);
+                            }
+                            return;
+                          }
+                          const target =
+                            findDropTarget(event.clientY) ?? dropTarget;
+                          let moved = false;
+                          let to = activeIndex;
+                          if (target) {
+                            to = target.before
+                              ? target.index
+                              : target.index + 1;
+                            if (activeIndex < to) to -= 1;
+                            moved = to !== activeIndex;
+                          }
+                          const finalTop =
+                            moved && dragRectsRef.current[to]
+                              ? dragRectsRef.current[to].top
+                              : null;
+                          clearDragState();
+                          if (!moved) {
+                            flipTopsRef.current = null;
+                            setDragGhost(null);
+                          } else {
+                            onReorderStep?.(activeIndex, to);
+                            // Let the lifted copy glide into the slot and fade
+                            // while the list rows settle underneath it.
+                            const ghost = ghostRef.current;
+                            if (
+                              ghost &&
+                              finalTop != null &&
+                              !prefersReducedMotion() &&
+                              typeof ghost.animate === "function"
+                            ) {
+                              const finalDelta = finalTop - ghostTopRef.current;
+                              const animation = ghost.animate(
+                                [
+                                  {
+                                    transform: `translate3d(0, ${ghostDeltaRef.current}px, 0)`,
+                                    opacity: 1,
+                                  },
+                                  {
+                                    transform: `translate3d(0, ${finalDelta}px, 0)`,
+                                    opacity: 0,
+                                  },
+                                ],
+                                {
+                                  duration: 200,
+                                  easing: "cubic-bezier(0.2, 0.7, 0.3, 1)",
+                                  fill: "forwards",
+                                },
+                              );
+                              animation.finished.then(
+                                () => setDragGhost(null),
+                                () => setDragGhost(null),
+                              );
+                            } else {
+                              setDragGhost(null);
+                            }
+                          }
+                          window.setTimeout(() => {
+                            justDraggedRef.current = false;
+                          }, 0);
+                        }}
+                        onPointerCancel={(event) => {
+                          pointerDownOnGripRef.current = false;
+                          flipTopsRef.current = null;
+                          event.currentTarget.releasePointerCapture?.(
+                            event.pointerId,
+                          );
+                          endDrag();
+                          window.setTimeout(() => {
+                            justDraggedRef.current = false;
+                          }, 0);
+                        }}
                         onKeyDown={(event) => {
+                          if (
+                            event.altKey &&
+                            (event.key === "ArrowUp" ||
+                              event.key === "ArrowDown") &&
+                            canReorder &&
+                            !isOutput &&
+                            onReorderStep
+                          ) {
+                            event.preventDefault();
+                            const target =
+                              index + (event.key === "ArrowUp" ? -1 : 1);
+                            if (target >= 0 && target < steps.length) {
+                              onReorderStep(index, target);
+                            }
+                            return;
+                          }
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault();
                             const rect =
@@ -359,13 +763,30 @@ export function SimpleWorkspace({
                           }
                         }}
                         className={cn(
-                          "group relative grid min-h-[52px] cursor-pointer grid-cols-[48px_minmax(0,1fr)_32px] items-center pr-4",
+                          "simple-step-row group relative grid min-h-[52px] cursor-pointer select-none grid-cols-[56px_minmax(0,1fr)_32px] items-center pr-4",
                           "border-t border-border-soft first:border-t-0",
-                          "transition-colors hover:bg-foreground/[0.025]",
+                          "hover:bg-foreground/[0.025]",
                           step.error && "bg-destructive/[0.04]",
+                          dragIndex === index && "z-20 cursor-grabbing opacity-30",
                         )}
                       >
                         <div className="relative z-[1] flex items-center justify-center self-stretch">
+                          {canDrag && (
+                            <span className="absolute left-1 top-0 flex h-full w-4">
+                              <Tooltip content={t.simpleDragStep} side="right">
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  data-drag-handle
+                                  aria-label={t.simpleDragStep}
+                                  onClick={(event) => event.stopPropagation()}
+                                  className="grid h-full w-full cursor-grab place-items-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/5 hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing group-hover:opacity-100 group-focus-within:opacity-100"
+                                >
+                                  <GripVertical className="h-3.5 w-3.5" />
+                                </button>
+                              </Tooltip>
+                            </span>
+                          )}
                           <span className="bg-card px-1.5 py-1 font-mono text-[10.5px] leading-3.5 tabular-nums text-muted-foreground">
                             {String(index + 1).padStart(2, "0")}
                           </span>
@@ -396,6 +817,34 @@ export function SimpleWorkspace({
                             </button>
                           </Tooltip>
                         </div>
+                        {canInsert && (
+                          <div className="pointer-events-none absolute bottom-[-7px] left-12 right-3 z-10 flex h-3.5 items-center gap-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+                            <span
+                              className="h-px flex-1 bg-brand-border"
+                              aria-hidden="true"
+                            />
+                            <Tooltip
+                              content={t.simpleInsertAfterStep}
+                              side="top"
+                            >
+                              <button
+                                type="button"
+                                aria-label={t.simpleInsertAfterStep}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  openMenuAt(event.currentTarget, step.id);
+                                }}
+                                className="grid h-4 w-4 flex-none place-items-center rounded-full border border-brand-border bg-card text-[12px] leading-none text-brand transition-colors hover:bg-brand-soft"
+                              >
+                                +
+                              </button>
+                            </Tooltip>
+                            <span
+                              className="h-px flex-1 bg-brand-border"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -500,11 +949,57 @@ export function SimpleWorkspace({
         open={menu.open}
         anchor={menu.anchor}
         onClose={() => setMenu({ open: false, anchor: null })}
-        onQuick={(kind, x, y) => quickAt(kind, x, y)}
+        onQuick={(kind, x, y) =>
+          quickAt(kind, x, y, menu.insertAfterStepId)
+        }
         onCommand={(command: CommandDialogType, params) =>
-          onOpenCommand({ type: command, params })
+          onOpenCommand({
+            type: command,
+            params,
+            ...(menu.insertAfterStepId
+              ? { insertAfterStepId: menu.insertAfterStepId }
+              : {}),
+          })
         }
       />
+
+      {/* Floating copy that follows the pointer while a step is dragged. */}
+      {dragGhost &&
+        steps[dragGhost.index] &&
+        (() => {
+          const ghostStep = steps[dragGhost.index];
+          const { verb, detail } = describeRow(ghostStep);
+          return (
+            <div
+              ref={ghostRef}
+              aria-hidden="true"
+              className="pointer-events-none fixed z-50 will-change-transform"
+              style={{
+                left: dragGhost.left,
+                top: dragGhost.top,
+                width: dragGhost.width,
+                height: dragGhost.height,
+              }}
+            >
+              <div className="simple-drag-ghost grid h-full min-h-[52px] grid-cols-[56px_minmax(0,1fr)_32px] items-center rounded-lg border border-border bg-card pr-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.4),0_2px_6px_rgba(0,0,0,0.08)]">
+                <div className="flex items-center justify-center self-stretch">
+                  <span className="px-1.5 py-1 font-mono text-[10.5px] leading-3.5 tabular-nums text-muted-foreground">
+                    {String(dragGhost.index + 1).padStart(2, "0")}
+                  </span>
+                </div>
+                <div className="grid min-w-0 grid-cols-[56px_minmax(0,1fr)] items-baseline gap-2 py-1">
+                  <span className="truncate text-[10.5px] font-medium leading-[22px] text-muted-foreground">
+                    {verb}
+                  </span>
+                  <span className="truncate text-[13px] leading-[22px] text-foreground">
+                    {detail || "\u00a0"}
+                  </span>
+                </div>
+                <div />
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 }

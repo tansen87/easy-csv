@@ -84,6 +84,8 @@ export interface CommandDialogState {
   stepId?: string;
   /** Step alias shown in the popover header ("command · step name"). */
   stepLabel?: string;
+  /** Simple mode: insert the new step after this id instead of appending. */
+  insertAfterStepId?: string;
 }
 
 /** Props every command parameter form receives. */
@@ -238,4 +240,6 @@ export interface QuickActionRequest {
   stepId?: string;
   /** Values the guided form should start with when editing. */
   initialDraft?: Record<string, unknown>;
+  /** Simple mode: insert the new step after this id instead of appending. */
+  insertAfterStepId?: string;
 }

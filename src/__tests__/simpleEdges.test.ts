@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { buildExecutionBranches } from "@/hooks/execution/buildBranches";
 import {
   buildSimpleEdges,
+  insertStepAfter,
   isSimpleChain,
   isSimpleChainPrefix,
+  moveStepTo,
 } from "@/modules/simple-mode/lib/simpleEdges";
 import type { PipelineStep } from "@/types/xan";
 
@@ -53,5 +55,65 @@ describe("simple-mode wiring (design 089)", () => {
 
     expect(isSimpleChain(steps, branch)).toBe(false);
     expect(isSimpleChainPrefix(steps, branch)).toBe(false);
+  });
+});
+
+describe("simple-mode step order", () => {
+  const outputStep = (id: string): PipelineStep => ({
+    id,
+    command: { id: "output", name: "output" } as PipelineStep["command"],
+    parameters: {},
+  });
+
+  it("inserts a step right after the requested step and keeps a straight chain", () => {
+    const current = [step("a"), step("b"), step("c")];
+    const inserted = insertStepAfter(current, step("x"), "a");
+
+    expect(inserted.map((s) => s.id)).toEqual(["a", "x", "b", "c"]);
+    expect(buildSimpleEdges(inserted)).toEqual([
+      { id: "e-table-node-a", source: "table-node", target: "a" },
+      { id: "e-a-x", source: "a", target: "x" },
+      { id: "e-x-b", source: "x", target: "b" },
+      { id: "e-b-c", source: "b", target: "c" },
+    ]);
+    expect(isSimpleChain(inserted, buildSimpleEdges(inserted))).toBe(true);
+  });
+
+  it("appends when the anchor is missing and pins output last", () => {
+    const current = [step("a"), step("b")];
+
+    expect(insertStepAfter(current, step("x")).map((s) => s.id)).toEqual([
+      "a",
+      "b",
+      "x",
+    ]);
+    expect(
+      insertStepAfter(current, step("x"), "missing").map((s) => s.id),
+    ).toEqual(["a", "b", "x"]);
+
+    const withOutput = [step("a"), outputStep("out"), step("b")];
+    expect(
+      insertStepAfter(withOutput, step("x"), "a").map((s) => s.id),
+    ).toEqual(["a", "x", "b", "out"]);
+  });
+
+  it("moves steps, refuses to move output and skips no-op moves", () => {
+    const current = [step("a"), step("b"), step("c")];
+
+    expect(moveStepTo(current, 0, 2).map((s) => s.id)).toEqual(["b", "c", "a"]);
+    expect(moveStepTo(current, 2, 0).map((s) => s.id)).toEqual(["c", "a", "b"]);
+    expect(moveStepTo(current, 1, 1)).toBe(current);
+    expect(moveStepTo(current, -1, 1)).toBe(current);
+    expect(moveStepTo(current, 0, 5)).toBe(current);
+
+    const withOutput = [step("a"), step("b"), outputStep("out")];
+    expect(moveStepTo(withOutput, 2, 0)).toBe(withOutput);
+    // Moving b down past output keeps output pinned, so the order is unchanged.
+    expect(moveStepTo(withOutput, 1, 2)).toBe(withOutput);
+    expect(moveStepTo(withOutput, 0, 1).map((s) => s.id)).toEqual([
+      "b",
+      "a",
+      "out",
+    ]);
   });
 });

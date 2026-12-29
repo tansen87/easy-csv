@@ -1574,6 +1574,8 @@ export interface Translations {
   simpleOpFillDesc: string;
   simpleEditStep: string;
   simpleDeleteStep: string;
+  simpleDragStep: string;
+  simpleInsertAfterStep: string;
   simpleColumnsCount: string;
   simplePreviewRows: string;
   simpleAllColumns: string;
