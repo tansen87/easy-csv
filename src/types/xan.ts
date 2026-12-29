@@ -104,6 +104,8 @@ export interface LogEntry {
   runId?: string;
   /** Backfilled from the on-disk log files on startup — read-only in the panel. */
   fromDisk?: boolean;
+  /** Run duration carried by the completion line; shown in the group header. */
+  durationMs?: number;
 }
 
 export type ExecutionHistoryStatus = "success" | "error" | "cancelled";

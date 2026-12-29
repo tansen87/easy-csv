@@ -74,11 +74,25 @@ export function relativeStamp(
   return { kind: "dateYear", year, month, day };
 }
 
-/** `"820 ms"` / `"1.4 s"`; empty string when unknown. */
+/**
+ * `"820 ms"` / `"1.4 s"` / `"1m 05s"` / `"1h 05m"`; empty string when unknown.
+ * Rolls over at 60 s to minutes and at 60 min to hours so a long run never
+ * reads as `"7300.0 s"`.
+ */
 export function formatElapsed(ms: number | undefined): string {
   if (ms === undefined || !Number.isFinite(ms) || ms < 0) return "";
   if (ms < 1000) return `${Math.round(ms)} ms`;
-  return `${(ms / 1000).toFixed(1)} s`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const totalSeconds = Math.floor(ms / 1000);
+  if (ms < 3_600_000) {
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+  }
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}h ${String(minutes).padStart(2, "0")}m`;
 }
 
 /**

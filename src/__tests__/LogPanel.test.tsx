@@ -91,6 +91,27 @@ describe("log groups (design 071, pure logic)", () => {
     expect(groups.find((g) => g.key === "app")!.label).toBe("应用");
   });
 
+  it("lifts a completion line's duration onto its run group", () => {
+    const logs = [
+      makeLog("1", "start", { tabId: "a", runId: "r1" }),
+      makeLog("2", "done", {
+        tabId: "a",
+        runId: "r1",
+        type: "success",
+        durationMs: 120,
+      }),
+    ];
+    const groups = buildLogGroups(logs, tabNames, "应用");
+    expect(groups.find((g) => g.key === "run:r1")!.durationMs).toBe(120);
+    // A group without a completion line stays undefined.
+    const loose = buildLogGroups(
+      [makeLog("3", "loose", { tabId: "a" })],
+      tabNames,
+      "应用",
+    );
+    expect(loose[0].durationMs).toBeUndefined();
+  });
+
   it("computes chip totals", () => {
     const logs = [
       makeLog("1", "a", { type: "info" }),

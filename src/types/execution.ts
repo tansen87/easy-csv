@@ -201,7 +201,7 @@ export interface RunContext {
     status: StepExecutionStatus,
   ) => void;
   /** Append a log line already tagged with this run's tab. */
-  log: (type: LogEntry["type"], message: string) => void;
+  log: (type: LogEntry["type"], message: string, durationMs?: number) => void;
 }
 
 /** Chart produced by a `chart` branch, kept per tab. */

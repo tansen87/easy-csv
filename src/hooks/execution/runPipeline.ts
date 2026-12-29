@@ -10,6 +10,7 @@ import { executeSingleBranch } from "@/hooks/execution/executeBranch";
 import { parseCsvString } from "@/utils/csv";
 import { stripStepCommand } from "@/utils/session";
 import { resolveStepPlaceholders } from "@/utils/params";
+import { formatElapsed } from "@/utils/format";
 import {
   computePipelineSnapshotHash,
   buildOutputSummary,
@@ -268,11 +269,10 @@ export async function runPipeline(
       // Completion feedback: no row counts here (071) — the execution
       // history owns the numbers, the log owns the timeline.
       const completedAt = new Date().toTimeString().slice(0, 8);
-      const seconds = ((Date.now() - runStartedAt) / 1000).toFixed(1);
-      ctx.log(
-        "success",
-        `Execution completed at ${completedAt} · ${seconds} s`,
-      );
+      const durationMs = Date.now() - runStartedAt;
+      // The duration rides on the entry and is rendered in the run-group
+      // header (next to the tab name and start time), not in the message.
+      ctx.log("success", `Execution completed at ${completedAt}`, durationMs);
       // Auto-save version on successful execution
       try {
         await deps.saveVersion(`auto-generated`);
@@ -297,7 +297,7 @@ export async function runPipeline(
     // second action (打开目录) straight to data/logs/. Cancelled runs stay
     // silent: the user pressed the button themselves.
     if (status !== "cancelled") {
-      const duration = `${(durationMs / 1000).toFixed(1)} s`;
+      const duration = formatElapsed(durationMs);
       const viewLogs = {
         label: labels.viewLogs,
         onClick: openLogs,

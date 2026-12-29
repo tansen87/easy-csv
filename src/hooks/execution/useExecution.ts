@@ -59,6 +59,7 @@ interface UseExecutionProps {
     message: string,
     tabId?: string,
     runId?: string,
+    durationMs?: number,
   ) => void;
   setTabs: Dispatch<SetStateAction<PipelineTab[]>>;
   setShowLogPanel: (value: boolean) => void;
@@ -295,8 +296,8 @@ export function useExecution({
         ),
       // Every line this run produces is tagged with its tab and run (design
       // 071 run groups).
-      log: (type, message) =>
-        addLog(type, message, session.tabId, session.runId),
+      log: (type, message, durationMs) =>
+        addLog(type, message, session.tabId, session.runId, durationMs),
     }),
     [addLog, updateRun, updateRunBranches],
   );

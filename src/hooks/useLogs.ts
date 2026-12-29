@@ -78,6 +78,7 @@ export function useLogs(getTabName?: (tabId: string) => string | undefined) {
       message: string,
       tabId?: string,
       runId?: string,
+      durationMs?: number,
     ) => {
       const newLog: LogEntry = {
         id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
@@ -86,6 +87,7 @@ export function useLogs(getTabName?: (tabId: string) => string | undefined) {
         message,
         tabId,
         runId,
+        durationMs,
       };
       setLogs((prev) => {
         const next = [...prev, newLog];

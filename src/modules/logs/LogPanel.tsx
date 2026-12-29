@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { LogEntry, PanelDockState } from "@/types/xan";
 import { useLanguage } from "@/i18n";
+import { formatElapsed } from "@/utils/format";
 import {
   APP_GROUP_KEY,
   LevelFilter,
@@ -764,8 +765,10 @@ export const LogPanel = React.memo(function LogPanel({
                           : group.label}
                       </span>
                       <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
-                        {formatLineTime(new Date(group.startedAt))} ·{" "}
-                        {group.entries.length}
+                        {formatLineTime(new Date(group.startedAt))}
+                        {group.durationMs !== undefined &&
+                          ` · ${formatElapsed(group.durationMs)}`}{" "}
+                        · {group.entries.length}
                         {t.logCountUnit ? ` ${t.logCountUnit}` : ""}
                       </span>
                       {/* Level summary as quiet mono text — colour only on

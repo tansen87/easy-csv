@@ -34,6 +34,8 @@ export interface LogRunGroup {
   /** First/last line timestamps (ms), newest-last inside the group. */
   startedAt: number;
   lastAt: number;
+  /** Run duration carried by a completion line, if the run reported one. */
+  durationMs?: number;
   counts: Record<LogLevel, number>;
   /** Worst severity across the group — drives the status dot. */
   status: "error" | "warning" | "success" | "info";
@@ -77,6 +79,7 @@ export function buildLogGroups(
     group.lastAt = Math.max(group.lastAt, log.timestamp.getTime());
     group.startedAt = Math.min(group.startedAt, log.timestamp.getTime());
     group.counts[log.type] += 1;
+    if (log.durationMs !== undefined) group.durationMs = log.durationMs;
     if (log.fromDisk) group.hasDisk = true;
     if (LEVEL_RANK[log.type] > LEVEL_RANK[group.status]) {
       group.status = log.type;

@@ -5,7 +5,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { ExecutionHistoryEntry, ExecutionHistoryStatus } from "@/types/xan";
 import { useLanguage } from "@/i18n";
-import { formatBytes } from "@/utils/format";
+import { formatBytes, formatElapsed } from "@/utils/format";
 
 interface ExecutionHistoryDialogProps {
   isOpen: boolean;
@@ -72,7 +72,7 @@ function formatStartedAt(value: string): string {
 }
 
 function formatDuration(ms: number): string {
-  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`;
+  return formatElapsed(ms);
 }
 
 /** F6: persisted execution history viewer (time/status/duration/version +
