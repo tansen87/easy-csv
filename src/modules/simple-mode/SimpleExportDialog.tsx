@@ -127,9 +127,14 @@ export function SimpleExportDialog({
           )}
 
           <div className="mt-3 flex flex-col gap-1.5">
-            <span className="text-[10.5px] font-medium text-muted-foreground">
-              {t.simpleExportPath}
-            </span>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 text-[10.5px] font-medium text-muted-foreground">
+                {t.simpleExportPath}
+              </span>
+              <span className="min-w-0 text-right text-[10px] leading-3.5 text-muted-foreground">
+                {t.simpleExportPathHint}
+              </span>
+            </div>
             <div
               className="flex h-8 items-center rounded-md border border-border bg-foreground/[0.03] px-2.5"
               aria-label={t.simpleExportPath}
@@ -138,9 +143,6 @@ export function SimpleExportDialog({
                 {exportFileName}
               </span>
             </div>
-            <span className="text-[10px] leading-3.5 text-muted-foreground">
-              {t.simpleExportPathHint}
-            </span>
           </div>
         </div>
 

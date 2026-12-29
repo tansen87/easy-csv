@@ -355,11 +355,7 @@ export const enPipeline = {
   simpleExportFormat: "File type",
   simpleExportDelimiter: "Delimiter",
   simpleExportPath: "Save location",
-  simpleExportPathHint: "Saved beside the source file with a timestamp in the name",
-  simpleChangeFile: "Change file",
-  simpleFooterOrder: "Steps run from top to bottom",
-  simpleFooterAdvanced:
-    "Switch to Advanced for branches or more commands",
+  simpleExportPathHint: "Saved beside the source file",
   simpleAllOps: "{count} operations",
   simpleOpsSearch: "Search operations",
   simpleOpsMatches: "{count} matches",

@@ -452,7 +452,6 @@ export const HomeView = React.memo(function HomeView({
             isExecuting={isExecuting || isSimpleExporting}
             onRunAndExport={onRunAndExport}
             exportDelimiter={delimiter || ","}
-            onOpenFile={onOpenFile}
             onAddQuick={handleQuickAction}
             onOpenCommand={setCommandDialog}
             onEditStep={handleSimpleEditStep}

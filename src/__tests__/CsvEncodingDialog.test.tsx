@@ -305,7 +305,7 @@ describe("CsvEncodingDialog last result", () => {
     });
     expect(container.textContent).toContain("Finished at");
     expect(container.textContent).toContain("2026-09-21");
-    expect(container.textContent).toContain("1.5 s");
+    expect(container.textContent).toContain("1 s");
     expect(container.textContent).toContain("GBK / GB2312");
     expect(container.textContent).toContain("UTF-8");
     expect(container.textContent).toContain("/tmp/prev_utf8.csv");

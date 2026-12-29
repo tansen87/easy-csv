@@ -1508,9 +1508,6 @@ export interface Translations {
   simpleExportDelimiter: string;
   simpleExportPath: string;
   simpleExportPathHint: string;
-  simpleChangeFile: string;
-  simpleFooterOrder: string;
-  simpleFooterAdvanced: string;
   simpleAllOps: string;
   simpleOpsSearch: string;
   simpleOpsMatches: string;

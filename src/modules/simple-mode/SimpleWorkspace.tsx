@@ -40,7 +40,6 @@ interface SimpleWorkspaceProps {
   ) => Promise<string | null> | void;
   /** Input delimiter, used as the initial export choice. */
   exportDelimiter?: string;
-  onOpenFile?: () => void;
   onAddQuick: (request: QuickActionRequest) => void;
   onOpenCommand: (state: CommandDialogState) => void;
   onEditStep: (step: PipelineStep, anchor?: { x: number; y: number }) => void;
@@ -116,7 +115,6 @@ export function SimpleWorkspace({
   isExecuting,
   onRunAndExport,
   exportDelimiter = ",",
-  onOpenFile,
   onAddQuick,
   onOpenCommand,
   onEditStep,
@@ -189,33 +187,58 @@ export function SimpleWorkspace({
 
   const meta = `${headers.length} ${t.simpleColumnUnit}`;
   const previewRows = Math.min(rows.length, 16);
-  const footerLeft = t.simplePreviewRows.replace(
+  const previewRowsLabel = t.simplePreviewRows.replace(
     "{count}",
     String(previewRows),
   );
 
   return (
     <div className="absolute inset-0 flex flex-col bg-canvas-bg">
-      <div className="flex min-h-0 flex-1 flex-col px-3 pb-1 pt-[78px]">
+      <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-[78px]">
         {/* File bar: one strip across both columns. It is the sheet's header;
             the two panels under it keep their own gutter, so the split stays
             visible while the top edge reads as one piece. */}
-        <header className="flex h-[40px] flex-none items-center gap-3 rounded-t-xl border border-border bg-card px-4 shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
-          <div className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-foreground">
+        <header className="flex h-[44px] flex-none items-center gap-3 rounded-t-xl border border-b-0 border-border bg-card px-4 shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 text-[10px] text-muted-foreground">
+            <span className="truncate text-[11px] font-medium text-foreground/70">
+              {t.simpleDataPreview}
+            </span>
+            <span className="h-2.5 w-px flex-none bg-border" aria-hidden="true" />
+            <span className="truncate font-mono text-[10px] tabular-nums">{meta}</span>
+            <span className="h-2.5 w-px flex-none bg-border" aria-hidden="true" />
+            <span className="truncate">{previewRowsLabel}</span>
+          </div>
+          <div className="min-w-0 max-w-[220px] shrink-0 truncate text-[13px] font-medium leading-5 text-foreground">
             {fileName}
           </div>
+          <div className="min-w-0 flex-1" />
+          {steps.length > 0 && (
+            <button
+              type="button"
+              data-simple-add-step
+              onClick={(event) => openMenuAt(event.currentTarget)}
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium text-foreground/70 transition-colors hover:bg-foreground/5 hover:text-foreground"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t.simpleAddStep}
+            </button>
+          )}
           <button
             type="button"
-            onClick={onOpenFile}
-            className="shrink-0 rounded px-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            disabled={!lastExecutable || isExecuting || !onRunAndExport}
+            onClick={() => lastExecutable && onRunAndExport && openExport()}
+            className="h-8 shrink-0 rounded-lg border border-transparent bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:border-border disabled:bg-transparent disabled:text-muted-foreground"
           >
-            {t.simpleChangeFile}
+            {t.simpleRunAndExport}
           </button>
         </header>
 
-        <div className="flex min-h-0 flex-1 gap-1">
+        {/* One sheet: preview | worksheet, then the action bar as its last row.
+            A single hairline separates the bar from the panes above it. */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-xl border border-t-0 border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
+          <div className="flex min-h-0 flex-1">
           {/* Input preview */}
-          <aside className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-b-xl border border-t-0 border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
+          <aside className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <ScrollArea
               type="auto"
               className="min-h-0 flex-1"
@@ -228,20 +251,10 @@ export function SimpleWorkspace({
                 emptyLabel={t.simpleNoData}
               />
             </ScrollArea>
-
-            <footer className="flex h-9 flex-none items-center gap-2 border-t border-border-soft px-5 text-[10px] text-muted-foreground">
-              <span className="truncate text-[11px] font-medium text-foreground/70">
-                {t.simpleDataPreview}
-              </span>
-              <span className="h-2.5 w-px flex-none bg-border" aria-hidden="true" />
-              <span className="truncate font-mono text-[10px] tabular-nums">{meta}</span>
-              <span className="h-2.5 w-px flex-none bg-border" aria-hidden="true" />
-              <span className="truncate">{footerLeft}</span>
-            </footer>
           </aside>
 
           {/* Worksheet */}
-          <section className="flex h-full min-w-[420px] max-w-[600px] flex-none basis-[46%] flex-col overflow-hidden rounded-b-xl border border-t-0 border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
+          <section className="flex min-w-[420px] max-w-[600px] flex-none basis-[46%] flex-col overflow-hidden">
             {steps.length === 0 ? (
               <ScrollArea
                 type="auto"
@@ -387,86 +400,57 @@ export function SimpleWorkspace({
               </ScrollArea>
             )}
 
-            <footer className="flex h-9 flex-none items-center gap-2 border-t border-border px-4 text-[10px] text-muted-foreground">
-              <span className="truncate">{t.simpleFooterOrder}</span>
-              {steps.length > 0 ? (
-                <button
-                  type="button"
-                  data-simple-add-step
-                  onClick={(event) => openMenuAt(event.currentTarget)}
-                  className="ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-foreground/70 transition-colors hover:bg-foreground/5 hover:text-foreground"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {t.simpleAddStep}
-                </button>
-              ) : (
-                <span className="ml-auto hidden shrink-0 md:inline">
-                  {t.simpleFooterAdvanced}
-                </span>
-              )}
-            </footer>
           </section>
+          </div>
+
+          {/* Status lives at the bottom-left of the sheet, quiet and out of the
+              way; the header keeps only file meta and the two actions. */}
+          <footer className="flex h-9 flex-none items-center gap-2 px-4 text-[11px]">
+            {isExecuting ? (
+              <div
+                role="status"
+                className="flex min-w-0 items-center gap-2 text-foreground/80"
+              >
+                <span
+                  className="relative grid h-3 w-3 flex-none place-items-center"
+                  aria-hidden="true"
+                >
+                  <span className="absolute inset-0 animate-spin rounded-full border border-warning/30 border-t-warning motion-reduce:animate-none" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+                </span>
+                <span className="truncate">
+                  {t.simpleRunning} · {steps.length} {t.simpleStepUnit} ·
+                </span>
+                <RunTimer running intervalMs={1000} className="shrink-0" />
+              </div>
+            ) : status ? (
+              <div
+                role="status"
+                className="flex min-w-0 items-center gap-2"
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 flex-none rounded-full",
+                    status.tone === "error" ? "bg-danger" : "bg-success",
+                  )}
+                  aria-hidden="true"
+                />
+                <span
+                  className={cn(
+                    "min-w-0 truncate",
+                    status.tone === "error"
+                      ? "text-danger"
+                      : "text-foreground/80",
+                  )}
+                  title={status.text}
+                >
+                  {status.text}
+                </span>
+              </div>
+            ) : null}
+          </footer>
         </div>
       </div>
-
-      {/* Action dock: the last sheet on the desk, the width of the columns
-          above it, so the run action lines up with the sheet's right edge. */}
-      <footer className="flex-none px-3 pb-3">
-        <div className="flex h-[52px] items-center gap-3 rounded-xl border border-border bg-card pl-4 pr-2.5 shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
-          {isExecuting ? (
-            <div
-              role="status"
-              className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-foreground/80"
-            >
-              <span
-                className="relative grid h-3 w-3 flex-none place-items-center"
-                aria-hidden="true"
-              >
-                <span className="absolute inset-0 animate-spin rounded-full border border-warning/30 border-t-warning motion-reduce:animate-none" />
-                <span className="h-1.5 w-1.5 rounded-full bg-warning" />
-              </span>
-              <span className="truncate">
-                {t.simpleRunning} · {steps.length} {t.simpleStepUnit} ·
-              </span>
-              <RunTimer running intervalMs={1000} className="shrink-0" />
-            </div>
-          ) : status ? (
-            <div
-              role="status"
-              className="flex min-w-0 flex-1 items-center gap-2 text-[11px]"
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 flex-none rounded-full",
-                  status.tone === "error" ? "bg-danger" : "bg-success",
-                )}
-                aria-hidden="true"
-              />
-              <span
-                className={cn(
-                  "min-w-0 truncate",
-                  status.tone === "error"
-                    ? "text-danger"
-                    : "text-foreground/80",
-                )}
-                title={status.text}
-              >
-                {status.text}
-              </span>
-            </div>
-          ) : null}
-          <div className="ml-auto flex flex-none items-center">
-            <button
-              type="button"
-              disabled={!lastExecutable || isExecuting || !onRunAndExport}
-              onClick={() => lastExecutable && onRunAndExport && openExport()}
-              className="h-8 rounded-lg border border-transparent bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:border-border disabled:bg-transparent disabled:text-muted-foreground"
-            >
-              {t.simpleRunAndExport}
-            </button>
-          </div>
-        </div>
-      </footer>
 
       {exportOpen && lastExecutable && onRunAndExport && (
         <SimpleExportDialog

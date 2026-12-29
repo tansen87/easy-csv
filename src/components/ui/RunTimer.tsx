@@ -20,23 +20,22 @@ interface RunTimerProps {
 /**
  * Live elapsed readout shown next to the primary action of the one-shot tool
  * dialogs. The button already names the state ("拆分中"), so this only reports
- * the number: `0.4 s` up to a minute, then `1:04`, then `1:04:05` past an hour.
+ * the number: whole seconds up to a minute (`11 s`), then `1 m 4 s`, then
+ * `1 h 2 m 4 s` past an hour.
  */
 export function formatRunningTime(ms: number): { value: string; unit?: string } {
-  if (ms < 60_000) {
-    return { value: (ms / 1000).toFixed(1), unit: "s" };
-  }
   const totalSeconds = Math.floor(ms / 1000);
+  if (ms < 60_000) {
+    return { value: String(totalSeconds), unit: "s" };
+  }
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   if (minutes < 60) {
-    return { value: `${minutes}:${String(seconds).padStart(2, "0")}` };
+    return { value: `${minutes} m ${seconds} s` };
   }
   const hours = Math.floor(minutes / 60);
   const remMinutes = minutes % 60;
-  return {
-    value: `${hours}:${String(remMinutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
-  };
+  return { value: `${hours} h ${remMinutes} m ${seconds} s` };
 }
 
 export function RunTimer({

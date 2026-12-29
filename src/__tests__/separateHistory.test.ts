@@ -77,13 +77,13 @@ describe("separateHistory", () => {
 describe("separateHistory formatting helpers", () => {
   it("formats elapsed durations", () => {
     expect(formatElapsed(420)).toBe("420 ms");
-    expect(formatElapsed(1500)).toBe("1.5 s");
+    expect(formatElapsed(1500)).toBe("1 s");
     expect(formatElapsed(0)).toBe("0 ms");
-    expect(formatElapsed(59_900)).toBe("59.9 s");
-    expect(formatElapsed(60_000)).toBe("1m 00s");
-    expect(formatElapsed(125_000)).toBe("2m 05s");
-    expect(formatElapsed(3_600_000)).toBe("1h 00m");
-    expect(formatElapsed(3_725_000)).toBe("1h 02m");
+    expect(formatElapsed(59_900)).toBe("59 s");
+    expect(formatElapsed(60_000)).toBe("1 m 0 s");
+    expect(formatElapsed(125_000)).toBe("2 m 5 s");
+    expect(formatElapsed(3_600_000)).toBe("1 h 0 m 0 s");
+    expect(formatElapsed(3_725_000)).toBe("1 h 2 m 5 s");
     expect(formatElapsed(undefined)).toBe("");
     expect(formatElapsed(Number.NaN)).toBe("");
   });
