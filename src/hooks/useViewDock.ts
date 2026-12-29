@@ -16,18 +16,26 @@ import type { ViewPanelId } from "@/types/viewDock";
  * opening a second panel simply covered the first. One slot means one truth —
  * `activePanel === null` is "closed", anything else is "that panel is showing".
  */
-export function useViewDock() {
+export function useViewDock(disabled = false) {
   const [activePanel, setActivePanel] = useState<ViewPanelId | null>(null);
   const [panelWidth, setPanelWidth] = useState(DOCK_WIDTH_DEFAULT);
 
   /** Clicking the panel that is already open closes the dock. */
-  const togglePanel = useCallback((id: ViewPanelId) => {
-    setActivePanel((current) => (current === id ? null : id));
-  }, []);
+  const togglePanel = useCallback(
+    (id: ViewPanelId) => {
+      if (disabled) return;
+      setActivePanel((current) => (current === id ? null : id));
+    },
+    [disabled],
+  );
 
-  const openPanel = useCallback((id: ViewPanelId) => {
-    setActivePanel(id);
-  }, []);
+  const openPanel = useCallback(
+    (id: ViewPanelId) => {
+      if (disabled) return;
+      setActivePanel(id);
+    },
+    [disabled],
+  );
 
   const closeDock = useCallback(() => setActivePanel(null), []);
 
@@ -37,6 +45,10 @@ export function useViewDock() {
 
   /** Alt+1..4 switch panels; the order comes from VIEW_PANELS. */
   useEffect(() => {
+    if (disabled) {
+      setActivePanel(null);
+      return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
         return;
@@ -48,7 +60,7 @@ export function useViewDock() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [disabled]);
 
   /** 0 when closed, so the canvas and the log drawer never reserve a dead strip. */
   const dockWidth = activePanel ? panelWidth + DOCK_RAIL_WIDTH : 0;

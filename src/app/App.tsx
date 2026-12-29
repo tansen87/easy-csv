@@ -1,4 +1,11 @@
-import { useState, useEffect, useCallback, useRef, useMemo, useLayoutEffect } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+  useLayoutEffect,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
@@ -349,7 +356,8 @@ function AppContent() {
     update();
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    if (observer && switchWrapRef.current) observer.observe(switchWrapRef.current);
+    if (observer && switchWrapRef.current)
+      observer.observe(switchWrapRef.current);
     return () => observer?.disconnect();
   }, [effectiveLanguage, viewMode]);
 
@@ -362,8 +370,13 @@ function AppContent() {
   // Selected step
   const [selectedStep, setSelectedStep] = useState<PipelineStep | null>(null);
 
+  /** Empty state: no input file and no steps; both docks stay closed. */
+  const isEmptyState =
+    !tabsHook.getCurrentTab()?.inputFile &&
+    tabsHook.getCurrentPipeline().length === 0;
+
   /** Right-hand dock: one slot, rail, width (design 076). */
-  const viewDock = useViewDock();
+  const viewDock = useViewDock(isEmptyState);
   /** One-shot tools still running; the Tools menu shows their elapsed time. */
   const toolRuns = useToolRuns();
   const [showAbout, setShowAbout] = useState(false);
@@ -662,10 +675,7 @@ function AppContent() {
       // Deleting a middle step would leave a gap in a simple-mode chain.
       // Rebuild the chain around the removed step; leave an intentionally
       // branched advanced graph alone.
-      if (
-        isSimpleMode &&
-        isLinearChain(currentPipeline, currentEdges)
-      ) {
+      if (isSimpleMode && isLinearChain(currentPipeline, currentEdges)) {
         updatedEdges = buildSimpleEdges(updatedPipeline);
       }
       pipeline.updateTabPipeline(updatedPipeline, undefined, updatedEdges);
@@ -683,10 +693,7 @@ function AppContent() {
       const currentPipeline = tabsHook.getCurrentPipeline();
       const currentTab = tabsHook.getCurrentTab();
       const currentEdges = currentTab?.edges || [];
-      if (
-        !isSimpleMode ||
-        !isLinearChain(currentPipeline, currentEdges)
-      ) {
+      if (!isSimpleMode || !isLinearChain(currentPipeline, currentEdges)) {
         return;
       }
       const nextPipeline = moveStepTo(currentPipeline, fromIndex, toIndex);
@@ -1076,13 +1083,21 @@ function AppContent() {
 
   // ── Bottom dock (design 084): 日志 first, then one tab per result branch ──
   const onToggleLogPanel = useCallback(() => {
+    if (isEmptyState) return;
     if (ui.showLogPanel && ui.bottomDockTab === "logs") {
       setShowLogPanel(false);
       return;
     }
     openLogsDock();
-  }, [ui.showLogPanel, ui.bottomDockTab, openLogsDock, setShowLogPanel]);
+  }, [
+    isEmptyState,
+    ui.showLogPanel,
+    ui.bottomDockTab,
+    openLogsDock,
+    setShowLogPanel,
+  ]);
   const onToggleResultsPanel = useCallback(() => {
+    if (isEmptyState) return;
     if (ui.showLogPanel && ui.bottomDockTab.startsWith("result")) {
       setShowLogPanel(false);
       return;
@@ -1092,6 +1107,7 @@ function AppContent() {
     setShowLogPanel(true);
     setResultsUnseen(false);
   }, [
+    isEmptyState,
     ui.showLogPanel,
     ui.bottomDockTab,
     resultPreview.length,
@@ -1099,6 +1115,11 @@ function AppContent() {
     setShowLogPanel,
     setResultsUnseen,
   ]);
+
+  // Switching into an empty tab must not leave the bottom dock open.
+  useEffect(() => {
+    if (isEmptyState) setShowLogPanel(false);
+  }, [isEmptyState, setShowLogPanel]);
 
   // The dock's tab row: 日志 is always first (design 084 feedback), results
   // follow. A stale `result:<n>` from a previous run falls back to the first
@@ -1120,9 +1141,10 @@ function AppContent() {
         ? [{ id: "runs" as BottomDockTab, label: t.runPanel, count: runCount }]
         : []),
       ...resultPreview.map((result, index) => {
-        const branchNumber = String(
-          (result.branchIndex ?? index) + 1,
-        ).padStart(2, "0");
+        const branchNumber = String((result.branchIndex ?? index) + 1).padStart(
+          2,
+          "0",
+        );
         return {
           id: `result:${index}` as BottomDockTab,
           label:
@@ -1180,12 +1202,7 @@ function AppContent() {
     if (currentRun?.state === "running" && ui.showLogPanel) {
       setBottomDockTab("runs");
     }
-  }, [
-    currentRun?.runId,
-    currentRun?.state,
-    setBottomDockTab,
-    ui.showLogPanel,
-  ]);
+  }, [currentRun?.runId, currentRun?.state, setBottomDockTab, ui.showLogPanel]);
 
   /**
    * Step state projected onto the canvas. A shared step can appear in several
@@ -1246,10 +1263,10 @@ function AppContent() {
 
   const { handleSaveIntermediateAsInput, cancelSaveIntermediate } =
     useSaveIntermediate({
-    getCurrentTab: tabsCtl.getCurrentTab,
-    resolveRunDelimiter: tabsCtl.resolveRunDelimiter,
-    showToast,
-  });
+      getCurrentTab: tabsCtl.getCurrentTab,
+      resolveRunDelimiter: tabsCtl.resolveRunDelimiter,
+      showToast,
+    });
 
   const { handleRunFromStep } = useRunFromStep({
     getCurrentTab: tabsCtl.getCurrentTab,
@@ -2244,179 +2261,181 @@ function AppContent() {
                   />
                 </div>
 
-                {!isSimpleMode && (
-                <ViewDock
-                  activePanel={viewDock.activePanel}
-                  onSelectPanel={viewDock.togglePanel}
-                  width={viewDock.panelWidth}
-                  onWidthChange={viewDock.setWidth}
-                >
-                  {viewDock.activePanel === "profile" && (
-                    <DataProfilePanel
-                      filePath={tabsHook.getCurrentTab()?.inputFile || ""}
-                      delimiter={tabsCtl.resolveRunDelimiter()}
-                      isVisible
-                      onClose={viewDock.closeDock}
-                    />
-                  )}
-                  {viewDock.activePanel === "version" && (
-                    <VersionControlPanel
-                      versions={versionsHook.getCurrentVersions()}
-                      currentVersionId={
-                        tabsHook.getCurrentTab()?.currentVersionId
-                      }
-                      currentSnapshot={currentSnapshot}
-                      onSaveVersion={handleSaveVersionAndMarkSaved}
-                      onRestoreVersion={versionsHook.restoreVersion}
-                      onDeleteVersion={versionsHook.deleteVersion}
-                      onAddTag={versionsHook.addTag}
-                      onRemoveTag={versionsHook.removeTag}
-                      onRenameVersion={versionsHook.renameVersion}
-                      onClearAllVersions={versionsHook.clearAllVersions}
-                      isSaving={versionsHook.isSavingVersion}
-                      onClose={viewDock.closeDock}
-                    />
-                  )}
-                  {viewDock.activePanel === "variables" && (
-                    <VariablePanel
-                      steps={tabsHook.getCurrentTab()?.pipeline || []}
-                      variables={tabsHook.getCurrentTab()?.variables || []}
-                      onChange={onVariablesChange}
-                      onClose={viewDock.closeDock}
-                    />
-                  )}
-                  {/* Kept mounted regardless of the active panel so the conversation state
+                {!isSimpleMode && !isEmptyState && (
+                  <ViewDock
+                    activePanel={viewDock.activePanel}
+                    onSelectPanel={viewDock.togglePanel}
+                    width={viewDock.panelWidth}
+                    onWidthChange={viewDock.setWidth}
+                  >
+                    {viewDock.activePanel === "profile" && (
+                      <DataProfilePanel
+                        filePath={tabsHook.getCurrentTab()?.inputFile || ""}
+                        delimiter={tabsCtl.resolveRunDelimiter()}
+                        isVisible
+                        onClose={viewDock.closeDock}
+                      />
+                    )}
+                    {viewDock.activePanel === "version" && (
+                      <VersionControlPanel
+                        versions={versionsHook.getCurrentVersions()}
+                        currentVersionId={
+                          tabsHook.getCurrentTab()?.currentVersionId
+                        }
+                        currentSnapshot={currentSnapshot}
+                        onSaveVersion={handleSaveVersionAndMarkSaved}
+                        onRestoreVersion={versionsHook.restoreVersion}
+                        onDeleteVersion={versionsHook.deleteVersion}
+                        onAddTag={versionsHook.addTag}
+                        onRemoveTag={versionsHook.removeTag}
+                        onRenameVersion={versionsHook.renameVersion}
+                        onClearAllVersions={versionsHook.clearAllVersions}
+                        isSaving={versionsHook.isSavingVersion}
+                        onClose={viewDock.closeDock}
+                      />
+                    )}
+                    {viewDock.activePanel === "variables" && (
+                      <VariablePanel
+                        steps={tabsHook.getCurrentTab()?.pipeline || []}
+                        variables={tabsHook.getCurrentTab()?.variables || []}
+                        onChange={onVariablesChange}
+                        onClose={viewDock.closeDock}
+                      />
+                    )}
+                    {/* Kept mounted regardless of the active panel so the conversation state
                       survives switching dock tabs. */}
-                  <AIPanel
-                    isVisible={viewDock.activePanel === "ai"}
-                    onClose={() => {
-                      viewDock.closeDock();
-                      setAiHistoryOpen(false);
-                    }}
-                    historyOpen={aiHistoryOpen}
-                    onHistoryOpenChange={setAiHistoryOpen}
-                    context={{
-                      headers: tabsHook.getCurrentTab()?.headers || [],
-                      pipelineSteps: tabsHook.getCurrentPipeline().length,
-                      inputFile: tabsHook.getCurrentTab()?.inputFile,
-                    }}
-                    onAddCommand={handleCommandClick}
-                    onAddCommands={handleCommandsClick}
-                  />
-                </ViewDock>
+                    <AIPanel
+                      isVisible={viewDock.activePanel === "ai"}
+                      onClose={() => {
+                        viewDock.closeDock();
+                        setAiHistoryOpen(false);
+                      }}
+                      historyOpen={aiHistoryOpen}
+                      onHistoryOpenChange={setAiHistoryOpen}
+                      context={{
+                        headers: tabsHook.getCurrentTab()?.headers || [],
+                        pipelineSteps: tabsHook.getCurrentPipeline().length,
+                        inputFile: tabsHook.getCurrentTab()?.inputFile,
+                      }}
+                      onAddCommand={handleCommandClick}
+                      onAddCommands={handleCommandsClick}
+                    />
+                  </ViewDock>
                 )}
               </div>
             </main>
 
-            {!isSimpleMode && (
-            <BottomDock
-              open={ui.showLogPanel}
-              activeTab={
-                dockRunsActive
-                  ? "runs"
-                  : dockResultIndex >= 0
-                    ? `result:${dockResultIndex}`
-                    : "logs"
-              }
-              onTabChange={(tab) => {
-                setBottomDockTab(tab);
-                if (tab.startsWith("result")) setResultsUnseen(false);
-              }}
-              onClose={() => ui.setShowLogPanel(false)}
-              tabs={dockTabs}
-              preferredHeight={
-                dockRunsActive
-                  ? Math.min(460, 90 + runBranches.length * 34)
-                  : dockResultIndex >= 0
-                    ? resultPanelHeight(
-                        resultPreview[dockResultIndex].rows.length,
-                      )
-                    : undefined
-              }
-              meta={
-                dockRunsActive ? (
-                  <RunMeta branches={runBranches} />
-                ) : dockResultIndex >= 0 ? (
-                  <>
-                    <ResultMeta
-                      result={resultPreview[dockResultIndex]}
-                      index={dockResultIndex}
-                    />
-                    {currentRun?.unselectedBranchCount ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleRunTab(
-                            tabsHook.selectedTabId,
-                            currentRun.unselectedBranchIndexes ?? [],
-                          )
-                        }
-                        className="shrink-0 text-[10px] font-medium text-primary transition-colors hover:text-primary/75"
-                      >
-                        {t.runRemaining}
-                      </button>
-                    ) : null}
-                  </>
-                ) : null
-              }
-              panel={
-                dockRunsActive ? (
-                  <RunPanel
-                    branches={runBranches}
-                    unselectedCount={currentRun?.unselectedBranchCount ?? 0}
-                    unselectedIndexes={currentRun?.unselectedBranchIndexes ?? []}
-                    hasResult={(branchIndex) =>
-                      resultPreview.some(
-                        (result) => result.branchIndex === branchIndex,
-                      )
-                    }
-                    onOpenResult={(branchIndex) => {
-                      const index = resultPreview.findIndex(
-                        (result) => result.branchIndex === branchIndex,
-                      );
-                      if (index < 0) return;
-                      setBottomDockTab(`result:${index}`);
-                      setResultsUnseen(false);
-                    }}
-                    onRerun={(branchIndex) =>
-                      handleRunTab(tabsHook.selectedTabId, [branchIndex])
-                    }
-                    onRunRemaining={(indexes) =>
-                      handleRunTab(tabsHook.selectedTabId, indexes)
-                    }
-                    onCancelRun={() =>
-                      void execution.cancelRun(tabsHook.selectedTabId)
-                    }
-                  />
-                ) : dockResultIndex >= 0 ? (
-                  <ResultsPanel result={resultPreview[dockResultIndex]} />
-                ) : null
-              }
-              dockState={session.panelStates.logPanel}
-              onDockChange={(patch) =>
-                session.updatePanelState("logPanel", patch)
-              }
-              rightInset={viewDock.dockWidth}
-            >
-              <LogPanel
-                embedded
-                embeddedActive={!dockRunsActive && dockResultIndex < 0}
-                logs={logs}
-                onClear={clearLogs}
-                onRemoveLog={removeLog}
-                isVisible={ui.showLogPanel}
-                onClose={() => ui.setShowLogPanel(false)}
-                onShowHistory={() => {
-                  dialogs.open("history");
-                  executionHistory.loadHistory();
+            {!isSimpleMode && !isEmptyState && (
+              <BottomDock
+                open={ui.showLogPanel}
+                activeTab={
+                  dockRunsActive
+                    ? "runs"
+                    : dockResultIndex >= 0
+                      ? `result:${dockResultIndex}`
+                      : "logs"
+                }
+                onTabChange={(tab) => {
+                  setBottomDockTab(tab);
+                  if (tab.startsWith("result")) setResultsUnseen(false);
                 }}
-                onExport={(text) => void handleExportLogs(text)}
-                onOpenLogsDir={handleOpenLogsDir}
-                onRerun={handleRerunFromLog}
-                selectedTabId={tabsHook.selectedTabId}
-                tabs={tabsHook.tabs}
-              />
-            </BottomDock>
+                onClose={() => ui.setShowLogPanel(false)}
+                tabs={dockTabs}
+                preferredHeight={
+                  dockRunsActive
+                    ? Math.min(460, 90 + runBranches.length * 34)
+                    : dockResultIndex >= 0
+                      ? resultPanelHeight(
+                          resultPreview[dockResultIndex].rows.length,
+                        )
+                      : undefined
+                }
+                meta={
+                  dockRunsActive ? (
+                    <RunMeta branches={runBranches} />
+                  ) : dockResultIndex >= 0 ? (
+                    <>
+                      <ResultMeta
+                        result={resultPreview[dockResultIndex]}
+                        index={dockResultIndex}
+                      />
+                      {currentRun?.unselectedBranchCount ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRunTab(
+                              tabsHook.selectedTabId,
+                              currentRun.unselectedBranchIndexes ?? [],
+                            )
+                          }
+                          className="shrink-0 text-[10px] font-medium text-primary transition-colors hover:text-primary/75"
+                        >
+                          {t.runRemaining}
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null
+                }
+                panel={
+                  dockRunsActive ? (
+                    <RunPanel
+                      branches={runBranches}
+                      unselectedCount={currentRun?.unselectedBranchCount ?? 0}
+                      unselectedIndexes={
+                        currentRun?.unselectedBranchIndexes ?? []
+                      }
+                      hasResult={(branchIndex) =>
+                        resultPreview.some(
+                          (result) => result.branchIndex === branchIndex,
+                        )
+                      }
+                      onOpenResult={(branchIndex) => {
+                        const index = resultPreview.findIndex(
+                          (result) => result.branchIndex === branchIndex,
+                        );
+                        if (index < 0) return;
+                        setBottomDockTab(`result:${index}`);
+                        setResultsUnseen(false);
+                      }}
+                      onRerun={(branchIndex) =>
+                        handleRunTab(tabsHook.selectedTabId, [branchIndex])
+                      }
+                      onRunRemaining={(indexes) =>
+                        handleRunTab(tabsHook.selectedTabId, indexes)
+                      }
+                      onCancelRun={() =>
+                        void execution.cancelRun(tabsHook.selectedTabId)
+                      }
+                    />
+                  ) : dockResultIndex >= 0 ? (
+                    <ResultsPanel result={resultPreview[dockResultIndex]} />
+                  ) : null
+                }
+                dockState={session.panelStates.logPanel}
+                onDockChange={(patch) =>
+                  session.updatePanelState("logPanel", patch)
+                }
+                rightInset={viewDock.dockWidth}
+              >
+                <LogPanel
+                  embedded
+                  embeddedActive={!dockRunsActive && dockResultIndex < 0}
+                  logs={logs}
+                  onClear={clearLogs}
+                  onRemoveLog={removeLog}
+                  isVisible={ui.showLogPanel}
+                  onClose={() => ui.setShowLogPanel(false)}
+                  onShowHistory={() => {
+                    dialogs.open("history");
+                    executionHistory.loadHistory();
+                  }}
+                  onExport={(text) => void handleExportLogs(text)}
+                  onOpenLogsDir={handleOpenLogsDir}
+                  onRerun={handleRerunFromLog}
+                  selectedTabId={tabsHook.selectedTabId}
+                  tabs={tabsHook.tabs}
+                />
+              </BottomDock>
             )}
 
             <ExecutionHistoryDialog
