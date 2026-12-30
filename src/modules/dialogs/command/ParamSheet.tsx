@@ -45,7 +45,6 @@ export function ParamSheet({
   onStepUpdate,
   setCommandDialog,
   headers = [],
-  sourceTable,
   bodyMaxHeight = "calc(80vh - 104px)",
 }: CommandFormProps) {
   const { t, effectiveLanguage } = useLanguage();
@@ -330,7 +329,6 @@ export function ParamSheet({
                       headersLabel={t.paramHeaders}
                       columnPlaceholder={t.paramPlaceholder}
                       description={description(activeParam)}
-                      sourceTable={sourceTable}
                       fieldKind={activeField?.kind}
                       fieldJoin={activeField?.join}
                       folderLabel={
@@ -478,11 +476,11 @@ export function ParamSheet({
 }
 
 /**
- * Commands that keep a hand-written form because the sheet cannot express them:
- * file pickers (batch-*, cat, scrape), table pickers (duckdb) and the two panel
- * editors (chart, plot), plus `run`. Everything else is driven by the sheet.
+ * Commands that keep their own dialog/body because the sheet cannot express
+ * them: the deep-link launcher (`run`) and the dedicated SQL editor (`duckdb`,
+ * design 096). Everything else is driven by the sheet.
  */
-const BESPOKE_FORMS: ReadonlySet<string> = new Set(["run"]);
+const BESPOKE_FORMS: ReadonlySet<string> = new Set(["run", "duckdb"]);
 
 export function usesParamSheet(type: string): boolean {
   return !BESPOKE_FORMS.has(type);

@@ -12,7 +12,6 @@ import { PathField } from "@/modules/dialogs/command/fields/PathField";
 import { PathListField } from "@/modules/dialogs/command/fields/PathListField";
 import { LinesField } from "@/modules/dialogs/command/fields/LinesField";
 import { ExpressionEditor } from "@/components/expression/ExpressionEditor";
-import { DuckdbEditor } from "@/components/expression/DuckdbEditor";
 
 interface ParamControlProps {
   /** Owning command, so option labels can be resolved per command. */
@@ -36,8 +35,6 @@ interface ParamControlProps {
   fieldJoin?: string;
   /** Folder picker label; omitted means files only. */
   folderLabel?: string;
-  /** Selected table of a `.duckdb` input, for the SQL editor's templates. */
-  sourceTable?: string;
   pickFileLabel?: string;
   pickFolderLabel?: string;
   addFileLabel?: string;
@@ -66,7 +63,6 @@ export function ParamControl({
   fieldKind,
   fieldJoin,
   folderLabel,
-  sourceTable,
   pickFileLabel = "",
   pickFolderLabel = "",
   addFileLabel = "",
@@ -108,19 +104,6 @@ export function ParamControl({
         countLabel={fileCountLabel}
         join={fieldJoin}
         folderLabel={folderLabel}
-      />
-    );
-  }
-
-  if (fieldKind === "sql") {
-    return (
-      <DuckdbEditor
-        value={String(value ?? "")}
-        onChange={(next) => onChange(next)}
-        columns={headers}
-        placeholder={description}
-        sourceTable={sourceTable}
-        autoFocus
       />
     );
   }

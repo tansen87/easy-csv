@@ -1142,6 +1142,27 @@ export interface Translations {
   duckdbSuggestionKindColumn: string;
   duckdbSuggestionKindTable: string;
   duckdbSuggestionNoMatch: string;
+  duckdbInsertTemplate: string;
+  duckdbSqlQuery: string;
+  duckdbColumns: string;
+  duckdbColumnsHint: string;
+  duckdbNoColumns: string;
+  duckdbFormat: string;
+  duckdbExpand: string;
+  duckdbCollapse: string;
+  duckdbFindPlaceholder: string;
+  duckdbFindNoMatch: string;
+  duckdbReplacePlaceholder: string;
+  duckdbReplace: string;
+  duckdbReplaceAll: string;
+  duckdbInputHint: string;
+  duckdbPrecheckQuote: string;
+  duckdbPrecheckParen: string;
+  duckdbPrecheckComment: string;
+  duckdbTemplateGroupBasic: string;
+  duckdbTemplateGroupAggregate: string;
+  duckdbTemplateGroupWindow: string;
+  duckdbTemplateGroupJoin: string;
   // xan expression editor (map)
   mapExpression: string;
   mapOptions: string;

@@ -87,7 +87,6 @@ export type ParamFieldKind =
   | "path"
   | "path-list"
   | "code"
-  | "sql"
   | "lines";
 
 /**
@@ -110,7 +109,6 @@ export interface ParamField {
 
 const FIELD_KINDS: Record<string, ParamField> = {
   "map.expression": { kind: "code" },
-  "duckdb.sql": { kind: "sql" },
   "cat.inputs": { kind: "path-list" },
   "scrape.evaluate-file": { kind: "path" },
 };
@@ -161,13 +159,6 @@ export function isExpressionEditorParam(
   return paramFieldKind(commandId, paramName) === "code";
 }
 
-/** The SQL editor is the duckdb command's whole interface. */
-export function isSqlEditorParam(
-  commandId: string,
-  paramName: string,
-): boolean {
-  return paramFieldKind(commandId, paramName) === "sql";
-}
 
 interface Label {
   zh: string;

@@ -86,10 +86,13 @@ const PopoverDragContext = createContext<
 export function CommandDialog(props: CommandDialogProps) {
   if (!props.commandDialog) return null;
   const { commandDialog } = props;
+  const isDuckdb = commandDialog.type === "duckdb";
   return (
     <CommandPopover
       anchorStepId={commandDialog.stepId}
       stepMoveApiRef={props.stepMoveApiRef}
+      width={isDuckdb ? 560 : POPOVER_WIDTH}
+      maxHeightLimit={isDuckdb ? 640 : POPOVER_MAX_HEIGHT}
     >
       <CommandDialogSurface {...props} commandDialog={commandDialog} />
     </CommandPopover>
@@ -99,10 +102,14 @@ export function CommandDialog(props: CommandDialogProps) {
 function CommandPopover({
   anchorStepId,
   stepMoveApiRef,
+  width: widthLimit = POPOVER_WIDTH,
+  maxHeightLimit = POPOVER_MAX_HEIGHT,
   children,
 }: {
   anchorStepId?: string;
   stepMoveApiRef?: CommandDialogProps["stepMoveApiRef"];
+  width?: number;
+  maxHeightLimit?: number;
   children: ReactNode;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -276,10 +283,10 @@ function CommandPopover({
 
   const maxHeight = Math.max(
     200,
-    Math.min(POPOVER_MAX_HEIGHT, host.height - EDGE_MARGIN * 2),
+    Math.min(maxHeightLimit, host.height - EDGE_MARGIN * 2),
   );
   const availableWidth = Math.max(0, host.width - EDGE_MARGIN * 2);
-  const width = Math.min(POPOVER_WIDTH, availableWidth || POPOVER_WIDTH);
+  const width = Math.min(widthLimit, availableWidth || widthLimit);
 
   // Flow coordinates → canvas pixels, pure arithmetic. The card's own box wins
   // over the node's nominal size, so both gaps are measured from the same edge
@@ -407,16 +414,14 @@ function CommandDialogSurface({
               </Button>
             </Tooltip>
           )}
-          <Tooltip content={t.close}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t.close}
-              onClick={() => setCommandDialog(null)}
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          </Tooltip>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t.close}
+            onClick={() => setCommandDialog(null)}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
 

@@ -13,7 +13,6 @@ import { CompleteForm } from "./forms/complete";
 import { CountForm } from "./forms/count";
 import { DedupForm } from "./forms/dedup";
 import { DropForm } from "./forms/drop";
-import { DuckDBForm } from "./forms/duckdb";
 import { EnumForm } from "./forms/enum";
 import { EvalForm } from "./forms/eval";
 import { ExplodeForm } from "./forms/explode";
@@ -61,9 +60,8 @@ import { UnpivotForm } from "./forms/unpivot";
 import { ViewForm } from "./forms/view";
 import { WindowForm } from "./forms/window";
 
-export const COMMAND_FORMS: Record<
-  CommandDialogType,
-  ComponentType<CommandFormProps>
+export const COMMAND_FORMS: Partial<
+  Record<CommandDialogType, ComponentType<CommandFormProps>>
 > = {
   // Explore & visualize
   count: CountForm,
@@ -147,7 +145,7 @@ export const COMMAND_FORMS: Record<
 
   // Plugins
   pinyin: PinyinForm,
-  duckdb: DuckDBForm,
+  // duckdb uses its own dedicated dialog (design 096)
 };
 
 export { getParameterDescription } from "@/modules/dialogs/command/lib/parameterDescriptions";

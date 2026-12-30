@@ -171,12 +171,11 @@ describe("usesParamSheet", () => {
     // Third batch: the path fields unlocked these three.
     expect(usesParamSheet("cat")).toBe(true);
     expect(usesParamSheet("scrape")).toBe(true);
-    // Fourth batch: the SQL editor.
-    expect(usesParamSheet("duckdb")).toBe(true);
   });
 
-  it("leaves the pickers and panel editors on their own forms", () => {
+  it("leaves the bespoke dialogs on their own forms", () => {
     expect(usesParamSheet("run")).toBe(false);
+    expect(usesParamSheet("duckdb")).toBe(false);
   });
 });
 
@@ -218,24 +217,12 @@ describe("ParamSheet · path fields", () => {
   });
 });
 
-describe("ParamSheet · duckdb", () => {
-  it("opens the SQL editor as the whole interface", () => {
-    renderSheet({ type: "duckdb", params: {} });
-
-    // `duckdb --sql` is required, so it auto-opens; the sheet must give it the
-    // DuckDB editor (highlighted textarea), not a one-line input.
-    const editor = screen.getByRole("textbox");
-    expect(editor.tagName).toBe("TEXTAREA");
-    expect(screen.getByText("必填 0 / 1")).toBeInTheDocument();
-  });
-});
-
 describe("ParamSheet · native commands", () => {
   it("drops the xan prefix and the copy button", () => {
-    renderSheet({ type: "duckdb", params: {} });
+    renderSheet({ type: "chart", params: {} });
 
     expect(screen.queryByText(/^xan /)).not.toBeInTheDocument();
-    expect(screen.getByText("duckdb")).toBeInTheDocument();
+    expect(screen.getByText("chart")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /复制命令/ }),
     ).not.toBeInTheDocument();

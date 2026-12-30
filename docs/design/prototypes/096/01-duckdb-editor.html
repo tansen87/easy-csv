@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 096-01 · DuckDB SQL 编辑器优化</title>
+<style>
+  :root{
+    --font:"Inter","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+
+    --stage:#f4f2ee;
+    --bg:#fff;
+    --fg:oklch(0.145 0 0);
+    --card:#fff;
+    --popover:#fff;
+    --muted:oklch(0.97 0 0);
+    --muted-fg:oklch(0.52 0 0);
+    --muted-fg-2:oklch(0.68 0 0);
+    --border:oklch(0.922 0 0);
+    --border-soft:oklch(0.2 0.01 80 / 8%);
+
+    --brand:oklch(0.42 0.055 250);
+    --brand-fg:oklch(0.985 0 0);
+    --brand-soft:color-mix(in oklab,var(--brand) 9%,transparent);
+    --brand-border:color-mix(in oklab,var(--brand) 40%,transparent);
+
+    --syn-keyword:oklch(0.48 0.14 310);
+    --syn-function:oklch(0.5 0.11 245);
+    --syn-string:oklch(0.5 0.1 145);
+    --syn-number:oklch(0.55 0.12 60);
+    --syn-column:oklch(0.52 0.1 78);
+    --syn-comment:oklch(0.55 0.01 250);
+
+    --success:oklch(0.52 0.09 150);
+    --warning:oklch(0.55 0.1 72);
+    --danger:oklch(0.577 0.245 27.325);
+
+    --canvas-bg:oklch(0.965 0.006 85);
+    --chrome:color-mix(in oklab,var(--fg) 3.5%,var(--canvas-bg));
+    --dot:oklch(0.2 0.01 80 / 16%);
+    --veil:oklch(0.2 0.02 80 / 20%);
+    --shadow-win:0 18px 46px -30px oklch(0.2 0.02 80 / 30%),0 2px 6px oklch(0.2 0.02 80 / 6%);
+    --shadow-pop:0 10px 28px -14px oklch(0.2 0.02 80 / 30%),0 1px 3px oklch(0.2 0.02 80 / 6%);
+  }
+  body.dark{
+    --stage:oklch(0.115 0.004 85);
+    --bg:oklch(0.185 0.004 85);
+    --fg:oklch(0.96 0.002 85);
+    --card:oklch(0.235 0.004 85);
+    --popover:oklch(0.26 0.004 85);
+    --muted:oklch(0.30 0.004 85);
+    --muted-fg:oklch(0.735 0.004 85);
+    --muted-fg-2:oklch(0.56 0.004 85);
+    --border:oklch(1 0 0 / 10%);
+    --border-soft:oklch(0.96 0.005 85 / 9%);
+    --brand:oklch(0.78 0.045 245);
+    --brand-fg:oklch(0.205 0 0);
+    --brand-soft:color-mix(in oklab,var(--brand) 12%,transparent);
+    --brand-border:color-mix(in oklab,var(--brand) 46%,transparent);
+    --syn-keyword:oklch(0.78 0.12 310);
+    --syn-function:oklch(0.78 0.09 245);
+    --syn-string:oklch(0.78 0.11 145);
+    --syn-number:oklch(0.78 0.12 60);
+    --syn-column:oklch(0.8 0.1 80);
+    --syn-comment:oklch(0.62 0.01 250);
+    --danger:oklch(0.704 0.191 22.216);
+    --canvas-bg:oklch(0.205 0.006 85);
+    --chrome:color-mix(in oklab,var(--fg) 4%,var(--canvas-bg));
+    --dot:oklch(0.96 0.005 85 / 12%);
+    --veil:oklch(0 0 0 / 38%);
+    --shadow-win:0 20px 50px -22px oklch(0 0 0 / 62%);
+    --shadow-pop:inset 0 0 0 1px oklch(1 0 0 / 6%),0 10px 26px -14px oklch(0 0 0 / 66%);
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--stage);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.6;
+    -webkit-font-smoothing:antialiased;transition:background-color .16s ease,color .16s ease;
+  }
+  code{font-family:var(--mono);font-size:.92em;color:var(--fg);
+       background:color-mix(in oklab,var(--muted) 75%,transparent);padding:1px 4px;border-radius:3px}
+
+  .page{max-width:1200px;margin:0 auto;padding:46px 0 96px}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  .doc-head{padding-bottom:24px;border-bottom:1px solid color-mix(in oklab,var(--fg) 16%,transparent)}
+  .eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.02em;color:var(--muted-fg);margin-bottom:7px}
+  h1{margin:0 0 8px;font-size:27px;font-weight:500;line-height:1.28;letter-spacing:-.01em}
+  .lede{margin:0;max-width:860px;font-size:13.5px;color:var(--muted-fg)}
+  .decision{display:block;margin:16px 0 0;padding:8px 12px;border-left:2px solid var(--brand);
+            background:var(--brand-soft);font-size:12.5px;max-width:900px}
+  .decision b{font-weight:500}
+
+  .direction{display:grid;grid-template-columns:repeat(5,1fr);margin-top:24px;
+             border:1px solid var(--border);border-radius:10px;background:var(--card);overflow:hidden}
+  .direction div{padding:11px 14px;border-right:1px solid var(--border-soft)}
+  .direction div:last-child{border-right:0}
+  .direction dt{font-family:var(--mono);font-size:10px;color:var(--muted-fg-2);margin-bottom:4px}
+  .direction dd{margin:0;font-size:11.5px;line-height:1.55}
+
+  .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:24px;padding:12px 0;
+       border-bottom:1px solid var(--border)}
+  .bar-lab{font-family:var(--mono);font-size:10.5px;color:var(--muted-fg);white-space:nowrap}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:7px;background:var(--bg);overflow:hidden}
+  .seg button{height:27px;padding:0 11px;border:0;background:transparent;color:var(--muted-fg);
+              font-family:var(--font);font-size:11.5px;cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--brand-soft);color:var(--brand);font-weight:500}
+  .ghost{height:27px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--bg);
+         color:var(--muted-fg);font-family:var(--font);font-size:11.5px;cursor:pointer}
+  .ghost:hover{color:var(--fg);background:var(--muted)}
+  .bar-hint{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted-fg-2)}
+
+  .cap{display:flex;align-items:baseline;gap:10px;padding:26px 0 10px;
+       font-family:var(--mono);font-size:10.5px;color:var(--muted-fg)}
+  .cap b{font-family:var(--font);font-size:11.5px;font-weight:500;color:var(--fg)}
+  .cap span:last-child{color:var(--muted-fg-2)}
+
+  /* 应用窗口语境 */
+  .win{position:relative;width:1200px;height:700px;overflow:hidden;
+       border:1px solid var(--border);border-radius:8px;background:var(--bg);box-shadow:var(--shadow-win)}
+  .chrome{height:36px;display:flex;align-items:center;padding-left:16px;gap:18px;
+          background:var(--chrome);box-shadow:inset 0 -1px 0 color-mix(in oklab,var(--brand) 20%,transparent)}
+  .brand{font-size:12.5px;font-weight:500}
+  .menus{display:flex;gap:2px}
+  .mb{height:26px;display:flex;align-items:center;padding:0 10px;border-radius:6px;
+      font-size:11.5px;font-weight:500;color:var(--brand)}
+  .canvas{position:absolute;left:0;right:0;top:36px;bottom:0;background-color:var(--canvas-bg);
+          background-image:radial-gradient(var(--dot) 1px,transparent 1px);background-size:22px 22px;background-position:11px 11px}
+  .veil{position:absolute;inset:0;background:var(--veil)}
+  .ghost-node{position:absolute;background:var(--card);border:1px solid var(--border);border-radius:6px;opacity:.5}
+  .g1{left:70px;top:112px;width:280px;height:136px}
+  .g2{left:430px;top:150px;width:190px;height:78px}
+  .g3{left:760px;top:98px;width:320px;height:154px}
+
+  /* CommandDialog 外壳 */
+  .dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+       width:720px;background:var(--card);border:1px solid var(--border);border-radius:10px;
+       box-shadow:var(--shadow-win);overflow:visible}
+  .dlg-head{height:50px;display:flex;align-items:center;gap:10px;padding:0 18px;
+            border-bottom:1px solid var(--border)}
+  .dlg-title{font-size:14px;font-weight:500}
+  .dlg-cmd{font-family:var(--mono);font-size:10.5px;color:var(--muted-fg)}
+  .dlg-x{margin-left:auto;width:28px;height:28px;display:grid;place-items:center;
+         border-radius:6px;color:var(--muted-fg)}
+  .dlg-x svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+  .dlg-body{padding:14px 18px 16px}
+  .field-label{font-size:13px;font-weight:500;margin-bottom:8px}
+
+  /* 工具栏 */
+  .toolbar{position:relative;display:flex;align-items:center;gap:6px;margin-bottom:8px}
+  .tool{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 9px;border:1px solid var(--border);
+        border-radius:6px;background:var(--card);color:var(--muted-fg);font-family:var(--font);
+        font-size:11.5px;cursor:pointer;white-space:nowrap}
+  .tool:hover{background:var(--muted);color:var(--fg)}
+  .tool svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .tool-ico{padding:0 7px}
+  .toolbar .grow{flex:1}
+
+  /* 编辑器 */
+  .editor-shell{position:relative;border:1px solid var(--border);border-radius:7px;background:var(--bg);
+                box-shadow:0 0 0 2px color-mix(in oklab,var(--brand) 18%,transparent)}
+  .editor-grid{position:relative;display:grid;grid-template-columns:38px minmax(0,1fr);height:310px;overflow:hidden;border-radius:6px}
+  .gutter{padding:10px 0;border-right:1px solid var(--border-soft);background:color-mix(in oklab,var(--muted) 32%,var(--bg));
+          font-family:var(--mono);font-size:11px;line-height:24px;text-align:right;color:var(--muted-fg-2);user-select:none}
+  .gutter div{padding-right:9px;height:24px}
+  .gutter .on{color:var(--fg);background:color-mix(in oklab,var(--muted) 62%,var(--bg))}
+  .code-area{position:relative;min-width:0;overflow:hidden}
+  .active-line{position:absolute;left:0;right:0;top:calc(10px + 24px * 6);height:24px;
+               background:color-mix(in oklab,var(--brand) 4.5%,transparent);pointer-events:none}
+  .code{margin:0;padding:10px 12px;font-family:var(--mono);font-size:13.5px;line-height:24px;
+        white-space:pre;color:var(--fg)}
+  .code .line{display:block;height:24px}
+  .k{color:var(--syn-keyword)}
+  .f{color:var(--syn-function)}
+  .s{color:var(--syn-string)}
+  .n{color:var(--syn-number)}
+  .c{color:var(--syn-column)}
+  .cm{color:var(--syn-comment)}
+  .op{color:var(--muted-fg)}
+  .qid{color:var(--syn-column)}
+  .caret{display:inline-block;width:1.5px;height:17px;margin-bottom:-3px;background:var(--fg);vertical-align:baseline}
+
+  /* 状态行 */
+  .statusbar{display:flex;align-items:center;gap:12px;min-height:28px;padding-top:7px;
+             font-family:var(--mono);font-size:10.5px;color:var(--muted-fg-2)}
+  .statusbar .sep{width:1px;height:11px;background:var(--border)}
+  .statusbar .grow{flex:1}
+  .statusbar .hint{color:var(--muted-fg)}
+
+  /* 补全卡 */
+  .suggest{display:none;position:absolute;left:152px;top:118px;width:420px;z-index:5;
+           background:var(--popover);border:1px solid var(--border);border-radius:8px;
+           box-shadow:var(--shadow-pop);overflow:hidden}
+  body[data-mode="suggest"] .suggest{display:block}
+  .pop-list{padding:4px}
+  .row{position:relative;display:grid;grid-template-columns:24px 1fr auto;align-items:center;column-gap:10px;
+       height:28px;padding:0 8px;border-radius:4px}
+  .row.on{background:var(--brand-soft)}
+  .row.on::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--brand)}
+  .tcode{font-family:var(--mono);font-size:10.5px;color:var(--muted-fg-2)}
+  .row.on .tcode{color:var(--brand)}
+  .nm{font-family:var(--mono);font-size:13px;font-weight:500;white-space:nowrap}
+  .nm em{font-style:normal;color:var(--brand)}
+  .sig{font-family:var(--mono);font-size:11.5px;color:var(--muted-fg);white-space:nowrap}
+  .pop-foot{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:1px solid var(--border-soft);
+            font-size:11.5px;color:var(--muted-fg)}
+  .pop-foot .txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pop-foot .txt b{font-weight:500;color:var(--fg)}
+  .keys{display:flex;align-items:center;gap:4px;flex:none}
+  .kc{font-family:var(--mono);font-size:10.5px;line-height:18px;padding:0 5px;border:1px solid var(--border);
+      border-radius:4px;color:var(--muted-fg);background:var(--card)}
+
+  /* 模板菜单 */
+  .tpl-menu{display:none;position:absolute;left:0;top:34px;z-index:8;width:230px;padding:5px;
+            background:var(--popover);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow-pop)}
+  body[data-mode="templates"] .tpl-menu{display:block}
+  .menu-lab{font-family:var(--mono);font-size:9.5px;color:var(--muted-fg-2);padding:6px 8px 3px}
+  .menu-item{display:flex;align-items:center;justify-content:space-between;width:100%;height:28px;padding:0 8px;
+             border:0;border-radius:4px;background:transparent;color:var(--fg);font-family:var(--font);
+             font-size:12px;cursor:pointer;text-align:left}
+  .menu-item:hover{background:var(--muted)}
+  .menu-item span{font-family:var(--mono);font-size:10px;color:var(--muted-fg-2)}
+
+  /* 列弹层 */
+  .cols-pop{display:none;flex-direction:column;position:absolute;left:106px;top:34px;z-index:8;width:228px;
+            background:var(--popover);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow-pop);overflow:hidden}
+  body[data-mode="columns"] .cols-pop{display:flex}
+  .cols-search{height:34px;display:flex;align-items:center;gap:6px;padding:0 9px;border-bottom:1px solid var(--border-soft);
+               font-size:11.5px;color:var(--muted-fg)}
+  .cols-search input{width:100%;border:0;outline:0;background:transparent;color:var(--fg);font:inherit}
+  .cols-list{padding:4px}
+  .col-item{display:flex;align-items:center;gap:7px;width:100%;height:28px;padding:0 8px;border:0;border-radius:4px;
+            background:transparent;color:var(--fg);font-family:var(--mono);font-size:12px;cursor:pointer;text-align:left}
+  .col-item:hover{background:var(--muted)}
+  .col-item .tag{font-family:var(--mono);font-size:9.5px;color:var(--muted-fg-2);margin-left:auto}
+  .cols-foot{display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-top:1px solid var(--border-soft);
+             font-size:10.5px;color:var(--muted-fg-2)}
+
+  /* 预检错误 */
+  .diagnostic{display:none;align-items:flex-start;gap:8px;margin-top:8px;padding:7px 9px;border-radius:6px;
+              background:color-mix(in oklab,var(--danger) 7%,transparent);border:1px solid color-mix(in oklab,var(--danger) 24%,transparent);
+              color:var(--danger);font-size:11.5px;line-height:1.5}
+  body[data-mode="error"] .diagnostic{display:flex}
+  body[data-mode="error"] .line-error{background:color-mix(in oklab,var(--danger) 10%,transparent)}
+  body[data-mode="error"] .gutter .line-8{color:var(--danger);background:color-mix(in oklab,var(--danger) 10%,transparent)}
+  .diagnostic svg{width:14px;height:14px;flex:none;margin-top:1px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .diagnostic b{font-weight:500}
+
+  .dlg-foot{height:54px;display:flex;align-items:center;justify-content:flex-end;gap:8px;
+            padding:0 18px;border-top:1px solid var(--border)}
+  .dbtn{height:31px;padding:0 13px;border-radius:7px;display:inline-flex;align-items:center;gap:5px;
+        font-size:12.5px;font-weight:500;color:var(--fg);border:1px solid transparent}
+  .dbtn-primary{background:var(--brand);color:var(--brand-fg)}
+  .dbtn-ghost{border-color:var(--border);background:transparent}
+
+  /* 下方说明 */
+  .subhead{display:flex;align-items:baseline;gap:10px;margin:36px 0 12px;font-family:var(--mono);
+           font-size:10.5px;color:var(--muted-fg)}
+  .subhead b{font-family:var(--font);font-size:11.5px;font-weight:500;color:var(--fg)}
+  .spec{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:10px;
+        background:var(--card);overflow:hidden}
+  .spec div{padding:11px 14px;border-right:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft)}
+  .spec div:nth-child(4n){border-right:0}
+  .spec div:nth-last-child(-n+4){border-bottom:0}
+  .spec dt{font-family:var(--mono);font-size:10px;color:var(--muted-fg-2);margin-bottom:4px}
+  .spec dd{margin:0;font-size:11.5px;line-height:1.5}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:14px}
+  .card{border:1px solid var(--border);border-radius:10px;background:var(--card);padding:14px 16px}
+  .card h3{margin:0 0 8px;font-size:12.5px;font-weight:500}
+  .card p{margin:0 0 8px;font-size:11.5px;line-height:1.65;color:var(--muted-fg)}
+  .card p:last-child{margin-bottom:0}
+  .card b{font-weight:500;color:var(--fg)}
+  .phase{display:grid;grid-template-columns:44px 1fr;gap:12px;padding:9px 0;border-top:1px solid var(--border-soft);font-size:11.5px}
+  .phase:first-of-type{border-top:0}
+  .phase .p{font-family:var(--mono);font-size:10px;color:var(--brand);font-weight:600;padding-top:2px}
+  .phase .t b{font-weight:500;color:var(--fg)}
+  .phase .t span{color:var(--muted-fg)}
+
+  .notes{display:grid;grid-template-columns:1fr 1fr;gap:8px 32px;margin-top:22px}
+  .notes h3{grid-column:1/-1;margin:0 0 4px;font-size:12px;font-weight:500}
+  .notes p{margin:0 0 8px;font-size:11.5px;line-height:1.7;color:var(--muted-fg)}
+  .notes p b{font-weight:500;color:var(--fg)}
+</style>
+</head>
+<body data-mode="edit">
+<div class="page">
+
+  <header class="doc-head">
+    <div class="eyebrow">096-01 · DuckDB SQL 编辑器优化</div>
+    <h1>DuckDB SQL 编辑器 —— 先把「写得对」做好，再让「写得顺」</h1>
+    <p class="lede">现有编辑器已经有高亮、补全和模板，但高亮 token、IME/光标、撤销、模板插入位置仍不稳定；编辑体验也缺行号、缩进、列清单和错误提示。本原型按 <b>P0 正确性 → P1 编辑体验 → P2 校验预览</b> 分层呈现，保留 051 的贴词补全卡与现有暖色账本风格。</p>
+    <span class="decision"><b>方向：</b>颜色只服务 SQL token；工具退到工具栏与状态行；补全/列/模板/错误都在编辑器局部出现，不新增整块面板。</span>
+  </header>
+
+  <dl class="direction">
+    <div><dt>产品</dt><dd>给数据分析/清洗用户写 DuckDB SQL 的桌面内嵌编辑器。</dd></div>
+    <div><dt>性格</dt><dd>精确、安静、像账本页边的一张索引卡。</dd></div>
+    <div><dt>世界</dt><dd>账本纸面与索引卡：暖底、发丝线、等宽字。</dd></div>
+    <div><dt>两个瞬间</dt><dd>① 贴词浮起的补全卡 ② 列清单/错误在编辑器局部出现。</dd></div>
+    <div><dt>签名</dt><dd>细行号槽 + 底部 <span class="mono">Ln / Col</span> 状态读数。</dd></div>
+  </dl>
+
+  <div class="bar">
+    <span class="bar-lab">状态</span>
+    <div class="seg" role="group" aria-label="切换编辑器状态">
+      <button type="button" class="mode-btn" data-mode-btn="edit" aria-pressed="true">编辑态</button>
+      <button type="button" class="mode-btn" data-mode-btn="suggest" aria-pressed="false">补全态</button>
+      <button type="button" class="mode-btn" data-mode-btn="columns" aria-pressed="false">列清单</button>
+      <button type="button" class="mode-btn" data-mode-btn="templates" aria-pressed="false">模板</button>
+      <button type="button" class="mode-btn" data-mode-btn="error" aria-pressed="false">预检错误</button>
+    </div>
+    <button type="button" class="ghost" id="themeBtn">切换到深色</button>
+    <span class="bar-hint">可点击切换 · 补全与列条目可点击插入</span>
+  </div>
+
+  <div class="cap"><span>01</span><b>改后 · DuckDB SQL 命令对话框</b><span>工具栏 / 行号 / 当前行 / 补全 / 列清单 / 预检</span></div>
+
+  <div class="win">
+    <div class="chrome">
+      <span class="brand">Easy Csv</span>
+      <div class="menus"><span class="mb">文件</span><span class="mb">查看</span><span class="mb">工具</span><span class="mb">帮助</span></div>
+    </div>
+    <div class="canvas">
+      <div class="ghost-node g1"></div>
+      <div class="ghost-node g2"></div>
+      <div class="ghost-node g3"></div>
+    </div>
+    <div class="veil"></div>
+
+    <div class="dlg">
+      <div class="dlg-head">
+        <span class="dlg-title">DuckDB SQL</span>
+        <span class="dlg-cmd">duckdb</span>
+        <span class="dlg-x"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+      </div>
+
+      <div class="dlg-body">
+        <div class="field-label">SQL 查询</div>
+
+        <div class="toolbar">
+          <button type="button" class="tool" id="tplBtn">
+            <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M9 9v10"/></svg>
+            插入模板
+            <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <button type="button" class="tool" id="colsBtn">
+            <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9 5v14M15 5v14"/></svg>
+            列 <span class="mono">(5)</span>
+          </button>
+          <div class="grow"></div>
+          <button type="button" class="tool" id="formatBtn">
+            <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></svg>
+            格式化
+          </button>
+          <button type="button" class="tool tool-ico" aria-label="展开编辑器" title="展开编辑器">
+            <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+          </button>
+
+          <!-- 模板下拉 -->
+          <div class="tpl-menu" role="menu">
+            <div class="menu-lab">基础</div>
+            <button type="button" class="menu-item tpl-item" data-name="SELECT *">SELECT * <span>query</span></button>
+            <button type="button" class="menu-item tpl-item" data-name="WHERE">WHERE <span>filter</span></button>
+            <div class="menu-lab">聚合</div>
+            <button type="button" class="menu-item tpl-item" data-name="GROUP BY">GROUP BY <span>group</span></button>
+            <button type="button" class="menu-item tpl-item" data-name="PIVOT">PIVOT <span>summarize</span></button>
+            <div class="menu-lab">窗口 / 关联</div>
+            <button type="button" class="menu-item tpl-item" data-name="WINDOW">WINDOW <span>window</span></button>
+            <button type="button" class="menu-item tpl-item" data-name="JOIN">JOIN <span>join</span></button>
+            <button type="button" class="menu-item tpl-item" data-name="CTE">CTE <span>with</span></button>
+          </div>
+
+          <!-- 列清单弹层 -->
+          <div class="cols-pop">
+            <label class="cols-search">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+              <input type="text" placeholder="搜索列名" aria-label="搜索列名" />
+            </label>
+            <div class="cols-list">
+              <button type="button" class="col-item" data-col="order_id">order_id <span class="tag">col</span></button>
+              <button type="button" class="col-item" data-col="region">region <span class="tag">col</span></button>
+              <button type="button" class="col-item" data-col="status">status <span class="tag">col</span></button>
+              <button type="button" class="col-item" data-col="amount">amount <span class="tag">col</span></button>
+              <button type="button" class="col-item" data-col="created_at">created_at <span class="tag">col</span></button>
+            </div>
+            <div class="cols-foot">点击插入到光标位置 · <span class="mono">input</span> 的字段</div>
+          </div>
+        </div>
+
+        <div class="editor-shell">
+          <div class="editor-grid">
+            <div class="gutter" aria-hidden="true">
+              <div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div>
+              <div class="on">7</div><div class="line-8">8</div><div>9</div><div>10</div><div>11</div><div>12</div>
+            </div>
+            <div class="code-area">
+              <div class="active-line"></div>
+              <pre class="code"><span class="line"><span class="cm">-- 最近 30 天订单</span></span><span class="line"><span class="k">SELECT</span></span><span class="line">  o.<span class="qid">"地区"</span> <span class="k">AS</span> region,</span><span class="line">  <span class="f">count</span>(*) <span class="k">AS</span> orders,</span><span class="line">  <span class="f">round</span>(<span class="f">avg</span>(o.amount), <span class="n">2</span>) <span class="k">AS</span> avg_amount,</span><span class="line">  <span class="s">'it''s ready'</span> <span class="k">AS</span> note</span><span class="line"><span class="k">FROM</span> <span class="c">input</span> <span class="k">AS</span> o<span class="caret"></span></span><span class="line"><span class="k">WHERE</span> o.status <span class="op">=</span> <span class="s">'paid'</span></span><span class="line">  <span class="k">AND</span> o.amount <span class="op">&gt;=</span> <span class="n">100</span></span><span class="line"><span class="k">GROUP BY</span> o.region</span><span class="line"><span class="k">ORDER BY</span> orders <span class="k">DESC</span></span><span class="line"><span class="k">LIMIT</span> <span class="n">500</span><span class="op">;</span></span></pre>
+
+              <!-- 补全卡 -->
+              <div class="suggest" role="listbox" aria-label="SQL 补全">
+                <div class="pop-list">
+                  <div class="row on" role="option" aria-selected="true">
+                    <span class="tcode">col</span><span class="nm"><em>re</em>gion</span><span class="sig">text</span>
+                  </div>
+                  <div class="row" role="option" aria-selected="false">
+                    <span class="tcode">col</span><span class="nm"><em>re</em>gion_code</span><span class="sig">varchar</span>
+                  </div>
+                  <div class="row" role="option" aria-selected="false">
+                    <span class="tcode">col</span><span class="nm"><em>re</em>fund_amount</span><span class="sig">double</span>
+                  </div>
+                  <div class="row" role="option" aria-selected="false">
+                    <span class="tcode">fn</span><span class="nm"><em>re</em>place(a, b, c)</span><span class="sig">string</span>
+                  </div>
+                  <div class="row" role="option" aria-selected="false">
+                    <span class="tcode">fn</span><span class="nm"><em>re</em>gexp_matches(str, pat)</span><span class="sig">bool</span>
+                  </div>
+                </div>
+                <div class="pop-foot">
+                  <span class="txt"><b>Column</b> · 当前输入 input 的字段（已按上下文排序）</span>
+                  <span class="keys"><span class="kc">↑↓</span><span class="kc">Tab / Enter</span><span class="kc">Esc</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="diagnostic">
+          <svg viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg>
+          <span><b>第 8 行：字符串未闭合。</b> 请检查单引号是否成对；这不影响继续编辑，运行前会再次校验。</span>
+        </div>
+
+        <div class="statusbar">
+          <span id="posReadout">Ln 7, Col 12</span>
+          <span class="sep"></span>
+          <span class="hint" id="statusHint"><span class="mono">input</span> = 当前输入 · <span class="mono">src.&lt;table&gt;</span> = DuckDB 源表</span>
+          <span class="grow"></span>
+          <span>DuckDB</span>
+          <span class="sep"></span>
+          <span>UTF-8</span>
+        </div>
+      </div>
+
+      <div class="dlg-foot">
+        <span class="dbtn dbtn-ghost">取消</span>
+        <span class="dbtn dbtn-primary">添加</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="subhead"><span>02</span><b>设计规格</b><span>与现有 CommandDialog / 051 补全卡共用 token</span></div>
+  <dl class="spec">
+    <div><dt>对话框宽度</dt><dd>保持现有命令面板宽度；工具栏只占一行，窄窗口不换行。</dd></div>
+    <div><dt>编辑器高度</dt><dd>常规 240–400px 自动增高；展开切换至 min(70vh, 520px)。</dd></div>
+    <div><dt>行号槽</dt><dd>36px 宽、等宽 11px、24px 行高，与代码行严格对齐。</dd></div>
+    <div><dt>状态行</dt><dd>28px，高亮行 <span class="mono">Ln / Col</span>，右侧方言与编码。</dd></div>
+    <div><dt>补全卡</dt><dd>沿用 051：宽 420、最多 6 行、贴词定位、键帽底栏。</dd></div>
+    <div><dt>列弹层</dt><dd>228px 宽、顶部搜索、最多 6 行可见、点击插入光标。</dd></div>
+    <div><dt>模板菜单</dt><dd>230px 宽，按基础 / 聚合 / 窗口 / 关联分组。</dd></div>
+    <div><dt>错误提示</dt><dd>编辑器下方一行浅 danger 条；对应行号槽同步标红。</dd></div>
+  </dl>
+
+  <div class="subhead"><span>03</span><b>分层计划</b><span>先稳定编辑，再增强体验，最后接校验预览</span></div>
+  <div class="grid2">
+    <div class="card">
+      <h3>P0 · 正确性与稳定性</h3>
+      <div class="phase"><span class="p">01</span><span class="t"><b>高亮器修正</b> <span>数字与运算符分离；`''` 转义、双引号标识符、dollar string、函数名空格、已知列名。</span></span></div>
+      <div class="phase"><span class="p">02</span><span class="t"><b>IME 与撤销</b> <span>组合输入不抢光标；仅程序化插入时恢复选区；Enter/Tab 走可撤销路径。</span></span></div>
+      <div class="phase"><span class="p">03</span><span class="t"><b>补全上下文</b> <span>字符串/注释内不弹；支持选区替换；`input.` 只提示列；Tab/Enter 接受。</span></span></div>
+      <div class="phase"><span class="p">04</span><span class="t"><b>模板按光标插入</b> <span>不再追加到文末；自动补换行；插入后定位光标。</span></span></div>
+    </div>
+    <div class="card">
+      <h3>P1 · 编辑体验 / P2 · 校验</h3>
+      <div class="phase"><span class="p">P1</span><span class="t"><b>基础编辑</b> <span>自动缩进、括号/引号配对、多行 Tab、Ctrl+/ 注释、Ctrl+F 查找、当前行与括号匹配。</span></span></div>
+      <div class="phase"><span class="p">P1</span><span class="t"><b>工具栏与列清单</b> <span>模板分组菜单、列清单搜索/插入、格式化、展开/收起、底部状态行。</span></span></div>
+      <div class="phase"><span class="p">P1</span><span class="t"><b>补全体验</b> <span>模糊匹配与上下文加权；listbox/option/aria 属性补齐。</span></span></div>
+      <div class="phase"><span class="p">P2</span><span class="t"><b>预检 / 校验 / 性能</b> <span>未闭合引号括号提示、后端错误行定位、校验/预览、复用 caret mirror。</span></span></div>
+    </div>
+  </div>
+
+  <div class="subhead"><span>04</span><b>交互规则</b><span>键盘优先，弹层不挡代码</span></div>
+  <div class="grid2">
+    <div class="card">
+      <h3>补全与弹出层</h3>
+      <p><b>↑↓</b> 移动选中；<b>Tab / Enter</b> 接受；<b>Shift+Enter</b> 换行；<b>Esc</b> 先关弹层再交外层对话框。</p>
+      <p>字符串、注释内部不出现补全；无匹配仅在词长 ≥ 2 时显示一行提示。</p>
+      <p>补全卡、列弹层、模板菜单同时只存在一个；点编辑器其他位置关闭当前弹层。</p>
+    </div>
+    <div class="card">
+      <h3>编辑与预检</h3>
+      <p>Enter 继承上一行缩进；Tab 无补全时缩进 2 空格；多行选区整体缩进/反缩进。</p>
+      <p>自动配对 ()、''、""；已有闭合符时输入闭合符直接跳过。</p>
+      <p>前端预检只提示不阻塞：未闭合引号/括号在状态行上方出现一行说明，并标记对应行号。</p>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h3>原型与文档</h3>
+    <p><b>设计文档：</b><code>docs/design/documents/096_duckdb-editor-optimization.md</code>。记录现状审计、P0/P1/P2 规则、改动文件与测试清单。</p>
+    <p><b>实现边界：</b>不引入 Monaco / CodeMirror；不改 SQL 执行协议；P0/P1 不新增后端命令。</p>
+    <p><b>待确认：</b>Enter 是否接受补全（本稿采用 Tab / Enter 均接受，Shift+Enter 换行）；列面板是否固定按钮（本稿保留 <code>列 (n)</code>）。</p>
+    <p><b>手工 QA：</b>Windows 中文输入法、长 SQL 滚动、暗色主题、窄窗口工具栏、补全翻转与键盘走查。</p>
+  </div>
+</div>
+
+<script>
+  const modeButtons = document.querySelectorAll("[data-mode-btn]");
+  const statusHint = document.getElementById("statusHint");
+  const posReadout = document.getElementById("posReadout");
+  const defaultHint = '<span class="mono">input</span> = 当前输入 · <span class="mono">src.&lt;table&gt;</span> = DuckDB 源表';
+
+  function setMode(mode) {
+    document.body.dataset.mode = mode;
+    modeButtons.forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.modeBtn === mode));
+    });
+    if (mode === "suggest") {
+      posReadout.textContent = "Ln 7, Col 7";
+      statusHint.innerHTML = defaultHint;
+    } else if (mode === "error") {
+      posReadout.textContent = "Ln 8, Col 1";
+      statusHint.innerHTML = defaultHint;
+    } else if (mode === "columns") {
+      statusHint.innerHTML = "列清单 · 点击列名插入到当前光标";
+    } else if (mode === "templates") {
+      statusHint.innerHTML = "模板按用途分组 · 点击插入到当前光标";
+    } else {
+      posReadout.textContent = "Ln 7, Col 12";
+      statusHint.innerHTML = defaultHint;
+    }
+  }
+
+  modeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.modeBtn));
+  });
+
+  const themeBtn = document.getElementById("themeBtn");
+  themeBtn.addEventListener("click", () => {
+    const dark = document.body.classList.toggle("dark");
+    themeBtn.textContent = dark ? "切换到浅色" : "切换到深色";
+  });
+
+  document.getElementById("tplBtn").addEventListener("click", () => {
+    setMode(document.body.dataset.mode === "templates" ? "edit" : "templates");
+  });
+
+  document.getElementById("colsBtn").addEventListener("click", () => {
+    setMode(document.body.dataset.mode === "columns" ? "edit" : "columns");
+  });
+
+  document.getElementById("formatBtn").addEventListener("click", () => {
+    setMode("edit");
+    statusHint.innerHTML = "已格式化 SQL（原型演示）";
+  });
+
+  document.querySelectorAll(".col-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const name = btn.dataset.col;
+      setMode("edit");
+      statusHint.innerHTML = "已插入列 <span class=\"mono\">" + name + "</span> 到光标位置（原型演示）";
+    });
+  });
+
+  document.querySelectorAll(".tpl-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const name = btn.dataset.name;
+      setMode("edit");
+      statusHint.innerHTML = "已插入模板 <span class=\"mono\">" + name + "</span> 到光标位置（原型演示）";
+    });
+  });
+</script>
+</body>
+</html>

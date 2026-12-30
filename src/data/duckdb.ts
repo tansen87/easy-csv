@@ -311,11 +311,14 @@ export const duckdbTableFunctions = [
   },
 ];
 
+export type DuckdbTemplateGroup = "basic" | "aggregate" | "window" | "join";
+
 /** Quick-insert template snippets shown above the editor. */
 export interface DuckdbTemplate {
   key: string;
   label: string;
   sql: string;
+  group: DuckdbTemplateGroup;
 }
 
 export const duckdbTemplates: DuckdbTemplate[] = [
@@ -323,6 +326,7 @@ export const duckdbTemplates: DuckdbTemplate[] = [
     key: "select-all",
     label: "SELECT *",
     sql: "SELECT * FROM input LIMIT 100;",
+    group: "basic",
   },
   {
     // `table_name` is substituted with the tab's selected `.duckdb` table;
@@ -330,36 +334,43 @@ export const duckdbTemplates: DuckdbTemplate[] = [
     key: "duckdb-table",
     label: "DuckDB TABLE",
     sql: "SELECT * FROM src.table_name LIMIT 100;",
+    group: "basic",
   },
   {
     key: "groupby",
     label: "GROUP BY",
     sql: "SELECT\n  column1,\n  count(*) AS n\nFROM input\nGROUP BY column1\nORDER BY n DESC;",
+    group: "aggregate",
   },
   {
     key: "filter",
     label: "WHERE",
     sql: "SELECT *\nFROM input\nWHERE column1 IS NOT NULL AND column2 > 0;",
+    group: "basic",
   },
   {
     key: "join",
     label: "JOIN",
     sql: "SELECT input.*, lookup.*\nFROM input\nJOIN read_csv_auto('C:/path/to/other.csv', header = true)\n  AS lookup ON input.key = lookup.key;",
+    group: "join",
   },
   {
     key: "window",
     label: "WINDOW",
     sql: "SELECT\n  column1,\n  row_number() OVER (PARTITION BY column2 ORDER BY column3) AS rn\nFROM input;",
+    group: "window",
   },
   {
     key: "pivot",
     label: "PIVOT",
     sql: "PIVOT input\nON category\nUSING sum(value)\nGROUP BY grouping_column;",
+    group: "aggregate",
   },
   {
     key: "cte",
     label: "CTE",
     sql: "WITH filtered AS (\n  SELECT * FROM input WHERE column1 IS NOT NULL\n)\nSELECT column1, count(*) AS n FROM filtered\nGROUP BY column1;",
+    group: "join",
   },
 ];
 
