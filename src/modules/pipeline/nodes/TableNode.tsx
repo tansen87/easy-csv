@@ -1,6 +1,7 @@
 import React, { useCallback, useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Handle, Position } from "reactflow";
-import { X, Lock } from "lucide-react";
+import { X, Lock, Maximize2, Minimize2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
 import { DelimiterModeSelect } from "@/components/ui/DelimiterModeSelect";
@@ -9,27 +10,24 @@ import { useLanguage } from "@/i18n";
 import { DelimiterMode, DelimiterSource, TabularFormat } from "@/types/xan";
 import { delimiterLabel } from "@/utils/separateHistory";
 
+const PREVIEW_ROW_LIMIT = 100;
+
 export interface TableNodeData {
   headers: string[];
   rows: string[][];
   columnWidths: Record<number, number>;
-  /** Basename of the input file, shown in the footer. */
   fileName?: string;
   onContextMenu: (col: number, x: number, y: number) => void;
   onRename: (col: number, newName: string) => void;
   onSave: () => void;
   onDelete?: () => void;
-  /** Delimiter the file was read with, and how it was resolved. */
   delimiter?: string;
   delimiterMode?: DelimiterMode;
   delimiterSource?: DelimiterSource;
   delimiterConfidence?: "high" | "low" | "none";
   onDelimiterChange?: (mode: DelimiterMode) => void;
-  /** Input file format; non-CSV inputs show a read-only badge instead. */
   inputFormat?: TabularFormat;
-  /** Chosen table when the input is a `.duckdb` file. */
   sourceTable?: string;
-  /** Canvas lock: hides delete/save affordances. */
   locked?: boolean;
 }
 
@@ -63,6 +61,7 @@ export function TableNode({
   const [editValue, setEditValue] = useState("");
   const [showSaveButton, setShowSaveButton] = useState(false);
   const [delimiterOpen, setDelimiterOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Delimiter badge: a compact readout that opens the shared delimiter control
@@ -88,6 +87,7 @@ export function TableNode({
   }, []);
 
   useEffect(() => {
+    if (fullscreen) return;
     const viewport = scrollContainerRef.current?.closest(
       "[data-radix-scroll-area-viewport]",
     ) as HTMLElement | null;
@@ -100,7 +100,18 @@ export function TableNode({
     };
     viewport.addEventListener("wheel", onWheel, { passive: false });
     return () => viewport.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [fullscreen]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && editingCol === null) {
+        setFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fullscreen, editingCol]);
 
   const handleTableMouseDown = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -173,71 +184,81 @@ export function TableNode({
     }
   };
 
-  return (
+  const renderCard = (isFullscreen: boolean) => (
     <Card
-      className={`w-[500px] overflow-hidden transition-all duration-200 ${
-        selected
-          ? "border-[var(--canvas-ink)] shadow-sm ring-2 ring-[var(--canvas-ink-soft)]"
-          : "border-border/60 hover:border-primary/30"
-      }`}
+      role={isFullscreen ? "dialog" : undefined}
+      aria-label={isFullscreen ? "Input Data" : undefined}
+      className={
+        isFullscreen
+          ? "fixed inset-x-0 bottom-0 top-9 z-floating flex w-auto flex-col overflow-hidden rounded-none border-x-0 border-b-0 shadow-lg"
+          : `w-[500px] overflow-hidden transition-all duration-200 ${
+              selected
+                ? "border-[var(--canvas-ink)] shadow-sm ring-2 ring-[var(--canvas-ink-soft)]"
+                : "border-border/60 hover:border-primary/30"
+            }`
+      }
     >
       {/* TableNode 的双向 Handle */}
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="table-right-source"
-        className="opacity-0"
-        style={{ opacity: 0, pointerEvents: "none" }}
-      />
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="table-left-target"
-        className="opacity-0"
-        style={{ opacity: 0, pointerEvents: "none" }}
-      />
-      <Handle
-        type="source"
-        position={Position.Left}
-        id="table-left-source"
-        className="opacity-0"
-        style={{ opacity: 0, pointerEvents: "none" }}
-      />
-      <Handle
-        type="target"
-        position={Position.Right}
-        id="table-right-target"
-        className="opacity-0"
-        style={{ opacity: 0, pointerEvents: "none" }}
-      />
-      <Handle
-        type="source"
-        position={Position.Top}
-        id="table-top-source"
-        className="opacity-0"
-        style={{ opacity: 0, pointerEvents: "none" }}
-      />
-      <Handle
-        type="target"
-        position={Position.Top}
-        id="table-top-target"
-        className="opacity-0"
-        style={{ opacity: 0, pointerEvents: "none" }}
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="table-bottom-source"
-        className="opacity-0"
-        style={{ opacity: 0, pointerEvents: "none" }}
-      />
-      <Handle
-        type="target"
-        position={Position.Bottom}
-        id="table-bottom-target"
-        className="opacity-0"
-        style={{ opacity: 0, pointerEvents: "none" }}
-      />
+      {!isFullscreen && (
+        <>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="table-right-source"
+            className="opacity-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          />
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="table-left-target"
+            className="opacity-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          />
+          <Handle
+            type="source"
+            position={Position.Left}
+            id="table-left-source"
+            className="opacity-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          />
+          <Handle
+            type="target"
+            position={Position.Right}
+            id="table-right-target"
+            className="opacity-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          />
+          <Handle
+            type="source"
+            position={Position.Top}
+            id="table-top-source"
+            className="opacity-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          />
+          <Handle
+            type="target"
+            position={Position.Top}
+            id="table-top-target"
+            className="opacity-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          />
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id="table-bottom-source"
+            className="opacity-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          />
+          <Handle
+            type="target"
+            position={Position.Bottom}
+            id="table-bottom-target"
+            className="opacity-0"
+            style={{ opacity: 0, pointerEvents: "none" }}
+          />
+        </>
+      )}
       <div className="table-node-header px-2 py-1 bg-muted/50 flex items-center gap-2">
         <span className="font-semibold text-sm">Input Data</span>
         <div className="flex-1 nodrag nowheel">
@@ -297,9 +318,23 @@ export function TableNode({
             )}
           </div>
         )}
+        <button
+          type="button"
+          onClick={() => setFullscreen((value) => !value)}
+          aria-label={isFullscreen ? t.exitFullscreen : t.fullscreen}
+          aria-pressed={isFullscreen}
+          className="nodrag w-5 h-5 rounded-md flex items-center justify-center hover:bg-primary/10 transition-colors"
+        >
+          {isFullscreen ? (
+            <Minimize2 className="h-3 w-3" />
+          ) : (
+            <Maximize2 className="h-3 w-3" />
+          )}
+        </button>
         {!locked && (
           <button
             onClick={() => onDelete?.()}
+            aria-label={t.close}
             className="nodrag w-5 h-5 rounded-md flex items-center justify-center hover:bg-primary/10 transition-colors"
           >
             <X className="h-3 w-3" />
@@ -307,14 +342,21 @@ export function TableNode({
         )}
       </div>
       <ScrollArea
-        className="nodrag nowheel cursor-default"
+        className={
+          isFullscreen
+            ? "nodrag nowheel min-h-0 flex-1"
+            : "nodrag nowheel cursor-default"
+        }
         style={{ cursor: "default" }}
         onWheel={handleWheel}
         onMouseDown={handleTableMouseDown}
         onMouseMove={handleTableMouseMove}
         onMouseUp={handleTableMouseUp}
       >
-        <div className="min-w-max h-41" ref={scrollContainerRef}>
+        <div
+          className={isFullscreen ? "min-w-max" : "min-w-max h-41"}
+          ref={scrollContainerRef}
+        >
           <table className="border-collapse">
             <colgroup>
               {headers.map((_, colIndex) => (
@@ -355,7 +397,7 @@ export function TableNode({
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, 5).map((row, rowIndex) => (
+              {(isFullscreen ? rows : rows.slice(0, PREVIEW_ROW_LIMIT)).map((row, rowIndex) => (
                 <tr key={rowIndex} className="hover:bg-muted/20">
                   {headers.map((_, colIndex) => (
                     <td
@@ -402,14 +444,19 @@ export function TableNode({
           </div>
         ) : (
           <>
-            <span
-              className="min-w-0 truncate font-mono text-[11px] text-muted-foreground"
-            >
+            <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
               {fileName || "-"}
             </span>
             <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
               {t.inputRowsCols
-                .replace("{rows}", String(Math.min(rows.length, 5)))
+                .replace(
+                  "{rows}",
+                  String(
+                    isFullscreen
+                      ? rows.length
+                      : Math.min(rows.length, PREVIEW_ROW_LIMIT),
+                  ),
+                )
                 .replace("{cols}", String(headers.length))}
             </span>
           </>
@@ -417,4 +464,9 @@ export function TableNode({
       </div>
     </Card>
   );
+
+  if (fullscreen) {
+    return createPortal(renderCard(true), document.body);
+  }
+  return renderCard(false);
 }
