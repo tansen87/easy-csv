@@ -157,7 +157,7 @@ export const HelpDialog: React.FC<HelpDialogProps> = ({
       onContextMenu={(e) => e.preventDefault()}
     >
       <div
-        className="flex h-[min(700px,88vh)] w-[min(960px,calc(100vw-32px))] flex-col overflow-hidden rounded-[10px] border border-border bg-card shadow-xl"
+        className="flex h-[min(700px,88vh)] w-[min(960px,calc(100vw-32px))] flex-col overflow-hidden rounded-[10px] border border-border bg-canvas-bg shadow-xl"
         role="dialog"
         aria-modal="true"
         tabIndex={-1}

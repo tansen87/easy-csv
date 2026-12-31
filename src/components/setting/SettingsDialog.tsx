@@ -266,7 +266,7 @@ export function SettingsDialog({
         aria-modal="true"
         aria-label={t.settings}
         tabIndex={-1}
-        className="relative flex h-[min(680px,86vh)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-border bg-muted shadow-xl outline-none dark:bg-background"
+        className="relative flex h-[min(680px,86vh)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-border bg-canvas-bg shadow-xl outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* No divider and no tinted strip: the window's own grey is the header's

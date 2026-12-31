@@ -1013,17 +1013,17 @@ export function SimpleWorkspace({
                   {t.simpleCancelRun}
                 </button>
               )}
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={!exportedPath || !onOpenExportFolder}
-                onClick={() => {
-                  if (exportedPath) onOpenExportFolder?.(exportedPath);
-                }}
-                className="-mr-2 h-6 px-2 text-[10.5px]"
-              >
-                {t.simpleOpenExportFolder}
-              </Button>
+              {exportedPath && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={!onOpenExportFolder}
+                  onClick={() => onOpenExportFolder?.(exportedPath)}
+                  className="-mr-2 h-6 px-2 text-[10.5px]"
+                >
+                  {t.simpleOpenExportFolder}
+                </Button>
+              )}
             </div>
           </footer>
         </div>

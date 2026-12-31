@@ -277,8 +277,9 @@ describe("SimpleWorkspace (design 089)", () => {
       </LanguageProvider>,
     );
 
-    const openFolder = screen.getByRole("button", { name: "打开导出文件夹" });
-    expect(openFolder).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "打开导出文件夹" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "运行 / 导出" }));
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", {
@@ -287,6 +288,7 @@ describe("SimpleWorkspace (design 089)", () => {
     );
 
     expect(await screen.findByText("导出到 C:\\out.csv")).toBeInTheDocument();
+    const openFolder = screen.getByRole("button", { name: "打开导出文件夹" });
     expect(openFolder).toBeEnabled();
     fireEvent.click(openFolder);
     expect(onOpenExportFolder).toHaveBeenCalledWith("C:\\out.csv");

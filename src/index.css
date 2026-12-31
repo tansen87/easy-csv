@@ -100,7 +100,8 @@
   --syntax-operator: oklch(0.5 0.08 200);
   --syntax-column: oklch(0.52 0.1 78);
   --syntax-comment: oklch(0.55 0.01 250);
-  /* Empty state only: quiet ledger rules. */
+  /* Empty state only: quiet ledger rules. Paper surfaces follow the canvas tone. */
+  --paper: var(--canvas-bg);
   --paper-rule: oklch(0.2 0.01 80 / 8%);
   --empty-warn: oklch(0.55 0.1 72);
   --empty-ink: var(--brand);
@@ -229,7 +230,8 @@
   --syntax-operator: oklch(0.76 0.08 200);
   --syntax-column: oklch(0.8 0.1 80);
   --syntax-comment: oklch(0.62 0.01 250);
-  /* Empty state only - dark: quiet ledger rules. */
+  /* Empty state only - dark: quiet ledger rules. Paper surfaces follow the canvas tone. */
+  --paper: var(--canvas-bg);
   --paper-rule: oklch(0.96 0.005 85 / 9%);
   --empty-warn: oklch(0.78 0.11 75);
   --empty-ink: var(--brand);
@@ -440,6 +442,7 @@
   --color-syntax-operator: var(--syntax-operator);
   --color-syntax-column: var(--syntax-column);
   --color-syntax-comment: var(--syntax-comment);
+  --color-paper: var(--paper);
   --color-paper-rule: var(--paper-rule);
   --color-empty-warn: var(--empty-warn);
   --color-empty-ink: var(--empty-ink);
