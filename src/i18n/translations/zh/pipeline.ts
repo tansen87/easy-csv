@@ -347,7 +347,7 @@ export const zhPipeline = {
   simpleOpsSearch: "搜索操作",
   simpleOpsMatches: "命中 {count}",
   simpleOpsNoMatch: "没有匹配的操作",
-  simpleMoreOps: "需要更多操作时, 切到「流程」",
+  simpleMoreOps: "更多操作, 点击左上方「Easy Csv」切换",
   simpleRead: "已读取",
   simpleDone: "已执行",
   simpleRunning: "运行中",

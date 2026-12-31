@@ -358,7 +358,7 @@ export const enPipeline = {
   simpleOpsSearch: "Search operations",
   simpleOpsMatches: "{count} matches",
   simpleOpsNoMatch: "No matching operations",
-  simpleMoreOps: "Need more operations? Switch to Flow",
+  simpleMoreOps: "More operations: click Easy Csv in the top-left to switch",
   simpleRead: "Read",
   simpleDone: "Executed",
   simpleRunning: "Running",
