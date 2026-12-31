@@ -2,7 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { LanguageProvider } from "@/i18n";
 import { translations } from "@/i18n/translations";
-import { EmptyState, type RecentFile } from "@/modules/data-preview/EmptyState";
+import {
+  EmptyState,
+  type EmptyStateTasks,
+  type RecentFile,
+  type RecentFlow,
+} from "@/modules/data-preview/EmptyState";
 
 const t = translations.en;
 
@@ -12,7 +17,12 @@ const RECENT_FILES: RecentFile[] = Array.from({ length: 6 }, (_, index) => ({
   openedAt: `2026-11-0${index + 1} 14:32:00`,
 }));
 
-function renderEmptyState(recentFiles: RecentFile[] = []) {
+function renderEmptyState(
+  recentFiles: RecentFile[] = [],
+  tasks: EmptyStateTasks = {},
+  recentFlows: RecentFlow[] = [],
+  onOpenFlow = vi.fn(),
+) {
   const onOpenFile = vi.fn();
   const onImportPipeline = vi.fn();
   const onLoadDemo = vi.fn();
@@ -28,6 +38,9 @@ function renderEmptyState(recentFiles: RecentFile[] = []) {
         onOpenUrl={onOpenUrl}
         recentFiles={recentFiles}
         onOpenRecentFile={onOpenRecentFile}
+        recentFlows={recentFlows}
+        onOpenFlow={onOpenFlow}
+        tasks={tasks}
       />
     </LanguageProvider>,
   );
@@ -39,24 +52,24 @@ function renderEmptyState(recentFiles: RecentFile[] = []) {
     onLoadDemo,
     onOpenUrl,
     onOpenRecentFile,
+    onOpenFlow,
   };
 }
 
-describe("EmptyState", () => {
-  it("renders the product copy and exactly two main actions", () => {
+describe("EmptyState (design 097 §5.2)", () => {
+  it("leads with the drop zone and the two primary actions", () => {
     renderEmptyState();
 
     expect(screen.getByText(t.emptyTitle)).toBeTruthy();
     expect(screen.getByText(t.emptySubtitle)).toBeTruthy();
-    expect(screen.getByText(t.emptyFormats)).toBeTruthy();
-
+    expect(screen.getByText(t.emptyDropHint)).toBeTruthy();
     expect(screen.getByRole("button", { name: t.openFile })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: t.onboardingSeeExample }),
     ).toBeTruthy();
   });
 
-  it("wires the four entry points to their callbacks", () => {
+  it("wires open, sample, import and GitHub entries", () => {
     const handlers = renderEmptyState();
 
     fireEvent.click(screen.getByRole("button", { name: t.openFile }));
@@ -76,19 +89,35 @@ describe("EmptyState", () => {
     );
   });
 
-  it("shows the sample table and its pipeline strip", () => {
+  it("renders only task cards that have a real handler and calls them", () => {
+    const mergeCsv = vi.fn();
+    const diffCsv = vi.fn();
+    renderEmptyState([], { mergeCsv, diffCsv });
+
+    expect(screen.getByRole("button", { name: new RegExp(t.emptyTaskMerge) }))
+      .toBeTruthy();
+    expect(screen.getByRole("button", { name: new RegExp(t.emptyTaskDiff) }))
+      .toBeTruthy();
+    // No handler wired -> no dead card.
+    expect(screen.queryByRole("button", { name: new RegExp(t.emptyTaskSplitBadRows) }))
+      .toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(t.emptyTaskMerge) }));
+    expect(mergeCsv).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(t.emptyTaskDiff) }));
+    expect(diffCsv).toHaveBeenCalledTimes(1);
+  });
+
+  it("omits the sample table preview from the empty state", () => {
     const { container } = renderEmptyState();
 
-    // Eight real rows from the embedded sample file.
-    expect(container.querySelectorAll("div.h-7").length).toBe(8);
-    expect(screen.getByText("search")).toBeTruthy();
-    expect(screen.getByText("dedup")).toBeTruthy();
-    expect(screen.getByText("groupby")).toBeTruthy();
-    expect(screen.getByText(t.emptyResultRows)).toBeTruthy();
-    expect(screen.getByText(t.emptySampleCaption)).toBeTruthy();
-    // The row with an empty amount from the sample.
-    expect(screen.getByText("-")).toBeTruthy();
-    expect(screen.getByText("2026-07-03")).toBeTruthy();
+    expect(container.textContent).not.toContain("14,447.65");
+    expect(screen.queryByText(t.emptySampleCaption)).toBeNull();
+    expect(screen.getByRole("heading", { name: t.emptyTitle })).toBeTruthy();
+
+    for (const command of ["search", "dedup", "groupby"]) {
+      expect(container.textContent).not.toContain(command);
+    }
   });
 
   it("numbers recent files and keeps at most five", () => {
@@ -111,11 +140,21 @@ describe("EmptyState", () => {
     expect(container.querySelectorAll("button.grid").length).toBe(0);
   });
 
-  it("no longer renders the old welcome-page copy", () => {
-    const { container } = renderEmptyState();
+  it("lists recent flows and applies one on click", () => {
+    const flows: RecentFlow[] = [
+      { id: "f1", name: "去重并筛选金额", updated: "2026-12-30 09:10:00", stepCount: 2 },
+    ];
+    const { onOpenFlow } = renderEmptyState([], {}, flows);
 
-    expect(container.textContent).not.toContain("Welcome to Easy CSV");
-    expect(container.textContent).not.toContain("Recommended");
-    expect(container.textContent).not.toContain("Open a file or import a flow");
+    expect(screen.getByText(t.emptyRecentFlows)).toBeTruthy();
+    const flowButton = screen.getByRole("button", { name: /去重并筛选金额/ });
+    expect(flowButton.textContent).toContain("2");
+    fireEvent.click(flowButton);
+    expect(onOpenFlow).toHaveBeenCalledWith("f1");
+  });
+
+  it("does not render the examples section", () => {
+    renderEmptyState();
+    expect(screen.queryByText(t.emptyExamplesTitle)).toBeNull();
   });
 });

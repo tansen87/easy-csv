@@ -22,30 +22,26 @@ beforeEach(() => {
   localStorage.setItem("easy-csv-language", "zh");
 });
 
-describe("ViewModeSwitch (design 089)", () => {
-  it("renders Easy Csv and toggles to simple with a toast", () => {
+describe("ViewModeSwitch (brand word, two modes)", () => {
+  it("renders Easy Csv and toggles to table mode with a toast", () => {
     const { onChange, onNotify } = renderSwitch("advanced");
-    const button = screen.getByRole("button", {
-      name: "Easy Csv · 高级",
-    });
+    const button = screen.getByRole("button", { name: "Easy Csv · 流程" });
 
     expect(button).toHaveTextContent("Easy Csv");
     expect(button.className).toContain("text-primary");
 
     fireEvent.click(button);
     expect(onChange).toHaveBeenCalledWith("simple");
-    expect(onNotify).toHaveBeenCalledWith("简易");
+    expect(onNotify).toHaveBeenCalledWith("表格");
   });
 
-  it("toggles back to advanced from simple mode and announces it", () => {
+  it("toggles back to flow mode from table mode and announces it", () => {
     const { onChange, onNotify } = renderSwitch("simple");
-    const button = screen.getByRole("button", {
-      name: "Easy Csv · 简易",
-    });
+    const button = screen.getByRole("button", { name: "Easy Csv · 表格" });
     expect(button.className).toContain("text-warning");
 
     fireEvent.click(button);
     expect(onChange).toHaveBeenCalledWith("advanced");
-    expect(onNotify).toHaveBeenCalledWith("高级");
+    expect(onNotify).toHaveBeenCalledWith("流程");
   });
 });

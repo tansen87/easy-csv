@@ -2,7 +2,9 @@
 
 **English** | [简体中文](README_ZH.md)
 
-Handle CSV data in a modular way - chain [xan](https://github.com/medialab/xan) commands together like building blocks in a visual pipeline, without leaving your desktop.
+**The CSV tool for people who don't write code.** Open a file to preview it, work through common clean-up steps with guided forms and export the result, then save those steps as a flow to replay on the next file.
+
+Two workspaces: **Table** (the default landing surface for a fresh install: a lightweight preview with guided steps and export) and **Flow** (the original node canvas with branches, connections and every advanced operation).
 
 Built with [Tauri](https://tauri.app/) v2 + React 19 + React Flow, and powered by [xan](https://github.com/medialab/xan) as the underlying CSV toolkit.
 
@@ -24,6 +26,8 @@ Built with [Tauri](https://tauri.app/) v2 + React 19 + React Flow, and powered b
 
 ## Screenshots
 
+![empty](/docs/img/empty.jpg)
+
 ![light](/docs/img/light.jpg)
 
 ![dark](/docs/img/dark.jpg)
@@ -42,15 +46,16 @@ Grab the file for your platform from the [latest release](https://github.com/tan
 
 Notes:
 
-- **Install `xan` on first launch.** EasyCsv has no bundled CSV engine; it asks you to install the `xan` plugin once, from **Settings → Plugins**, with a single click. The app verifies the manifest signature and the asset's `sha256` before it installs anything.
+- **`xan` is prepared on first launch.** EasyCsv has no bundled CSV engine; on the first launch it downloads and installs the `xan` component in the background (verifying the manifest signature and the asset's `sha256`) — no trip to Settings → Plugins. If the download fails, retry or place it in the plugin folder yourself.
 - **In-app updates** are fetched from GitHub Releases, verified against a signing key, and installed over the running install without touching your data. They work for the Windows installer, a macOS app in `~/Applications`, and the Linux AppImage; they are disabled for the `.deb` and for a macOS app in `/Applications` (see the table).
 - **Not sure which files are for you?** `*.sig` and `latest.json` are updater metadata, and the `.app.tar.gz` assets are macOS update payloads - you never download those by hand.
 
 ## Features
 
+- **Table workspace** - the default entry: lightweight preview of the first 16 rows, steps recorded on the right for sorting, filtering, deduplication, grouping and more, plus export and copy equivalent xan command
 - **Visual pipeline editor** - drag, connect and configure xan commands on a node canvas (dagre auto-layout, cut/fall animations, undo/redo, copy/paste, tidy / fit / zoom / lock tools, left-button select or pan, mouse-button swap)
 - **61 built-in xan commands** - from basic `sort` / `filter` / `select` to `pivot`, `window`, `join`, `stats`, `split`, `partition`, `to` / `from` conversion and more, each with a dedicated configuration dialog
-- **Column quick actions** - right-click any header for search, empty-value handling (only / exclude / fill / blank repeated runs), deduplicate by column, text and number transforms, replace, date parsing, group aggregates, top N, pivot / window, and column actions (copy name or values, rename, delete, keep only); one-click actions land as pipeline steps
+- **Guided quick actions** - open forms for sorting, filtering, deduplication, keeping columns, splitting, trimming, case conversion, find/replace, date formatting, rounding, grouping and more from "Add step" or the suggestion rows; pick a column and fill in the parameters to create a step
 - **Cleaning and conversion tools** - concatenate CSV files (including folder input and a source-filename column), batch search by column value into per-value output files, split bad rows, clean special characters, convert encoding, split by row count, enumerate within groups, format conversion, CSV → Excel, merge workbooks, and diff two CSVs (with per-file delimiter auto-detection)
 - **Charts** - line, scatter, bar, histogram, pie, heatmap and word-cloud views, with SVG export
 - **AI assistant** - describe what you want in natural language (Chinese/English), and the assistant generates ready-to-insert pipeline steps via DeepSeek / Qwen / GLM, with saved conversation sessions (history list, rename, delete) and RAG over per-command docs
@@ -99,8 +104,8 @@ pnpm test:watch  # watch mode
 
 ## Usage
 
-1. **Open a CSV** - drag & drop a file onto the window, or use `Ctrl+O`. Nothing to hand yet? Click **See an example** on the welcome screen for a sample dataset plus a pipeline that already runs.
-2. **Add a step** - press `Ctrl+F` for command search and click any of the 61 xan commands; or **right-click a column header** for quick actions such as search, fill empty cells, deduplicate by that column, or group aggregates. Press `Alt+A` to describe what you need and let the assistant build the step.
+1. **Open a CSV** - drag & drop a file onto the window, or use `Ctrl+O`. Nothing to hand yet? Click **Try the sample data** on the welcome screen for a sample dataset plus a pipeline that already runs.
+2. **Add a step** - in the Table workspace pick a suggestion row or **Add step**; in the Flow workspace press `Ctrl+F` for command search and click any of the 61 xan commands, or press `Alt+A` to describe what you need and let the assistant build the step.
 3. **Pipelines and branches** - a new step becomes **its own branch** and applies straight to the input, so it runs without being connected. To chain two steps, **right-press on an operation node** and drag onto the target (the connection must start on an operation node; the canvas's gesture card lists the rest).
 4. **Configure parameters** - click the gear icon on a step card, or double-click the node.
 5. **Execute** - press `Ctrl+R`. A progress rail runs along the canvas top, while the tab row reports the current branch, step and elapsed time with a cancel action. The bottom dock opens automatically when a run starts and keeps each step's logs and result tabs.

@@ -20,6 +20,12 @@ export interface SaveIntermediateOptions {
    * cannot attribute the error to a step, the request's last step is used.
    */
   onStepErrors?: (errors: Record<string, string>) => void;
+  /**
+   * Override the pipeline input for this run (design 097): the table editor
+   * saves its edited grid to a working copy and runs steps against that file
+   * without touching the tab's source path.
+   */
+  inputFile?: string;
 }
 
 interface UseSaveIntermediateProps {
@@ -83,7 +89,7 @@ export function useSaveIntermediate({
         showToast("No pipeline to save", "warning");
         return null;
       }
-      const inputFile = currentTab.inputFile || "";
+      const inputFile = options?.inputFile || currentTab.inputFile || "";
       if (!inputFile) {
         showToast("Open an input file first", "warning");
         return null;

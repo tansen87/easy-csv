@@ -8,14 +8,17 @@ import React, {
 import {
   ArrowDownUp,
   ArrowRight,
+  Copy,
   Filter,
   GripVertical,
+  Pencil,
   Plus,
   Table2,
   Trash2,
 } from "lucide-react";
 
 import { useLanguage } from "@/i18n";
+import { Button } from "@/components/ui/Button";
 import { RunTimer } from "@/components/ui/RunTimer";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -26,11 +29,13 @@ import type { QuickActionKind } from "@/types/dialog";
 import type { CommandDialogState } from "@/modules/dialogs/command/CommandDialog";
 import type { CommandDialogType } from "@/types/dialog";
 import { SimpleAddStepMenu } from "@/modules/simple-mode/SimpleAddStepMenu";
+import { EquivalentCommandDialog } from "@/modules/simple-mode/EquivalentCommandDialog";
 import { SimpleExportDialog } from "@/modules/simple-mode/SimpleExportDialog";
 import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
 import { buildExportPath } from "@/modules/simple-mode/lib/simpleExport";
 import { isLinearChain } from "@/modules/simple-mode/lib/simpleEdges";
 import { SimpleTable } from "@/modules/simple-mode/SimpleTable";
+import { buildEquivalentXanCommand } from "@/modules/table-workspace/lib/equivalentCommand";
 import {
   describeSimpleStep,
   type SimpleVerb,
@@ -46,6 +51,7 @@ interface SimpleWorkspaceProps {
   onRunAndExport?: (
     request: SimpleExportRequest,
   ) => Promise<string | null> | void;
+  onOpenExportFolder?: (path: string) => void;
   onCancel?: () => void;
   exportDelimiter?: string;
   onAddQuick: (request: QuickActionRequest) => void;
@@ -53,6 +59,7 @@ interface SimpleWorkspaceProps {
   onEditStep: (step: PipelineStep, anchor?: { x: number; y: number }) => void;
   onDeleteStep: (stepId: string) => void;
   onReorderStep?: (fromIndex: number, toIndex: number) => void;
+  onDuplicateStep?: (step: PipelineStep) => void;
 }
 
 /** Step rows are a fixed single-line height; used for the live reorder gap. */
@@ -112,9 +119,9 @@ function SuggestRow({
 /**
  * The simple-mode workspace (design 089).
  *
- * Top: one file bar spanning both panes — name and change file.
+ * Top: one file bar spanning both panes - name and change file.
  * Left: the opened file's input preview, with its meta line in the footer.
- * Right: one worksheet — plain-language steps and the add-step row.
+ * Right: one worksheet - plain-language steps and the add-step row.
  * Bottom: status, run & export. Both panes render the same
  * `PipelineTab.pipeline`; nothing here owns pipeline state.
  */
@@ -126,6 +133,7 @@ export function SimpleWorkspace({
   inputFileName,
   isExecuting,
   onRunAndExport,
+  onOpenExportFolder,
   onCancel,
   exportDelimiter = ",",
   onAddQuick,
@@ -133,6 +141,7 @@ export function SimpleWorkspace({
   onEditStep,
   onDeleteStep,
   onReorderStep,
+  onDuplicateStep,
 }: SimpleWorkspaceProps) {
   const { t } = useLanguage();
   const [menu, setMenu] = useState<{
@@ -177,6 +186,13 @@ export function SimpleWorkspace({
   /** Untransformed row rects captured when the drag starts. */
   const dragRectsRef = useRef<Array<{ top: number; bottom: number }>>([]);
   const [exportOpen, setExportOpen] = useState(false);
+  const [commandCopied, setCommandCopied] = useState(false);
+  const [equivalentAnchor, setEquivalentAnchor] = useState<{
+    left: number;
+    top: number;
+    bottom: number;
+    right: number;
+  } | null>(null);
   const [exportPath, setExportPath] = useState("");
   /** Where the last successful run-and-export wrote its file. */
   const [exportedPath, setExportedPath] = useState<string | null>(null);
@@ -230,6 +246,11 @@ export function SimpleWorkspace({
   const canReorder = useMemo(
     () => isLinearChain(steps, tab?.edges ?? []),
     [steps, tab?.edges],
+  );
+
+  const equivalentCommand = useMemo(
+    () => buildEquivalentXanCommand(steps),
+    [steps],
   );
 
   const prefersReducedMotion = useCallback(() => {
@@ -375,13 +396,6 @@ export function SimpleWorkspace({
         : dropTarget.index + 1
       : null;
 
-  const meta = `${headers.length} ${t.simpleColumnUnit}`;
-  const previewRows = Math.min(rows.length, 16);
-  const previewRowsLabel = t.simplePreviewRows.replace(
-    "{count}",
-    String(previewRows),
-  );
-
   return (
     <div
       className="absolute inset-0 flex flex-col bg-canvas-bg"
@@ -392,15 +406,6 @@ export function SimpleWorkspace({
             the two panels under it keep their own gutter, so the split stays
             visible while the top edge reads as one piece. */}
         <header className="flex h-[44px] flex-none items-center gap-3 rounded-t-xl border border-b-0 border-border bg-card px-4 shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
-          <div className="flex min-w-0 shrink-0 items-center gap-2 text-[10px] text-muted-foreground">
-            <span className="truncate text-[11px] font-medium text-foreground/70">
-              {t.simpleDataPreview}
-            </span>
-            <span className="h-2.5 w-px flex-none bg-border" aria-hidden="true" />
-            <span className="truncate font-mono text-[10px] tabular-nums">{meta}</span>
-            <span className="h-2.5 w-px flex-none bg-border" aria-hidden="true" />
-            <span className="truncate">{previewRowsLabel}</span>
-          </div>
           <div className="min-w-0 max-w-[220px] shrink-0 truncate text-[13px] font-medium leading-5 text-foreground">
             {fileName}
           </div>
@@ -418,11 +423,13 @@ export function SimpleWorkspace({
           )}
           <button
             type="button"
-            disabled={!lastExecutable || isExecuting || !onRunAndExport}
-            onClick={() => lastExecutable && onRunAndExport && openExport()}
+            disabled={isExecuting || !lastExecutable || !onRunAndExport}
+            onClick={() => {
+              if (lastExecutable && onRunAndExport) openExport();
+            }}
             className="h-8 shrink-0 rounded-lg border border-transparent bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:border-border disabled:bg-transparent disabled:text-muted-foreground"
           >
-            {t.simpleRunAndExport}
+            {t.tableSaveAs}
           </button>
         </header>
 
@@ -430,8 +437,13 @@ export function SimpleWorkspace({
             A single hairline separates the bar from the panes above it. */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-xl border border-t-0 border-border bg-card shadow-[0_12px_30px_-22px_rgba(0,0,0,0.25)]">
           <div className="flex min-h-0 flex-1">
-          {/* Input preview */}
+          {/* Input table / editor */}
           <aside className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {!canReorder && steps.length > 1 && (
+              <div className="flex-none border-b border-border-soft px-4 py-1.5 text-[10.5px] leading-4 text-muted-foreground">
+                {t.tableBranchReadOnly}
+              </div>
+            )}
             <ScrollArea
               type="auto"
               className="min-h-0 flex-1"
@@ -547,6 +559,13 @@ export function SimpleWorkspace({
                             : undefined
                         }
                         onClick={(event) => {
+                          if (justDraggedRef.current) return;
+                          onEditStep(step, {
+                            x: event.clientX,
+                            y: event.clientY,
+                          });
+                        }}
+                        onDoubleClick={(event) => {
                           if (justDraggedRef.current) return;
                           onEditStep(step, {
                             x: event.clientX,
@@ -771,7 +790,7 @@ export function SimpleWorkspace({
                           }
                         }}
                         className={cn(
-                          "simple-step-row group relative grid min-h-[52px] cursor-pointer select-none grid-cols-[56px_minmax(0,1fr)_32px] items-center pr-4",
+                          "simple-step-row group relative grid min-h-[52px] cursor-pointer select-none grid-cols-[56px_minmax(0,1fr)_108px] items-center pr-4",
                           "border-t border-border-soft first:border-t-0",
                           "hover:bg-foreground/[0.025]",
                           step.error && "bg-destructive/[0.04]",
@@ -810,7 +829,40 @@ export function SimpleWorkspace({
                             {detail || "\u00a0"}
                           </span>
                         </div>
-                        <div className="justify-self-end">
+                        <div className="flex items-center justify-end gap-1">
+                          {!isOutput && (
+                            <Tooltip content={t.simpleEditStep} side="left">
+                              <button
+                                type="button"
+                                aria-label={`${t.simpleEditStep} ${index + 1}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  onEditStep(step, {
+                                    x: event.clientX,
+                                    y: event.clientY,
+                                  });
+                                }}
+                                className="grid h-6 w-6 place-items-center rounded text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/5 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            </Tooltip>
+                          )}
+                          {!isOutput && onDuplicateStep && (
+                            <Tooltip content={t.tableDuplicateStep} side="left">
+                              <button
+                                type="button"
+                                aria-label={`${t.tableDuplicateStep} ${index + 1}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  onDuplicateStep(step);
+                                }}
+                                className="grid h-6 w-6 place-items-center rounded text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/5 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </button>
+                            </Tooltip>
+                          )}
                           <Tooltip content={t.simpleDeleteStep} side="left">
                             <button
                               type="button"
@@ -859,6 +911,35 @@ export function SimpleWorkspace({
                 </div>
               </ScrollArea>
             )}
+
+            <div className="flex h-7 flex-none items-center justify-end px-4">
+              <button
+                type="button"
+                data-equivalent-command-trigger
+                aria-haspopup="dialog"
+                aria-expanded={equivalentAnchor !== null}
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  setCommandCopied(false);
+                  setEquivalentAnchor(
+                    equivalentAnchor
+                      ? null
+                      : {
+                          left: rect.left,
+                          top: rect.top,
+                          bottom: rect.bottom,
+                          right: rect.right,
+                        },
+                  );
+                }}
+                className="flex h-7 items-center gap-1 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <span aria-hidden="true" className="text-[8px]">
+                  ▸
+                </span>
+                {t.tableXanEquivalent}
+              </button>
+            </div>
 
           </section>
           </div>
@@ -919,18 +1000,31 @@ export function SimpleWorkspace({
                 </span>
               </div>
             ) : null}
-            {isExecuting && (
-              <button
-                type="button"
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {isExecuting && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCancelRequested(true);
+                    onCancel?.();
+                  }}
+                  className="h-6 shrink-0 rounded-md px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+                >
+                  {t.simpleCancelRun}
+                </button>
+              )}
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={!exportedPath || !onOpenExportFolder}
                 onClick={() => {
-                  setCancelRequested(true);
-                  onCancel?.();
+                  if (exportedPath) onOpenExportFolder?.(exportedPath);
                 }}
-                className="ml-auto h-6 shrink-0 rounded-md px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+                className="-mr-2 h-6 px-2 text-[10.5px]"
               >
-                {t.simpleCancelRun}
-              </button>
-            )}
+                {t.simpleOpenExportFolder}
+              </Button>
+            </div>
           </footer>
         </div>
       </div>
@@ -952,6 +1046,23 @@ export function SimpleWorkspace({
           }}
         />
       )}
+
+      <EquivalentCommandDialog
+        open={equivalentAnchor !== null}
+        anchor={equivalentAnchor}
+        command={equivalentCommand}
+        copied={commandCopied}
+        onCopy={() => {
+          void navigator.clipboard
+            ?.writeText(equivalentCommand)
+            .then(() => {
+              setCommandCopied(true);
+              window.setTimeout(() => setCommandCopied(false), 1400);
+            })
+            .catch(() => {});
+        }}
+        onClose={() => setEquivalentAnchor(null)}
+      />
 
       <SimpleAddStepMenu
         open={menu.open}
@@ -989,7 +1100,7 @@ export function SimpleWorkspace({
                 height: dragGhost.height,
               }}
             >
-              <div className="simple-drag-ghost grid h-full min-h-[52px] grid-cols-[56px_minmax(0,1fr)_32px] items-center rounded-lg border border-border bg-card pr-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.4),0_2px_6px_rgba(0,0,0,0.08)]">
+              <div className="simple-drag-ghost grid h-full min-h-[52px] grid-cols-[56px_minmax(0,1fr)_108px] items-center rounded-lg border border-border bg-card pr-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.4),0_2px_6px_rgba(0,0,0,0.08)]">
                 <div className="flex items-center justify-center self-stretch">
                   <span className="px-1.5 py-1 font-mono text-[10.5px] leading-3.5 tabular-nums text-muted-foreground">
                     {String(dragGhost.index + 1).padStart(2, "0")}

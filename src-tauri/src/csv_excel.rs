@@ -59,7 +59,7 @@ pub(crate) fn csv_to_xlsx_output_path(path: &str, out_dir: Option<&str>) -> Path
 
 /// Stream `input` into `output`, returning
 /// `(total data rows, sheet count, column count)`.
-fn write_csv_as_xlsx<R: Read>(
+pub(crate) fn write_csv_as_xlsx<R: Read>(
   input: R,
   delimiter: u8,
   quoting: bool,

@@ -55,9 +55,10 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(screen.getByText("订单明细.csv")).toBeInTheDocument();
     expect(screen.getByText("金额 > 1000")).toBeInTheDocument();
     expect(screen.getByText("金额 · 降序")).toBeInTheDocument();
-    expect(screen.getByText("数据预览")).toBeInTheDocument();
+    expect(screen.queryByText("数据预览")).toBeNull();
+    expect(screen.queryByText(/预览 16 行/)).toBeNull();
     expect(screen.getByText("上海")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "运行并导出" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "运行 / 导出" })).toBeEnabled();
     expect(screen.queryByText(/已读取/)).toBeNull();
   });
 
@@ -88,7 +89,7 @@ describe("SimpleWorkspace (design 089)", () => {
     );
 
     expect(screen.getByText("01 · boom line two")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "运行并导出" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "运行 / 导出" })).toBeEnabled();
   });
 
   it("opens the operation menu from the footer add button", () => {
@@ -225,7 +226,7 @@ describe("SimpleWorkspace (design 089)", () => {
       </LanguageProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "运行并导出" }));
+    fireEvent.click(screen.getByRole("button", { name: "运行 / 导出" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("文件类型")).toBeInTheDocument();
     expect(within(dialog).getByText("分隔符")).toBeInTheDocument();
@@ -257,6 +258,7 @@ describe("SimpleWorkspace (design 089)", () => {
 
   it("shows the exported path after a successful run", async () => {
     const onRunAndExport = vi.fn().mockResolvedValue("C:\\out.csv");
+    const onOpenExportFolder = vi.fn();
     render(
       <LanguageProvider>
         <SimpleWorkspace
@@ -266,6 +268,7 @@ describe("SimpleWorkspace (design 089)", () => {
           inputFileName="订单明细.csv"
           isExecuting={false}
           onRunAndExport={onRunAndExport}
+          onOpenExportFolder={onOpenExportFolder}
           onAddQuick={vi.fn()}
           onOpenCommand={vi.fn()}
           onEditStep={vi.fn()}
@@ -274,7 +277,9 @@ describe("SimpleWorkspace (design 089)", () => {
       </LanguageProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "运行并导出" }));
+    const openFolder = screen.getByRole("button", { name: "打开导出文件夹" });
+    expect(openFolder).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "运行 / 导出" }));
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: "运行并导出",
@@ -282,6 +287,9 @@ describe("SimpleWorkspace (design 089)", () => {
     );
 
     expect(await screen.findByText("导出到 C:\\out.csv")).toBeInTheDocument();
+    expect(openFolder).toBeEnabled();
+    fireEvent.click(openFolder);
+    expect(onOpenExportFolder).toHaveBeenCalledWith("C:\\out.csv");
   });
 
   it("shows the step count and a live timer while running", () => {
@@ -354,10 +362,10 @@ describe("SimpleWorkspace (design 089)", () => {
     expect(screen.getByText("金额 · 升序 · 数字")).toBeInTheDocument();
   });
 
-  it("edits on row click and deletes from the row action", () => {
+  it("edits from the row action and deletes from the row action", () => {
     const onEditStep = vi.fn();
     const onDeleteStep = vi.fn();
-    const { container } = render(
+    render(
       <LanguageProvider>
         <SimpleWorkspace
           steps={steps}
@@ -374,7 +382,7 @@ describe("SimpleWorkspace (design 089)", () => {
       </LanguageProvider>,
     );
 
-    fireEvent.click(container.querySelector('[data-simple-step="f1"]')!);
+    fireEvent.click(screen.getByRole("button", { name: "编辑步骤 1" }));
     expect(onEditStep).toHaveBeenCalledWith(steps[0], expect.anything());
 
     fireEvent.click(screen.getAllByLabelText("删除步骤")[0]);
@@ -538,13 +546,13 @@ describe("SimpleWorkspace (design 089)", () => {
       </LanguageProvider>,
     );
 
-    expect(screen.getByText("数据预览")).toBeInTheDocument();
+    expect(screen.queryByText("数据预览")).toBeNull();
     expect(screen.getByText("还没有步骤")).toBeInTheDocument();
     expect(screen.getByText("透视")).toBeInTheDocument();
     expect(screen.queryByText("分组汇总")).toBeNull();
     expect(screen.getByText("上海")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "运行并导出" }),
+      screen.getByRole("button", { name: "运行 / 导出" }),
     ).toBeDisabled();
   });
 });

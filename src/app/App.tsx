@@ -59,8 +59,8 @@ import { AIPanel } from "@/modules/ai/AIPanel";
 import { ToastContainer } from "@/components/setting/Toast";
 import { useOnboarding, useAutoDismissOnboarding } from "@/hooks/useOnboarding";
 import {
-  demoRevealCaptions,
   getBuiltinDemoTemplate,
+  needsBranchSamples,
   needsSampleData,
   resolveBuiltinSnapshot,
 } from "@/data/templates/builtin";
@@ -707,9 +707,31 @@ function AppContent() {
     [tabsHook, pipeline, isSimpleMode],
   );
 
+  // Simple-mode duplicate: clone the step right below the original.
+  const handleSimpleDuplicateStep = useCallback(
+    (step: PipelineStep) => {
+      const currentPipeline = tabsHook.getCurrentPipeline();
+      const currentTab = tabsHook.getCurrentTab();
+      const currentEdges = currentTab?.edges || [];
+      if (!isLinearChain(currentPipeline, currentEdges)) return;
+      const index = currentPipeline.findIndex((item) => item.id === step.id);
+      if (index < 0) return;
+      const newStep: PipelineStep = {
+        ...step,
+        id: `${step.command.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        parameters: { ...step.parameters },
+        ...(step.simpleDraft ? { simpleDraft: { ...step.simpleDraft } } : {}),
+      };
+      const next = [...currentPipeline];
+      next.splice(index + 1, 0, newStep);
+      pipeline.updateTabPipeline(next, undefined, buildSimpleEdges(next));
+      setSelectedStep(newStep);
+    },
+    [tabsHook, pipeline],
+  );
+
   // Step update
-  const handleStepUpdate = useCallback(
-    (
+  const handleStepUpdate = useCallback(    (
       stepId: string,
       parameters: Record<string, any>,
       simpleDraft?: Record<string, unknown>,
@@ -1336,6 +1358,7 @@ function AppContent() {
 
   // ── Pipeline templates (F4) ───────────────────────────────────────────────
   const templateStore = usePipelineTemplates();
+
   const showTemplateDialog = dialogs.isOpen("templates");
   const openTemplates = useCallback(() => dialogs.open("templates"), [dialogs]);
   const [templateToDelete, setTemplateToDelete] =
@@ -1422,7 +1445,12 @@ function AppContent() {
     async (template: PipelineTemplate) => {
       try {
         const samplePath = await invoke<string>("ensure_sample_data");
-        const snapshot = resolveBuiltinSnapshot(template, samplePath);
+        const branches = needsBranchSamples(template)
+          ? await invoke<{ branch2: string; branch3: string }>(
+              "ensure_branch_samples",
+            )
+          : undefined;
+        const snapshot = resolveBuiltinSnapshot(template, samplePath, branches);
         const tab = deserializeTabSnapshot(snapshot);
         if (!tab) {
           showToast(t.templateImportFailed, "error");
@@ -1468,7 +1496,9 @@ function AppContent() {
             tabId: newTabId,
             steps: fullSteps,
             edges: fullEdges,
-            captions: demoRevealCaptions(t),
+            captions: fullSteps.map(
+              (step, index) => step.alias || `${index + 1}`,
+            ),
             revealed: 0,
           });
         }
@@ -1620,6 +1650,50 @@ function AppContent() {
       t,
       openSampleTemplate,
     ],
+  );
+
+  /** Landing page "recent flows": pick a file, then replay the saved steps on it. */
+  const handleReplayFlow = useCallback(
+    async (templateId: string) => {
+      const template = templateStore.templates.find((tpl) => tpl.id === templateId);
+      if (!template) {
+        showToast("Template not found", "error");
+        return;
+      }
+      try {
+        const picked = await openDialog({
+          multiple: false,
+          filters: [{ name: "CSV", extensions: ["csv", "tsv", "txt"] }],
+        });
+        if (!picked || Array.isArray(picked)) return;
+        const tab = deserializeTabSnapshot({
+          ...template.snapshot,
+          inputFile: picked,
+          data: undefined,
+          headers: undefined,
+        });
+        if (!tab) {
+          showToast("Failed to apply template", "error");
+          return;
+        }
+        const newTabId = `tab-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        const newTab = {
+          ...tab,
+          id: newTabId,
+          name: template.name,
+          created: formatDateTime(new Date()),
+          updated: formatDateTime(new Date()),
+        };
+        tabsHook.setTabs((prev) => [...prev, newTab]);
+        tabsHook.setSelectedTabId(newTabId);
+        setSelectedStep(null);
+        await tabsHook.loadCsvData(newTabId, picked, undefined);
+        showToast(`${t.templateApplied}: ${template.name}`, "success");
+      } catch (error) {
+        showToast(`Failed to apply template: ${error}`, "error");
+      }
+    },
+    [templateStore.templates, tabsHook, showToast, t, setSelectedStep, formatDateTime],
   );
 
   const handleRenameTemplate = useCallback(
@@ -2201,6 +2275,11 @@ function AppContent() {
                   <HomeView
                     viewMode={viewMode}
                     onRunAndExport={handleRunAndExportSimple}
+                    onOpenExportFolder={(path) => {
+                      void invoke("reveal_paths", { paths: [path] }).catch(
+                        () => {},
+                      );
+                    }}
                     isSimpleExporting={isSimpleExporting}
                     onCancelSimpleExport={handleCancelSimpleExport}
                     tabs={tabsHook.tabs}
@@ -2215,12 +2294,51 @@ function AppContent() {
                     onStepDelete={handleStepRemove}
                     onTableDelete={handleClearInputData}
                     onSimpleReorder={handleSimpleReorder}
+                    onSimpleDuplicateStep={handleSimpleDuplicateStep}
                     onPipelineReorder={pipeline.updateTabPipeline}
                     onEdgesChange={onEdgesChange}
                     onInputPositionChange={onInputPositionChange}
                     onOpenFile={handleOpenFile}
                     onImportPipeline={() => void handleOpenWorkflowFile()}
                     onOpenUrl={handleOpenUrl}
+                    tasks={{
+                      mergeCsv: () => {
+                        ui.setCatCsvInitialInput(
+                          tabsHook.getCurrentTab()?.inputFile || undefined,
+                        );
+                        ui.setShowCatCsv(true);
+                      },
+                      mergeExcel: () => {
+                        ui.setMergeExcelInitialInput(
+                          tabsHook.getCurrentTab()?.inputFile || undefined,
+                        );
+                        ui.setShowMergeExcel(true);
+                      },
+                      batchSearch: () => {
+                        ui.setBatchSearchInitialInput(
+                          tabsHook.getCurrentTab()?.inputFile || undefined,
+                        );
+                        ui.setShowBatchSearch(true);
+                      },
+                      convertFormat: () => {
+                        ui.setConvertFormatInitialInput(
+                          tabsHook.getCurrentTab()?.inputFile || undefined,
+                        );
+                        ui.setShowConvertFormat(true);
+                      },
+                      diffCsv: () => {
+                        ui.setCsvDiffInitialFileA(
+                          tabsHook.getCurrentTab()?.inputFile || undefined,
+                        );
+                        ui.setShowCsvDiff(true);
+                      },
+                      splitBadRows: () => {
+                        ui.setSplitLinesInitialInput(
+                          tabsHook.getCurrentTab()?.inputFile || undefined,
+                        );
+                        ui.setShowSplitLines(true);
+                      },
+                    }}
                     branchProgress={currentRun?.branch ?? null}
                     executionStates={executionStates}
                     showProgressBar={!!currentRun?.showProgress}
@@ -2232,6 +2350,18 @@ function AppContent() {
                     }
                     recentFiles={tabsHook.recentFiles}
                     onOpenRecentFile={onOpenRecentFile}
+                    recentFlows={[...templateStore.templates]
+                      .sort((a, b) =>
+                        (b.updated || "").localeCompare(a.updated || ""),
+                      )
+                      .slice(0, 5)
+                      .map((tpl) => ({
+                        id: tpl.id,
+                        name: tpl.name,
+                        updated: tpl.updated,
+                        stepCount: tpl.snapshot.pipeline.length,
+                      }))}
+                    onOpenFlow={(flowId) => void handleReplayFlow(flowId)}
                     reactFlowInstanceRef={reactFlowInstanceRef}
                     pipelineSavedAt={pipelineSavedAt}
                     doubleClickFitView={settings.doubleClickFitView}

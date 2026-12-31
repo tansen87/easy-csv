@@ -23,8 +23,53 @@ use crate::config::get_resources_dir;
 
 const SAMPLE_CSV: &str = include_str!("../samples/easy-csv-sample-sales.csv");
 
+/// Two extra branch exports with the same header as `SAMPLE_CSV`, used by the
+/// "merge three branch reports" example (`xan cat rows`). Kept small and
+/// LF-only like the main sample so a merge run is instant and deterministic.
+const BRANCH_2_CSV: &str = "日期,地区,品类,金额,数量\n2026-01-03,西南,数码,1299.00,1\n2026-01-05,西南,家居,259.00,2\n2026-01-08,西南,服饰,399.00,1\n";
+const BRANCH_3_CSV: &str = "日期,地区,品类,金额,数量\n2026-01-04,华中,数码,899.00,1\n2026-01-06,华中,家居,189.00,2\n2026-01-09,华中,服饰,299.00,1\n";
+
 /// File name inside `<data dir>/samples/`.
 pub const SAMPLE_FILE_NAME: &str = "easy-csv-sample-sales.csv";
+pub const BRANCH_2_FILE_NAME: &str = "easy-csv-sample-branch-2.csv";
+pub const BRANCH_3_FILE_NAME: &str = "easy-csv-sample-branch-3.csv";
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchSamplePaths {
+  pub branch2: String,
+  pub branch3: String,
+}
+
+fn write_sample_if_missing(path: &Path, contents: &str) -> Result<(), String> {
+  if path.is_file() {
+    return Ok(());
+  }
+  if let Some(parent) = path.parent() {
+    std::fs::create_dir_all(parent)
+      .map_err(|e| format!("Failed to create samples directory: {}", e))?;
+  }
+  std::fs::write(path, contents).map_err(|e| format!("Failed to write sample data: {}", e))?;
+  Ok(())
+}
+
+pub fn ensure_branch_samples_in(base_dir: &Path) -> Result<(PathBuf, PathBuf), String> {
+  let samples_dir = base_dir.join("samples");
+  let branch2 = samples_dir.join(BRANCH_2_FILE_NAME);
+  let branch3 = samples_dir.join(BRANCH_3_FILE_NAME);
+  write_sample_if_missing(&branch2, BRANCH_2_CSV)?;
+  write_sample_if_missing(&branch3, BRANCH_3_CSV)?;
+  Ok((branch2, branch3))
+}
+
+#[tauri::command]
+pub async fn ensure_branch_samples() -> Result<BranchSamplePaths, String> {
+  let (branch2, branch3) = ensure_branch_samples_in(&get_resources_dir())?;
+  Ok(BranchSamplePaths {
+    branch2: branch2.to_string_lossy().to_string(),
+    branch3: branch3.to_string_lossy().to_string(),
+  })
+}
 
 /// Write the embedded sample under `base_dir` when it is missing and return its
 /// path. Split out from the command so tests can point it at a throwaway
@@ -132,6 +177,20 @@ mod tests {
 
   /// Idempotent: an existing file — including one the user edited — is never
   /// overwritten.
+  #[test]
+  fn branch_samples_share_the_sample_header_and_are_idempotent() {
+    let base = temp_dir("branches");
+    let (branch2, branch3) = ensure_branch_samples_in(&base).expect("first write");
+    let header = SAMPLE_CSV.lines().next().unwrap();
+    assert!(branch2.is_file() && branch3.is_file());
+    assert!(std::fs::read_to_string(&branch2).unwrap().starts_with(header));
+    assert!(std::fs::read_to_string(&branch3).unwrap().starts_with(header));
+    std::fs::write(&branch2, "edited").unwrap();
+    let (again2, _) = ensure_branch_samples_in(&base).expect("second call");
+    assert_eq!(again2, branch2);
+    assert_eq!(std::fs::read_to_string(&branch2).unwrap(), "edited");
+  }
+
   #[test]
   fn existing_sample_is_never_overwritten() {
     let base = temp_dir("idempotent");

@@ -46,7 +46,12 @@ import {
 import type { ViewMode } from "@/hooks/useViewMode";
 import { FirstStepGuide } from "@/components/onboarding/FirstStepGuide";
 import { RunTimer } from "@/components/ui/RunTimer";
-import { EmptyState, RecentFile } from "@/modules/data-preview/EmptyState";
+import {
+  EmptyState,
+  RecentFile,
+  type EmptyStateTasks,
+  type RecentFlow,
+} from "@/modules/data-preview/EmptyState";
 interface HomeViewProps {
   tabs: PipelineTab[];
   selectedTabId: string;
@@ -54,6 +59,7 @@ interface HomeViewProps {
   onRunAndExport?: (
     request: SimpleExportRequest,
   ) => Promise<string | null> | void;
+  onOpenExportFolder?: (path: string) => void;
   isSimpleExporting?: boolean;
   onCancelSimpleExport?: () => void;
   onTabChange: (tabId: string) => void;
@@ -77,6 +83,7 @@ interface HomeViewProps {
   onStepAliasUpdate?: (stepId: string, alias: string) => void;
   onStepDelete?: (stepId: string | string[], extraEdgeIds?: string[]) => void;
   onSimpleReorder?: (fromIndex: number, toIndex: number) => void;
+  onSimpleDuplicateStep?: (step: PipelineStep) => void;
   onPipelineReorder?: (tabId: string, newPipeline: PipelineStep[]) => void;
   onTableDelete?: () => void;
   selectedStepId?: string;
@@ -88,6 +95,8 @@ interface HomeViewProps {
   onOpenFile?: () => void;
   onImportPipeline?: () => void;
   onOpenUrl?: (url: string) => void;
+  /** Landing task cards (design 097 §5.2) - each opens a real tool dialog. */
+  tasks?: EmptyStateTasks;
   branchProgress?: {
     current: number;
     total: number;
@@ -105,6 +114,9 @@ interface HomeViewProps {
   onCancelExecution?: () => void;
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (filePath: string) => void;
+  /** Saved flows shown on the empty landing page (design 097 §7.4). */
+  recentFlows?: RecentFlow[];
+  onOpenFlow?: (flowId: string) => void;
   reactFlowInstanceRef?: React.RefObject<any>;
   doubleClickFitView?: boolean;
   onSavePipeline?: () => void;
@@ -151,6 +163,7 @@ export const HomeView = React.memo(function HomeView({
   selectedTabId,
   viewMode = "advanced",
   onRunAndExport,
+  onOpenExportFolder,
   isSimpleExporting = false,
   onCancelSimpleExport,
   onTabChange,
@@ -162,6 +175,7 @@ export const HomeView = React.memo(function HomeView({
   onStepAliasUpdate,
   onStepDelete,
   onSimpleReorder,
+  onSimpleDuplicateStep,
   onPipelineReorder,
   onTableDelete,
   selectedStepId,
@@ -170,11 +184,14 @@ export const HomeView = React.memo(function HomeView({
   onOpenFile,
   onImportPipeline,
   onOpenUrl,
+  tasks,
   branchProgress,
   executionStates,
   showProgressBar,
   recentFiles = [],
   onOpenRecentFile,
+  recentFlows = [],
+  onOpenFlow,
   reactFlowInstanceRef,
   isExecuting = false,
   tabRuns = {},
@@ -440,6 +457,9 @@ export const HomeView = React.memo(function HomeView({
         onOpenUrl={onOpenUrl}
         recentFiles={recentFiles}
         onOpenRecentFile={onOpenRecentFile}
+        recentFlows={recentFlows}
+        onOpenFlow={onOpenFlow}
+        tasks={tasks}
       />
     );
   }
@@ -457,6 +477,7 @@ export const HomeView = React.memo(function HomeView({
             inputFileName={inputFileName}
             isExecuting={isExecuting || isSimpleExporting}
             onRunAndExport={onRunAndExport}
+            onOpenExportFolder={onOpenExportFolder}
             onCancel={onCancelSimpleExport}
             exportDelimiter={delimiter || ","}
             onAddQuick={handleQuickAction}
@@ -464,6 +485,7 @@ export const HomeView = React.memo(function HomeView({
             onEditStep={handleSimpleEditStep}
             onDeleteStep={(stepId) => onStepDelete?.(stepId)}
             onReorderStep={onSimpleReorder}
+            onDuplicateStep={onSimpleDuplicateStep}
           />
         ) : (
           <FlowPanel

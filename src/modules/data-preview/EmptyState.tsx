@@ -1,7 +1,18 @@
-import { Fragment } from "react";
-import { GithubIcon } from "@/components/ui/GithubIcon";
+import type { ComponentType } from "react";
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  FileSpreadsheet,
+  GitCompareArrows,
+  Layers,
+  Scissors,
+  Search,
+  Upload,
+} from "lucide-react";
 
+import { GithubIcon } from "@/components/ui/GithubIcon";
 import { Button } from "@/components/ui/Button";
+import { ScrollArea } from "@/components/ui/ScrollArea";
 import { useLanguage } from "@/i18n";
 import { formatShortDateTime } from "@/utils/format";
 
@@ -11,6 +22,22 @@ export interface RecentFile {
   openedAt: string;
 }
 
+export interface RecentFlow {
+  id: string;
+  name: string;
+  updated: string;
+  stepCount: number;
+}
+
+export interface EmptyStateTasks {
+  mergeCsv?: () => void;
+  mergeExcel?: () => void;
+  batchSearch?: () => void;
+  convertFormat?: () => void;
+  diffCsv?: () => void;
+  splitBadRows?: () => void;
+}
+
 interface EmptyStateProps {
   onOpenFile?: () => void;
   onImportPipeline?: () => void;
@@ -18,45 +45,59 @@ interface EmptyStateProps {
   onOpenUrl?: (url: string) => void;
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (filePath: string) => void;
+  recentFlows?: RecentFlow[];
+  /** Apply a saved flow to a newly picked file (design 097 §7.4). */
+  onOpenFlow?: (flowId: string) => void;
+  tasks?: EmptyStateTasks;
 }
 
 const GITHUB_URL = "https://github.com/tansen87/easy-csv";
 const MAX_RECENT_FILES = 5;
 
 /**
- * First 8 data rows of `src-tauri/samples/easy-csv-sample-sales.csv`.
- * Real values on purpose (design 032): row 8 has an empty amount, which is
- * exactly what the `search` step in the pipeline strip drops.
+ * The landing page shown before any file is open (design 032, reworked by 097).
+ *
+ * Top: a drop zone with the two entry actions. Below: task cards that each
+ * open an existing tool, so every card has a working path to an output. No card
+ * is shown for a task that has no callback wired.
  */
-const SAMPLE_ROWS: {
-  date: string;
-  region: string;
-  category: string;
-  amount: string | null;
+
+type TaskId = keyof EmptyStateTasks;
+
+export const TASK_DEFS: {
+  id: TaskId;
+  icon: ComponentType<{ className?: string }>;
+  titleKey:
+    | "emptyTaskMerge"
+    | "mergeExcel"
+    | "emptyTaskBatchSearch"
+    | "emptyTaskConvert"
+    | "emptyTaskDiff"
+    | "emptyTaskSplitBadRows";
+  descKey:
+    | "emptyTaskMergeDesc"
+    | "mergeExcelHint"
+    | "emptyTaskBatchSearchDesc"
+    | "emptyTaskConvertDesc"
+    | "emptyTaskDiffDesc"
+    | "emptyTaskSplitBadRowsDesc";
 }[] = [
-  { date: "2026-07-01", region: "西南", category: "服饰", amount: "14,447.65" },
-  { date: "2026-07-01", region: "华东", category: "数码", amount: "12,950.81" },
-  { date: "2026-07-01", region: "西南", category: "数码", amount: "13,200.21" },
-  { date: "2026-07-02", region: "华南", category: "食品", amount: "13,774.78" },
-  { date: "2026-07-02", region: "东北", category: "家电", amount: "12,199.54" },
-  { date: "2026-07-02", region: "华东", category: "服饰", amount: "11,191.66" },
-  { date: "2026-07-02", region: "华南", category: "服饰", amount: "14,091.62" },
-  { date: "2026-07-03", region: "华南", category: "家电", amount: null },
+  { id: "mergeCsv", icon: Layers, titleKey: "emptyTaskMerge", descKey: "emptyTaskMergeDesc" },
+  { id: "mergeExcel", icon: FileSpreadsheet, titleKey: "mergeExcel", descKey: "mergeExcelHint" },
+  { id: "batchSearch", icon: Search, titleKey: "emptyTaskBatchSearch", descKey: "emptyTaskBatchSearchDesc" },
+  { id: "convertFormat", icon: ArrowLeftRight, titleKey: "emptyTaskConvert", descKey: "emptyTaskConvertDesc" },
+  { id: "diffCsv", icon: GitCompareArrows, titleKey: "emptyTaskDiff", descKey: "emptyTaskDiffDesc" },
+  { id: "splitBadRows", icon: Scissors, titleKey: "emptyTaskSplitBadRows", descKey: "emptyTaskSplitBadRowsDesc" },
 ];
 
-const SAMPLE_STEPS = ["search", "dedup", "groupby"];
-
-const TABLE_HEADER = ["日期", "地区", "品类", "金额"];
-
-const TABLE_GRID =
-  "grid grid-cols-[24px_84px_48px_48px_minmax(0,1fr)] items-center gap-2.5";
+const SHEET_COLUMNS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 /**
- * The blank canvas (no input file, no steps) - design 032.
+ * Landing page shown before a file is open (design 032, reworked by 097).
  *
- * Asymmetric split: copy and two actions on the left, one sample table plus
- * its pipeline strip on the right. The table is the only place that carries
- * colour; everything else stays on the neutral ramp.
+ * Composed like a sheet on a warm desk: a dropped-file sheet with ledger
+ * markings on the left, common tasks as a compact numbered index on the
+ * right, and recent files/flows beneath.
  */
 export function EmptyState({
   onOpenFile,
@@ -65,75 +106,156 @@ export function EmptyState({
   onOpenUrl,
   recentFiles = [],
   onOpenRecentFile,
+  recentFlows = [],
+  onOpenFlow,
+  tasks = {},
 }: EmptyStateProps) {
   const { t } = useLanguage();
+  const visibleTasks = TASK_DEFS.filter((task) => Boolean(tasks[task.id]));
+  const hasRecent = recentFiles.length > 0 || recentFlows.length > 0;
 
   return (
     <div
-      className="relative h-full"
+      className="relative flex h-full min-h-0 flex-col bg-[var(--canvas-bg)]"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div
-        className="absolute inset-0 overflow-y-auto"
+      <ScrollArea
+        className="min-h-0 flex-1"
+        hideHorizontalScrollbar
+        viewportClassName="[&>div]:h-full!"
         onContextMenu={(e) => e.preventDefault()}
       >
-        <div className="flex min-h-full items-center justify-center px-6 py-16 lg:px-10 xl:px-14">
-          <div className="animate-empty-enter grid w-full max-w-[520px] items-center gap-16 lg:max-w-[928px] lg:grid-cols-[412px_452px]">
-            <div className="flex min-w-0 flex-col">
-              <p className="text-xs text-muted-foreground">{t.emptyFormats}</p>
-              <h1 className="mt-3 text-[28px] font-medium leading-[1.25] tracking-[-0.015em] text-foreground">
-                {t.emptyTitle}
-              </h1>
-              <p className="mt-3 max-w-[25rem] text-sm leading-6 text-muted-foreground">
-                {t.emptySubtitle}
-              </p>
-
-              <div className="mt-8 flex items-center gap-3">
-                <Button
-                  size="lg"
-                  onClick={onOpenFile}
-                  className="px-5 text-[13px]"
-                >
-                  {t.openFile}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  onClick={onLoadDemo}
-                  className="px-5 text-[13px]"
-                >
-                  {t.onboardingSeeExample}
-                </Button>
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-                <Button
-                  variant="link"
-                  size="xs"
-                  onClick={onImportPipeline}
-                  className="h-auto gap-1.5 px-0 text-xs font-normal text-muted-foreground hover:text-foreground hover:no-underline"
-                >
-                  {t.emptyImportFlow}
-                </Button>
-                <span className="h-3 w-px bg-border" />
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-border bg-muted px-1.5 font-mono text-[11px]">
-                    Ctrl F
-                  </kbd>
-                  {t.emptyAddStepShort}
-                  <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-border bg-muted px-1.5 font-mono text-[11px]">
-                    Ctrl O
-                  </kbd>
-                  {t.openFile}
+        <div className="mx-auto flex min-h-full w-full max-w-[1160px] flex-col justify-center px-6 py-10 lg:px-10 lg:py-12">
+          <div
+            className={`animate-empty-enter grid items-stretch gap-5 ${
+              visibleTasks.length > 0
+                ? "lg:grid-cols-[minmax(0,1.6fr)_minmax(300px,0.6fr)]"
+                : ""
+            }`}
+          >
+            {/* The sheet: a clean raised surface with quiet ledger marks. */}
+            <div className="relative flex min-h-[300px] flex-col overflow-hidden rounded-[16px] border border-border bg-card shadow-[0_1px_3px_rgba(0,0,0,.04)] dark:shadow-none">
+              <div className="relative flex h-11 shrink-0 items-center justify-between gap-3 border-b border-paper-rule px-5">
+                <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                  {t.emptyFormats}
                 </span>
+                <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <Button
+                    variant="link"
+                    size="xs"
+                    onClick={onImportPipeline}
+                    className="h-auto gap-1.5 px-0 text-xs font-normal text-muted-foreground hover:text-foreground hover:no-underline"
+                  >
+                    {t.emptyImportFlow}
+                  </Button>
+                  <span className="h-3 w-px bg-border" />
+                  <Button
+                    variant="link"
+                    size="xs"
+                    onClick={() => onOpenUrl?.(GITHUB_URL)}
+                    className="h-auto gap-1.5 px-0 text-xs font-normal text-muted-foreground hover:text-foreground hover:no-underline"
+                  >
+                    <GithubIcon className="size-3.5" />
+                    {t.starOnGitHub}
+                  </Button>
+                </div>
               </div>
 
+              <div className="relative flex flex-1 flex-col justify-center px-6 py-8 sm:px-8 lg:px-10">
+                <h1 className="text-[28px] font-medium leading-[1.25] tracking-[-0.015em] text-foreground">
+                  {t.emptyTitle}
+                </h1>
+                <p className="mt-2.5 text-[13px] leading-5 text-muted-foreground">
+                  {t.emptySubtitle}
+                </p>
+
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <Button
+                    size="lg"
+                    onClick={onOpenFile}
+                    className="px-5 text-[13px]"
+                  >
+                    {t.openFile}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    onClick={onLoadDemo}
+                    className="px-5 text-[13px]"
+                  >
+                    {t.onboardingSeeExample}
+                  </Button>
+                </div>
+
+                <p className="mt-5 flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+                  <Upload className="h-3.5 w-3.5" />
+                  {t.emptyDropHint}
+                </p>
+              </div>
+
+              <div
+                aria-hidden
+                className="relative flex h-8 shrink-0 border-t border-paper-rule font-mono text-[10px] text-muted-foreground/70"
+              >
+                {SHEET_COLUMNS.map((column) => (
+                  <span
+                    key={column}
+                    className="flex flex-1 items-center justify-center border-r border-paper-rule last:border-r-0"
+                  >
+                    {column}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {visibleTasks.length > 0 && (
+              <section
+                aria-label={t.emptyTasksTitle}
+                className="flex flex-col rounded-[16px] border border-border bg-card/80 p-4 lg:p-5"
+              >
+                  <div>
+                    <h2 className="text-xs font-medium text-muted-foreground">
+                      {t.emptyTasksTitle}
+                    </h2>
+                  </div>
+                  <div className="mt-2 flex flex-1 flex-col divide-y divide-border/60">
+                    {visibleTasks.map((task, index) => (
+                      <button
+                        key={task.id}
+                        type="button"
+                        onClick={tasks[task.id]}
+                        className="group flex min-h-[48px] w-full items-center gap-3 py-1.5 text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span className="w-6 shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground/70">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium leading-5 text-foreground">
+                            {t[task.titleKey]}
+                          </span>
+                          <span className="block truncate text-xs leading-4 text-muted-foreground">
+                            {t[task.descKey]}
+                          </span>
+                        </span>
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-3 border-t border-border/60 pt-3 text-[11px] leading-4 text-muted-foreground">
+                    {t.emptyTasksMoreHint}
+                  </p>
+                </section>
+              )}
+          </div>
+
+          {hasRecent && (
+            <div className="mt-4 grid gap-8 border-t border-border pt-3 md:grid-cols-2">
               {recentFiles.length > 0 && (
-                <div className="mt-8 border-t border-border pt-4">
-                  <p className="mb-2 text-xs text-muted-foreground">
+                <div>
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">
                     {t.recentFiles}
                   </p>
-                  <div>
+                  <div className="flex flex-col">
                     {recentFiles
                       .slice(0, MAX_RECENT_FILES)
                       .map((file, index) => (
@@ -141,10 +263,10 @@ export function EmptyState({
                           key={file.path}
                           type="button"
                           onClick={() => onOpenRecentFile?.(file.path)}
-                          className="grid h-9 w-full grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-[7px] px-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="grid h-10 w-full grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border/50 px-1 text-left transition-colors last:border-b-0 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <span className="text-right font-mono text-xs text-muted-foreground">
-                            {index + 1}
+                          <span className="text-right font-mono text-[11px] tabular-nums text-muted-foreground/70">
+                            {String(index + 1).padStart(2, "0")}
                           </span>
                           <span className="min-w-0">
                             <span className="block truncate text-[13px] leading-5 text-foreground">
@@ -154,7 +276,7 @@ export function EmptyState({
                               {file.path}
                             </span>
                           </span>
-                          <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                          <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
                             {formatShortDateTime(file.openedAt)}
                           </span>
                         </button>
@@ -162,95 +284,39 @@ export function EmptyState({
                   </div>
                 </div>
               )}
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-3">
-              <div className="overflow-hidden rounded-[14px] border border-border bg-paper shadow-[0_1px_2px_rgba(0,0,0,.05)] dark:shadow-none">
-                <div
-                  className={`${TABLE_GRID} h-8 border-b border-paper-rule pl-2.5 pr-3.5 text-xs text-muted-foreground`}
-                >
-                  <span />
-                  <span>{TABLE_HEADER[0]}</span>
-                  <span>{TABLE_HEADER[1]}</span>
-                  <span>{TABLE_HEADER[2]}</span>
-                  <span className="text-right">{TABLE_HEADER[3]}</span>
+              {recentFlows.length > 0 && (
+                <div>
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">
+                    {t.emptyRecentFlows}
+                  </p>
+                  <div className="flex flex-col">
+                    {recentFlows
+                      .slice(0, MAX_RECENT_FILES)
+                      .map((flow) => (
+                        <button
+                          key={flow.id}
+                          type="button"
+                          onClick={() => onOpenFlow?.(flow.id)}
+                          className="flex h-10 w-full items-center gap-2.5 border-b border-border/50 px-1 text-left transition-colors last:border-b-0 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
+                            {flow.name}
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                            {flow.stepCount} {t.simpleStepUnit}
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                            {formatShortDateTime(flow.updated)}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
                 </div>
-                {SAMPLE_ROWS.map((row, index) => {
-                  const flagged = row.amount === null;
-                  return (
-                    <div
-                      key={`${row.date}-${index}`}
-                      className={`${TABLE_GRID} h-7 pl-2.5 pr-3.5 text-[13px] ${
-                        flagged ? "bg-empty-warn/10" : ""
-                      }`}
-                    >
-                      <span
-                        className={`text-right font-mono text-xs ${
-                          flagged
-                            ? "font-semibold text-empty-warn"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {index + 1}
-                      </span>
-                      <span className="text-muted-foreground">{row.date}</span>
-                      <span className="text-muted-foreground">
-                        {row.region}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {row.category}
-                      </span>
-                      <span
-                        className={`text-right font-mono text-xs tabular-nums ${
-                          flagged ? "text-muted-foreground" : "text-foreground"
-                        }`}
-                      >
-                        {row.amount ?? "-"}
-                      </span>
-                    </div>
-                  );
-                })}
-                <div className="flex items-center border-t border-paper-rule px-3.5 py-3 font-mono text-xs">
-                  {SAMPLE_STEPS.map((step, index) => (
-                    <Fragment key={step}>
-                      {index > 0 && (
-                        <span className="mx-1 text-muted-foreground">→</span>
-                      )}
-                      <span
-                        className={`rounded-[5px] border bg-card px-1.5 py-0.5 ${
-                          index === 0
-                            ? "border-foreground/20 text-foreground"
-                            : "border-border text-muted-foreground"
-                        }`}
-                      >
-                        {step}
-                      </span>
-                    </Fragment>
-                  ))}
-                  <span className="ml-auto flex items-center gap-1.5 text-empty-ink">
-                    <span>{TABLE_HEADER[1]}</span>
-                    <span>→</span>
-                    <span className="font-semibold">{t.emptyResultRows}</span>
-                  </span>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {t.emptySampleCaption}
-              </p>
+              )}
             </div>
-          </div>
+          )}
         </div>
-      </div>
-
-      <Button
-        variant="link"
-        size="xs"
-        onClick={() => onOpenUrl?.(GITHUB_URL)}
-        className="absolute bottom-5 right-6 h-auto gap-1.5 px-0 text-xs font-normal text-muted-foreground hover:text-foreground hover:no-underline"
-      >
-        <GithubIcon className="size-3.5" />
-        {t.starOnGitHub}
-      </Button>
+      </ScrollArea>
     </div>
   );
 }

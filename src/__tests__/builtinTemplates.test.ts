@@ -154,10 +154,10 @@ describe("the demo template", () => {
     for (const caption of captions) {
       expect(caption.trim().length).toBeGreaterThan(0);
     }
-    // Each caption names the command that the matching step runs, so the user
-    // is told *how* the step was added rather than just seeing it appear.
+    // Design 097 §15.1: captions describe the action in plain language; the
+    // command names stay inside the Flow workspace.
     demo.snapshot.pipeline.forEach((step, index) => {
-      expect(captions[index]).toContain(step.commandId);
+      expect(captions[index]).not.toContain(step.commandId);
     });
   });
 });
@@ -201,5 +201,20 @@ describe("resolveBuiltinSnapshot", () => {
       snapshot: resolveBuiltinSnapshot(demo, "/s.csv"),
     };
     expect(needsSampleData(applied)).toBe(false);
+  });
+
+  it("substitutes both extra branch paths in the merge example", () => {
+    const merge = templates.find((tpl) =>
+      tpl.id.endsWith("demo-merge-branches"),
+    )!;
+    expect(merge).toBeDefined();
+    const snapshot = resolveBuiltinSnapshot(merge, "/s/main.csv", {
+      branch2: "/s/b2.csv",
+      branch3: "/s/b3.csv",
+    });
+    expect(snapshot.inputFile).toBe("/s/main.csv");
+    const cat = snapshot.pipeline[0];
+    expect(cat.parameters.inputs).toBe("/s/b2.csv|/s/b3.csv");
+    expect(JSON.stringify(snapshot)).not.toContain("{{");
   });
 });

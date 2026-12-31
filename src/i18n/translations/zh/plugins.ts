@@ -38,13 +38,12 @@ export const zhPlugins = {
   pluginUninstallConfirmTitle: "卸载插件?",
   pluginUninstallConfirmDesc:
     "将从插件目录删除该可执行文件, 之后相关命令无法使用",
-  pluginUninstallManualHint:
-    "该插件不是由本应用安装的, 请通过原来的方式移除",
+  pluginUninstallManualHint: "该插件不是由本应用安装的, 请通过原来的方式移除",
 
   // Startup guidance
   pluginSetupTitle: "缺少必需的插件",
   pluginSetupDesc:
-    "Easy Csv的绝大多数命令依赖xan. 可以现在自动下载并安装, 或手动放入插件目录",
+    "正在自动准备 xan 组件, 安装完成后即可直接处理 CSV. 下载失败时可以重试, 或手动放入插件目录",
   pluginSetupInstall: "自动下载安装",
   pluginSetupOpenFolder: "打开插件目录",
   pluginSetupLater: "稍后再说",
@@ -53,7 +52,7 @@ export const zhPlugins = {
   // Download acceleration
   pluginPrefixTitle: "下载加速前缀",
   pluginPrefixDesc:
-    "国内直连GitHub较慢时, 可填写一个代理前缀(如 https://ghproxy.example/), 下载会先经它转发, 失败时自动直连. 文件完整性由签名清单中的哈希校验兜底, 代理无法替换内容",
+    "国内直连GitHub较慢时, 可填写一个代理前缀(如 https://ghproxy.example/)",
   pluginPrefixPlaceholder: "https://ghproxy.example/",
   pluginPrefixSave: "保存",
   pluginPrefixClear: "清除",

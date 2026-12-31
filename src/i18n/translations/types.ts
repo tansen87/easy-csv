@@ -271,10 +271,28 @@ export interface Translations {
   emptyTitle: string;
   emptySubtitle: string;
   emptyFormats: string;
+  emptyDropHint: string;
   emptyImportFlow: string;
   emptyAddStepShort: string;
   emptySampleCaption: string;
   emptyResultRows: string;
+  emptySampleStep1: string;
+  emptySampleStep2: string;
+  emptySampleStep3: string;
+  emptySampleName: string;
+  emptyTasksTitle: string;
+  emptyTaskMerge: string;
+  emptyTaskMergeDesc: string;
+  emptyTaskBatchSearch: string;
+  emptyTaskBatchSearchDesc: string;
+  emptyTaskConvert: string;
+  emptyTaskConvertDesc: string;
+  emptyTaskDiff: string;
+  emptyTaskDiffDesc: string;
+  emptyTaskSplitBadRows: string;
+  emptyTaskSplitBadRowsDesc: string;
+  emptyTasksMoreHint: string;
+  emptyRecentFlows: string;
   openFile: string;
   openFileFormats: string;
   starOnGitHub: string;
@@ -1523,14 +1541,22 @@ export interface Translations {
   builtinStepSearchAmount: string;
   builtinStepDedup: string;
   builtinStepGroupByRegion: string;
+  builtinTplDedupName: string;
+  builtinTplDedupDesc: string;
+  builtinTplCategoryName: string;
+  builtinTplCategoryDesc: string;
+  builtinStepGroupByCategory: string;
+  builtinTplMergeName: string;
+  builtinTplMergeDesc: string;
+  builtinStepCatBranches: string;
+  emptyExamplesTitle: string;
 
-  // Simple mode (design 089)
+  // Table / flow (design 097 supersedes Simple / Advanced)
   simpleMode: string;
   advancedMode: string;
   simpleEmptyTitle: string;
   simpleAddStep: string;
   simpleAddOther: string;
-  simpleDataPreview: string;
   simpleResult: string;
   simpleCopyCsv: string;
   simpleExportCsv: string;
@@ -1550,6 +1576,7 @@ export interface Translations {
   simpleCancelRun: string;
   simpleRunCancelled: string;
   simpleExportedTo: string;
+  simpleOpenExportFolder: string;
   simpleFailed: string;
   simplePreview: string;
   simpleShowing: string;
@@ -1599,7 +1626,6 @@ export interface Translations {
   simpleInsertAfterStep: string;
   simpleReorderLockedHint: string;
   simpleColumnsCount: string;
-  simplePreviewRows: string;
   simpleAllColumns: string;
   simpleMoreResults: string;
   simpleGroupRows: string;
@@ -1630,4 +1656,12 @@ export interface Translations {
   simpleColumnUnit: string;
   simpleDirty: string;
   simpleLastRun: string;
+
+  // Table editor (design 097 §7)
+  tableSaveAs: string;
+  tableBranchReadOnly: string;
+  tableXanEquivalent: string;
+  tableCopyCommand: string;
+  tableCopied: string;
+  tableDuplicateStep: string;
 }

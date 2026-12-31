@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
@@ -95,6 +95,17 @@ export function PluginSetupDialog({
       setInstalling(false);
     }
   }, [onInstalled]);
+
+  // Design 097 P0-3: first launch resolves xan on its own instead of asking the
+  // user to visit Settings → Plugins. One automatic attempt per dialog; if the
+  // network is unavailable the error stays visible and Retry remains one click
+  // away.
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    void handleInstall();
+  }, [handleInstall]);
 
   const handleOpenFolder = useCallback(async () => {
     if (!pluginDir || openingFolder) return;

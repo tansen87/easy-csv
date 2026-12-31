@@ -3,11 +3,11 @@ import { cn } from "@/lib/utils";
 import type { ViewMode } from "@/hooks/useViewMode";
 
 /**
- * Simple / advanced workspace switch (design 089).
+ * Table / pipeline workspace switch (design 089, restored by request).
  *
- * The title bar keeps only the brand word "Easy Csv": clicking it toggles the
- * workspace, the colour carries the mode (amber = simple, ink = advanced), and
- * a toast announces the mode it just switched to.
+ * The title bar shows only the brand word "Easy Csv": clicking it toggles
+ * between the two workspaces, the colour carries the mode, and a toast
+ * announces the mode it just switched to.
  */
 export function ViewModeSwitch({
   value,

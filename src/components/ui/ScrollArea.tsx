@@ -31,6 +31,18 @@ const ScrollArea = React.forwardRef<
     viewportClassName?: string;
     /** Inline style for the internal viewport (used for computed max-heights). */
     viewportStyle?: React.CSSProperties;
+    /** Access the internal scrolling viewport (e.g. for virtualization). */
+    viewportRef?: React.Ref<
+      React.ComponentRef<typeof ScrollAreaPrimitive.Viewport>
+    >;
+    /** Scroll listener attached directly to the internal viewport. */
+    viewportOnScroll?: React.UIEventHandler<HTMLDivElement>;
+    /** Extra classes for the vertical / horizontal scrollbar (e.g. top offset). */
+    verticalScrollbarClassName?: string;
+    horizontalScrollbarClassName?: string;
+    /** Inline styles for the scrollbars; needed for top offsets because Radix sets top/bottom inline. */
+    verticalScrollbarStyle?: React.CSSProperties;
+    horizontalScrollbarStyle?: React.CSSProperties;
   }
 >(
   (
@@ -41,6 +53,12 @@ const ScrollArea = React.forwardRef<
       blockContent = false,
       viewportClassName,
       viewportStyle,
+      viewportRef,
+      viewportOnScroll,
+      verticalScrollbarClassName,
+      horizontalScrollbarClassName,
+      verticalScrollbarStyle,
+      horizontalScrollbarStyle,
       ...props
     },
     ref,
@@ -51,6 +69,8 @@ const ScrollArea = React.forwardRef<
       {...props}
     >
       <ScrollAreaPrimitive.Viewport
+        ref={viewportRef}
+        onScroll={viewportOnScroll}
         className={cn(
           "h-full w-full rounded-[inherit]",
           blockContent && "[&>div]:block!",
@@ -60,8 +80,17 @@ const ScrollArea = React.forwardRef<
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
-      <ScrollBar />
-      {!hideHorizontalScrollbar && <ScrollBar orientation="horizontal" />}
+      <ScrollBar
+        className={verticalScrollbarClassName}
+        style={verticalScrollbarStyle}
+      />
+      {!hideHorizontalScrollbar && (
+        <ScrollBar
+          orientation="horizontal"
+          className={horizontalScrollbarClassName}
+          style={horizontalScrollbarStyle}
+        />
+      )}
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>
   ),

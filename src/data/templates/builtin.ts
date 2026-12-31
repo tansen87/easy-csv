@@ -28,6 +28,9 @@ export const BUILTIN_TEMPLATE_PREFIX = "builtin:";
 
 /** Stand-in for the sample CSV path, filled in when the demo is applied. */
 export const SAMPLE_INPUT_PLACEHOLDER = "{{easy-csv-sample}}";
+/** Stand-ins for the extra branch CSVs used by the merge example. */
+export const BRANCH_2_PLACEHOLDER = "{{easy-csv-sample-branch2}}";
+export const BRANCH_3_PLACEHOLDER = "{{easy-csv-sample-branch3}}";
 
 /** The one template the empty-state "see an example" card opens. */
 export const BUILTIN_DEMO_ID = `${BUILTIN_TEMPLATE_PREFIX}demo-sales`;
@@ -46,6 +49,14 @@ export type BuiltinTemplateLabels = Pick<
   | "builtinStepSearchAmount"
   | "builtinStepDedup"
   | "builtinStepGroupByRegion"
+  | "builtinTplDedupName"
+  | "builtinTplDedupDesc"
+  | "builtinTplCategoryName"
+  | "builtinTplCategoryDesc"
+  | "builtinStepGroupByCategory"
+  | "builtinTplMergeName"
+  | "builtinTplMergeDesc"
+  | "builtinStepCatBranches"
   | "onboardingDemoRevealAction1"
   | "onboardingDemoRevealAction2"
   | "onboardingDemoRevealAction3"
@@ -147,6 +158,11 @@ function demoSteps(t: BuiltinTemplateLabels): StoredPipelineStep[] {
 export function buildBuiltinTemplates(
   t: BuiltinTemplateLabels,
 ): PipelineTemplate[] {
+  const sampleOptions = {
+    fromTableNode: true,
+    inputFile: SAMPLE_INPUT_PLACEHOLDER,
+    defaultDelimiter: ",",
+  };
   return [
     template(
       "demo-sales",
@@ -164,6 +180,59 @@ export function buildBuiltinTemplates(
         // data" (2026-09-30, reproduced against xan).
         defaultDelimiter: ",",
       },
+    ),
+    template(
+      "demo-dedup-filter",
+      t.builtinTplDedupName,
+      t.builtinTplDedupDesc,
+      [
+        step(
+          "builtin-dedup-1-search",
+          "search",
+          { select: "金额", "non-empty": true },
+          t.builtinStepSearchAmount,
+        ),
+        step("builtin-dedup-2-dedup", "dedup", {}, t.builtinStepDedup),
+      ],
+      sampleOptions,
+    ),
+    template(
+      "demo-category-total",
+      t.builtinTplCategoryName,
+      t.builtinTplCategoryDesc,
+      [
+        step(
+          "builtin-category-1-groupby",
+          "groupby",
+          { columns: "品类", expression: 'sum(col("数量")) as "数量合计"' },
+          t.builtinStepGroupByCategory,
+        ),
+      ],
+      sampleOptions,
+    ),
+    template(
+      "demo-merge-branches",
+      t.builtinTplMergeName,
+      t.builtinTplMergeDesc,
+      [
+        step(
+          "builtin-merge-1-cat",
+          "cat",
+          {
+            mode: "rows",
+            inputs: `${BRANCH_2_PLACEHOLDER}|${BRANCH_3_PLACEHOLDER}`,
+            "source-column": "分店",
+          },
+          t.builtinStepCatBranches,
+        ),
+        step(
+          "builtin-merge-2-groupby",
+          "groupby",
+          { columns: "地区", expression: 'sum(col("金额")) as "金额合计"' },
+          t.builtinStepGroupByRegion,
+        ),
+      ],
+      sampleOptions,
     ),
   ];
 }
@@ -216,16 +285,42 @@ export function demoRevealCaptions(t: BuiltinTemplateLabels): string[] {
  * Point a template snapshot's input file at a concrete path, replacing
  * `SAMPLE_INPUT_PLACEHOLDER`. Pure, so it is unit-testable without Tauri.
  */
+export function needsBranchSamples(tpl: PipelineTemplate): boolean {
+  return JSON.stringify(tpl.snapshot).includes("{{easy-csv-sample-branch");
+}
+
 export function resolveBuiltinSnapshot(
   tpl: PipelineTemplate,
   samplePath: string,
+  branches?: { branch2: string; branch3: string },
 ): PipelineTemplate["snapshot"] {
+  const replaceAll = (text: string) => {
+    let result = text.replace(SAMPLE_INPUT_PLACEHOLDER, samplePath);
+    if (branches) {
+      result = result
+        .split(BRANCH_2_PLACEHOLDER)
+        .join(branches.branch2)
+        .split(BRANCH_3_PLACEHOLDER)
+        .join(branches.branch3);
+    }
+    return result;
+  };
   const { snapshot } = tpl;
-  if (!snapshot.inputFile) {
+  if (!snapshot.inputFile && !needsBranchSamples(tpl)) {
     return snapshot;
   }
+  const pipeline = snapshot.pipeline.map((step) => ({
+    ...step,
+    parameters: Object.fromEntries(
+      Object.entries(step.parameters || {}).map(([key, value]) => [
+        key,
+        typeof value === "string" ? replaceAll(value) : value,
+      ]),
+    ),
+  }));
   return {
     ...snapshot,
-    inputFile: snapshot.inputFile.replace(SAMPLE_INPUT_PLACEHOLDER, samplePath),
+    inputFile: snapshot.inputFile ? replaceAll(snapshot.inputFile) : snapshot.inputFile,
+    pipeline,
   };
 }

@@ -341,13 +341,12 @@ export const enPipeline = {
   workflowImportedToLibrary: "Imported {count} template(s)",
   workflowOpenedInTab: "Imported {count} steps into the current tab",
 
-  // Simple mode (design 089)
-  simpleMode: "Simple",
-  advancedMode: "Advanced",
+  // Table / flow (design 097 replaces Simple / Advanced)
+  simpleMode: "Table",
+  advancedMode: "Flow",
   simpleEmptyTitle: "No steps yet",
   simpleAddStep: "Add step",
   simpleAddOther: "Add another step",
-  simpleDataPreview: "Data preview",
   simpleResult: "Result",
   simpleCopyCsv: "Copy CSV",
   simpleExportCsv: "Export CSV",
@@ -360,13 +359,14 @@ export const enPipeline = {
   simpleOpsSearch: "Search operations",
   simpleOpsMatches: "{count} matches",
   simpleOpsNoMatch: "No matching operations",
-  simpleMoreOps: "Need more commands? Switch to Advanced",
+  simpleMoreOps: "Need more operations? Switch to Flow",
   simpleRead: "Read",
   simpleDone: "Executed",
   simpleRunning: "Running",
   simpleCancelRun: "Cancel run",
   simpleRunCancelled: "Run cancelled",
   simpleExportedTo: "Exported to {path}",
+  simpleOpenExportFolder: "Open export folder",
   simpleFailed: "Execution failed",
   simplePreview: "Preview",
   simpleShowing: "Showing the first {count} rows",
@@ -415,9 +415,8 @@ export const enPipeline = {
   simpleDragStep: "Drag to reorder steps",
   simpleInsertAfterStep: "Add step after this",
   simpleReorderLockedHint:
-    "This flow has branches; reorder steps on the advanced canvas",
+    "This flow has branches; reorder steps in Flow",
   simpleColumnsCount: "{count} columns",
-  simplePreviewRows: "Preview of {count} rows",
   simpleAllColumns: "All columns",
   simpleMoreResults: "{count} more results",
   simpleGroupRows: "Pick rows",
@@ -449,4 +448,11 @@ export const enPipeline = {
   simpleDirty: "Changes not executed",
   simpleLastRun: "Last run",
 
+  // Table editor (design 097 §7)
+  tableSaveAs: "Run / Export",
+  tableBranchReadOnly: "This flow has branches; open it in Flow",
+  tableXanEquivalent: "Equivalent xan command",
+  tableCopyCommand: "Copy command",
+  tableCopied: "Copied",
+  tableDuplicateStep: "Duplicate step",
 } satisfies Partial<Translations>;
