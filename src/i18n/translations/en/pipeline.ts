@@ -346,7 +346,6 @@ export const enPipeline = {
   advancedMode: "Flow",
   simpleEmptyTitle: "No steps yet",
   simpleAddStep: "Add step",
-  simpleAddOther: "Add another step",
   simpleResult: "Result",
   simpleCopyCsv: "Copy CSV",
   simpleExportCsv: "Export CSV",

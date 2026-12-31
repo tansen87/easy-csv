@@ -335,7 +335,6 @@ export const zhPipeline = {
   advancedMode: "流程",
   simpleEmptyTitle: "还没有步骤",
   simpleAddStep: "添加步骤",
-  simpleAddOther: "添加其他步骤",
   simpleResult: "结果",
   simpleCopyCsv: "复制 CSV",
   simpleExportCsv: "导出 CSV",

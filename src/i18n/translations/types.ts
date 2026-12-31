@@ -1556,7 +1556,6 @@ export interface Translations {
   advancedMode: string;
   simpleEmptyTitle: string;
   simpleAddStep: string;
-  simpleAddOther: string;
   simpleResult: string;
   simpleCopyCsv: string;
   simpleExportCsv: string;
