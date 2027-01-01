@@ -828,6 +828,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpui-test"
+version = "0.4.3"
+source = "git+https://github.com/tansen87/cpui.git?rev=f4b108aef7cce431c980d04b6dccae930fef0810#f4b108aef7cce431c980d04b6dccae930fef0810"
+dependencies = [
+ "cpui",
+ "cpui-render",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1021,6 +1030,7 @@ name = "easycsv-app"
 version = "0.8.9"
 dependencies = [
  "cpui",
+ "cpui-test",
  "easycsv-core",
  "serde",
  "serde_json",
@@ -2847,7 +2857,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

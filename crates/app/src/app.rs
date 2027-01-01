@@ -2544,6 +2544,16 @@ impl NativeApp {
               }
             }
           }
+          // The demo tab keeps the template's name (main: tab.name =
+          // template.name), not the sample file name.
+          if let Some(demo) = self.demo_reveal.as_ref() {
+            if demo.tab_id == tab_id {
+              if let Some(idx) = self.wb.tab_index(&tab_id) {
+                self.wb.tabs[idx].title =
+                  t(locale, "builtin_tpl_demo_name").to_string();
+              }
+            }
+          }
           // Demo reveal: the "跑一遍" click may land before the sample CSV
           // has been read - start the run now that it has.
           let demo_start = self.demo_reveal.as_ref().and_then(|demo| {
@@ -2607,6 +2617,8 @@ impl NativeApp {
                 locale,
               );
               self.wb.tabs[idx].flow.hide_first_guide = true;
+              self.wb.tabs[idx].title =
+                t(locale, "builtin_tpl_demo_name").to_string();
               let tab_id = self.wb.tabs[idx].id.clone();
               self.demo_reveal = Some(DemoReveal {
                 tab_id,
@@ -5508,12 +5520,16 @@ impl App for NativeApp {
       if let Some(demo) = self.demo_reveal.clone() {
         if demo.stage == DemoRevealStage::Steps {
           if let Some(idx) = self.wb.tab_index(&demo.tab_id) {
-            while demo.revealed < 3 {
-              let revealed = demo.revealed + 1;
+            // `demo` is a frozen clone: loop on a local counter, never on
+            // `demo.revealed` (that condition never advances - the skip
+            // click would install step 1 forever and hang the frame).
+            let mut revealed = demo.revealed;
+            while revealed < 3 {
+              revealed += 1;
               self.install_demo_step(idx, revealed, locale);
-              if let Some(state) = self.demo_reveal.as_mut() {
-                state.revealed = revealed;
-              }
+            }
+            if let Some(state) = self.demo_reveal.as_mut() {
+              state.revealed = revealed;
             }
             self.wb.invalidate_result(idx);
             self.demo_start_run(locale, active_running);
@@ -5793,5 +5809,153 @@ mod tests {
       "xan filter: could not parse expression"
     );
     assert_eq!(one_line("   \n  "), "");
+  }
+}
+
+#[cfg(test)]
+mod demo_harness_tests {
+  use super::*;
+  use cpui_test::{Harness, Setup};
+
+  /// Reproduction for the demo-run freeze: drive the real app through the
+  /// sample flow (open → install steps → run) and render frames headlessly.
+  /// An in-frame infinite loop hangs the process; a watchdog thread turns
+  /// that into exit code 101 instead of a silently stuck test.
+  #[test]
+  fn demo_run_frames_render_without_hanging() {
+    std::thread::spawn(|| {
+      std::thread::sleep(std::time::Duration::from_secs(60));
+      eprintln!("WATCHDOG: demo frame hung, exiting");
+      std::process::exit(101);
+    });
+
+    let mut app = NativeApp::new();
+    let path = easycsv_core::samples::ensure_sample_data_in(&easycsv_core::config::get_resources_dir())
+      .expect("sample data")
+      .display()
+      .to_string();
+    // Same sequence as the SampleReady arm.
+    let idx = app.wb.push_empty_tab();
+    app.wb.active = idx;
+    app.wb.begin_open(
+      &mut app.tasks,
+      idx,
+      path,
+      ",".to_string(),
+      true,
+      Locale::Zh,
+    );
+    // The CSV read is async: pump until it lands (poll, no event blocking).
+    let mut loaded = false;
+    for _ in 0..200 {
+      app.drain_events();
+      if app.wb.tabs[idx].file.is_some() {
+        loaded = true;
+        break;
+      }
+      std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert!(loaded, "sample csv should be loaded");
+
+    // Start from the real reveal state: empty canvas, pill visible.
+    app.demo_reveal = Some(DemoReveal {
+      tab_id: app.wb.tabs[idx].id.clone(),
+      revealed: 0,
+      stage: DemoRevealStage::Steps,
+      run_started: false,
+    });
+    // The freeze was seen with the bottom dock open on the Logs tab.
+    app.wb.dock_open = true;
+    app.wb.tabs[idx].dock_tab = crate::workbench::DockTab::Logs;
+    app.wb.log_scope_all = true;
+    eprintln!("dock_open={} dock_height={}", app.wb.dock_open, app.wb.dock_height);
+
+    // 1.5x scale + motion to match a real Windows desktop session.
+    let mut harness = Harness::with(
+      Setup::new().size(1100.0, 720.0).scale(1.5).motion(true),
+      app,
+    );
+    // Drive the REAL interaction path: 下一步 ×2, then 跳过 (which installs
+    // the remaining step and runs). Regression: the skip handler once looped
+    // on a frozen clone's `revealed` and hung the frame forever.
+    harness.frame();
+    assert!(
+      harness
+        .find(cpui::accesskit::Role::Button, "下一步")
+        .is_some(),
+      "pill advance button should be visible"
+    );
+    for _ in 0..2 {
+      harness.click(cpui::accesskit::Role::Button, "下一步");
+      harness.frame();
+    }
+    assert_eq!(
+      harness
+        .app
+        .wb
+        .tabs[idx]
+        .flow
+        .nodes
+        .iter()
+        .filter(|node| node.is_step())
+        .count(),
+      2,
+      "two demo steps installed via pill clicks"
+    );
+    assert!(
+      harness
+        .find(cpui::accesskit::Role::Button, "跳过")
+        .is_some(),
+      "skip button should be visible"
+    );
+    harness.click(cpui::accesskit::Role::Button, "跳过");
+    assert_eq!(
+      harness
+        .app
+        .wb
+        .tabs[idx]
+        .flow
+        .nodes
+        .iter()
+        .filter(|node| node.is_step())
+        .count(),
+      3,
+      "skip installed the remaining step"
+    );
+    assert!(
+      harness.app.wb.tabs[idx].run.is_some(),
+      "demo run should have started from the skip click"
+    );
+    // Let the run finish and the grouped log panel render through it,
+    // then run the demo a second time to accumulate log groups.
+    let mut slowest = std::time::Duration::ZERO;
+    for round in 0..2 {
+      if round == 1 {
+        harness.app.demo_reveal = Some(DemoReveal {
+          tab_id: harness.app.wb.tabs[idx].id.clone(),
+          revealed: 3,
+          stage: DemoRevealStage::Steps,
+          run_started: false,
+        });
+        harness.app.demo_start_run(Locale::Zh, false);
+      }
+      for frame_index in 0..240 {
+        let started = std::time::Instant::now();
+        harness.frame();
+        let took = started.elapsed();
+        if took > slowest {
+          slowest = took;
+        }
+        if took > std::time::Duration::from_millis(500) {
+          eprintln!("SLOW frame round={round} index={frame_index}: {took:?}");
+        }
+      }
+    }
+    eprintln!("slowest frame: {slowest:?}");
+    eprintln!(
+      "logs={} groups_done=1 dock_open={}",
+      harness.app.wb.tabs[idx].logs.len(),
+      harness.app.wb.dock_open
+    );
   }
 }

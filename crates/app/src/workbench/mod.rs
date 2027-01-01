@@ -15,6 +15,7 @@ use crate::flow::FlowState;
 use crate::i18n::{Locale, t};
 use crate::task::{PipelineOutcome, TaskEngine};
 
+pub mod log_groups;
 pub mod render;
 pub mod viewdock;
 
@@ -262,6 +263,7 @@ pub enum DockTab {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LogLevel {
   Info,
+  Success,
   Warn,
   Error,
 }
@@ -270,6 +272,7 @@ impl LogLevel {
   pub fn label(self) -> &'static str {
     match self {
       LogLevel::Info => "INFO",
+      LogLevel::Success => "SUCCESS",
       LogLevel::Warn => "WARN",
       LogLevel::Error => "ERROR",
     }
@@ -280,6 +283,7 @@ impl LogLevel {
 pub enum LogFilter {
   All,
   Info,
+  Success,
   Warn,
   Error,
 }
@@ -289,6 +293,7 @@ impl LogFilter {
     match self {
       LogFilter::All => true,
       LogFilter::Info => level == LogLevel::Info,
+      LogFilter::Success => level == LogLevel::Success,
       LogFilter::Warn => level == LogLevel::Warn,
       LogFilter::Error => level == LogLevel::Error,
     }
@@ -301,6 +306,13 @@ pub struct LogEntry {
   pub level: LogLevel,
   pub tab_name: String,
   pub message: String,
+  /// Owning run (`run:<id>` grouping for the log drawer; `None` falls back
+  /// to a per-tab group).
+  pub run_id: Option<String>,
+  /// Epoch milliseconds, for group ordering and durations.
+  pub at_ms: u64,
+  /// Day number (UTC+8), for the drawer's day separators.
+  pub day: i64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -459,6 +471,11 @@ pub struct TabState {
   pub show_result: bool,
   pub exporting: bool,
   pub logs: Vec<LogEntry>,
+  /// Collapsed group keys in the log drawer (session-only).
+  pub log_collapsed: std::collections::HashSet<String>,
+  /// Log drawer group headers hovered on the previous frame (session-only,
+  /// drives the hover-revealed copy/re-run actions).
+  pub log_hover: std::collections::HashMap<String, bool>,
   pub dock_tab: DockTab,
   /// View dock: profile CSV stats (`None` = not loaded yet).
   pub profile: Option<Result<Vec<Vec<String>>, String>>,
@@ -757,6 +774,8 @@ fn new_tab(id: String) -> TabState {
     show_result: false,
     exporting: false,
     logs: Vec::new(),
+    log_collapsed: std::collections::HashSet::new(),
+    log_hover: std::collections::HashMap::new(),
     dock_tab: DockTab::Logs,
     profile: None,
     profile_loading: false,
@@ -823,6 +842,34 @@ pub fn clock_hms() -> String {
     .nth(1)
     .unwrap_or("00:00:00")
     .to_string()
+}
+
+/// Epoch milliseconds right now.
+pub fn now_epoch_ms() -> u64 {
+  SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .map(|duration| duration.as_millis() as u64)
+    .unwrap_or(0)
+}
+
+/// Day number (UTC+8) for an epoch-milliseconds stamp - same offset as
+/// `now_local_string`.
+pub fn day_number_from_ms(at_ms: u64) -> i64 {
+  ((at_ms / 1000).saturating_add(8 * 3600) / 86_400) as i64
+}
+
+/// `(month, day)` for a UTC+8 day number (Howard Hinnant's civil_from_days,
+/// the same calendar `now_local_string` uses).
+pub fn civil_month_day(day: i64) -> (u32, u32) {
+  let z = day + 719_468;
+  let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+  let doe = z - era * 146_097;
+  let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  let mp = (5 * doy + 2) / 153;
+  let d = doy - (153 * mp + 2) / 5 + 1;
+  let month = if mp < 10 { mp + 3 } else { mp - 9 };
+  (month as u32, d as u32)
 }
 
 pub fn one_line(text: &str) -> String {
@@ -973,11 +1020,15 @@ impl Workbench {
     } else {
       tab.title.clone()
     };
+    let at_ms = now_epoch_ms();
     let entry = LogEntry {
       time: clock_hms(),
       level,
       tab_name: tab_name.clone(),
       message: message.clone(),
+      run_id: run_id.map(str::to_string),
+      at_ms,
+      day: day_number_from_ms(at_ms),
     };
     let target = &mut self.tabs[tab_idx];
     target.logs.push(entry);
@@ -1023,13 +1074,7 @@ impl Workbench {
       tab.flow.reset();
       tab.logs.clear();
     }
-    self.log(
-      tasks,
-      tab_idx,
-      LogLevel::Info,
-      format!("{} {path}", t(locale, "loading")),
-      None,
-    );
+    // No log line here (main parity): opening a file only logs failures.
     tasks.open_csv(tab_id, path, fallback_delimiter, force_delimiter);
   }
 
@@ -1044,8 +1089,8 @@ impl Workbench {
     let Some(idx) = self.tab_index(tab_id) else {
       return;
     };
-    let mut log_level = LogLevel::Info;
-    let log_msg;
+    // Main parity: a successful open writes no log line; only failures do.
+    let mut log_line: Option<(LogLevel, String)> = None;
     {
       let tab = &mut self.tabs[idx];
       tab.status_loading = false;
@@ -1094,26 +1139,41 @@ impl Workbench {
             t(locale, "rows_cols"),
             t(locale, "columns")
           );
-          log_msg = format!(
-            "{}: {path} ({rows} {}, {cols} {})",
-            t(locale, "log_file_opened"),
-            t(locale, "rows_cols"),
-            t(locale, "columns")
-          );
         }
         Err(error) => {
           tab.error = Some(error.clone());
           tab.status = format!("{}: {path}", t(locale, "open_failed"));
-          log_level = LogLevel::Error;
-          log_msg = format!(
-            "{}: {} ({path})",
-            t(locale, "open_failed"),
-            one_line(&error)
-          );
+          log_line = Some((
+            LogLevel::Error,
+            format!(
+              "{}: {} ({path})",
+              t(locale, "open_failed"),
+              one_line(&error)
+            ),
+          ));
         }
       }
     }
-    self.log(tasks, idx, log_level, log_msg, None);
+    if let Some((log_level, log_msg)) = log_line {
+      self.log(tasks, idx, log_level, log_msg, None);
+    }
+  }
+
+  /// Main-parity run-start line: `Executing branch {n}/{total}: alias -> alias`
+  /// (main `executeBranch`; aliases are the canvas node labels).
+  fn run_branch_start_line(&self, tab_idx: usize, run_id: &str) -> String {
+    if let Some(tab) = self.tabs.get(tab_idx) {
+      let total = tab.branches.len();
+      if let Some(position) = tab
+        .branches
+        .iter()
+        .position(|branch| branch.run_id == run_id)
+      {
+        let labels = tab.branches[position].labels.join(" -> ");
+        return format!("Executing branch {}/{}: {}", position + 1, total, labels);
+      }
+    }
+    "Executing branch".to_string()
   }
 
   pub fn start_run(
@@ -1294,11 +1354,12 @@ impl Workbench {
         Some(&first_run_id),
       );
     } else {
+      let start_line = self.run_branch_start_line(tab_idx, &first_run_id);
       self.log(
         tasks,
         tab_idx,
         LogLevel::Info,
-        format!("{} ({})", t(locale, "log_run_started"), first_run_id),
+        start_line,
         Some(&first_run_id),
       );
       tasks.run_commands(
@@ -1334,13 +1395,8 @@ impl Workbench {
       branch.started_wall = now_local_string();
     }
     self.tabs[idx].status = format!("{}…", t(locale, "running"));
-    self.log(
-      tasks,
-      idx,
-      LogLevel::Info,
-      format!("{} ({})", t(locale, "log_run_started"), job.run_id),
-      Some(&job.run_id),
-    );
+    let start_line = self.run_branch_start_line(idx, &job.run_id);
+    self.log(tasks, idx, LogLevel::Info, start_line, Some(&job.run_id));
     tasks.run_commands(
       job.run_id,
       job.input_path,
@@ -1656,13 +1712,8 @@ impl Workbench {
       }
 
       if let Some((next_run_id, input_path, delimiter, no_headers, commands)) = launch_next {
-        self.log(
-          tasks,
-          idx,
-          LogLevel::Info,
-          format!("{} ({})", t(locale, "log_run_started"), next_run_id),
-          Some(&next_run_id),
-        );
+        let start_line = self.run_branch_start_line(idx, &next_run_id);
+        self.log(tasks, idx, LogLevel::Info, start_line, Some(&next_run_id));
         tasks.run_commands(next_run_id, input_path, delimiter, no_headers, commands);
         return;
       }
@@ -1680,7 +1731,6 @@ impl Workbench {
         started_wall,
       ) = {
         let tab = &self.tabs[idx];
-        let (done, total) = tab.branch_progress();
         let failed = tab
           .branches
           .iter()
@@ -1718,16 +1768,6 @@ impl Workbench {
           }
         }
         let summary = OutputSummary::from_results(&results);
-        let branch_note = if total > 1 {
-          format!(
-            "{} · ",
-            t(locale, "branch_progress")
-              .replace("{done}", &done.to_string())
-              .replace("{total}", &total.to_string())
-          )
-        } else {
-          String::new()
-        };
         let history_status = if active_success {
           "success"
         } else if cancelled > 0 && failed == 0 {
@@ -1752,25 +1792,16 @@ impl Workbench {
           t(locale, "run_cancelled").to_string()
         };
         let (log_level, log_msg) = if active_success {
+          // Main parity (071): no row counts in the completion line - the
+          // execution history owns the numbers, the log owns the timeline.
           (
-            LogLevel::Info,
-            format!(
-              "{} ({run_id}): {branch_note}{rows} {} · {:.1}ms",
-              t(locale, "log_run_ok"),
-              t(locale, "result_rows"),
-              elapsed_ms as f64
-            ),
+            LogLevel::Success,
+            format!("Execution completed at {}", clock_hms()),
           )
         } else if history_status == "cancelled" {
-          (
-            LogLevel::Warn,
-            format!("{} ({run_id})", t(locale, "run_cancelled")),
-          )
+          (LogLevel::Warn, "Execution cancelled by user".to_string())
         } else {
-          (
-            LogLevel::Error,
-            format!("{} ({run_id}): {active_summary}", t(locale, "log_run_failed")),
-          )
+          (LogLevel::Error, active_summary.clone())
         };
         let started_wall = tab
           .branches
@@ -1806,6 +1837,39 @@ impl Workbench {
         if self.history.len() > 100 {
           self.history.truncate(100);
         }
+      }
+      // Main parity (executeBranch): a successful branch logs its result
+      // table as CSV text, before the completion line.
+      let output_lines: Vec<String> = if history_status == "success" {
+        let mut lines = Vec::new();
+        let total = self.tabs[idx].branches.len();
+        for position in 0..total {
+          let table = if position == self.tabs[idx].active_branch {
+            self.tabs[idx]
+              .result
+              .as_ref()
+              .and_then(|result| result.table.as_ref())
+          } else {
+            self.tabs[idx].branches[position]
+              .result
+              .as_ref()
+              .and_then(|result| result.table.as_ref())
+          };
+          if let Some(table) = table {
+            let text =
+              crate::workbench::render::table_to_csv(&table.headers, &table.rows);
+            let text = text.trim().to_string();
+            if !text.is_empty() {
+              lines.push(text);
+            }
+          }
+        }
+        lines
+      } else {
+        Vec::new()
+      };
+      for output in output_lines {
+        self.log(tasks, idx, LogLevel::Success, output, Some(&run_id));
       }
       self.log(tasks, idx, log_level, log_msg, Some(&run_id));
       self.pump_queue(tasks, locale);

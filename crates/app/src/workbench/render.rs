@@ -1,6 +1,6 @@
 //! M3 workbench UI: result/log/run bottom dock and simple-mode work surface.
 
-use cpui::{Align, CursorIcon, IconName, Key, Style, TableColumn, Theme, Ui};
+use cpui::{Align, Color, CursorIcon, IconName, Key, Style, TableColumn, Theme, Ui};
 
 use crate::flow::model::NodeKind;
 use crate::flow::NodeId;
@@ -372,77 +372,123 @@ pub fn render_bottom_dock(
         // Active-tab meta slot in the dock header (LogPanel filter controls
         // live here instead of inside the log body).
         if dock_kind == DockTab::Logs {
-          let scope_label = if *log_scope_all {
-            t(locale, "log_scope_all")
-          } else {
-            t(locale, "log_scope_current")
-          };
-          if ui.button(scope_label).small().outline().clicked() {
-            *log_scope_all = !*log_scope_all;
+          // Level chips (React LogPanel toolbar): 全部 + one chip per level,
+          // each carrying its count over the tab scope.
+          let mut totals = [0usize; 4];
+          {
+            let scope_tabs: &[crate::workbench::TabState] = if *log_scope_all {
+              tabs
+            } else {
+              &tabs[tab_idx..tab_idx + 1]
+            };
+            for tab in scope_tabs {
+              for entry in &tab.logs {
+                let slot = match entry.level {
+                  LogLevel::Info => 0,
+                  LogLevel::Success => 1,
+                  LogLevel::Warn => 2,
+                  LogLevel::Error => 3,
+                };
+                totals[slot] += 1;
+              }
+            }
           }
-          let options = [
-            (LogFilter::All, t(locale, "log_level_all")),
-            (LogFilter::Info, t(locale, "log_level_info")),
-            (LogFilter::Warn, t(locale, "log_level_warn")),
-            (LogFilter::Error, t(locale, "log_level_error")),
+          let chip_defs: [(LogFilter, &str, usize, Option<Color>); 5] = [
+            (LogFilter::All, t(locale, "all_logs"), totals[0] + totals[1] + totals[2] + totals[3], None),
+            (LogFilter::Info, t(locale, "log_level_info"), totals[0], Some(theme.accent)),
+            (LogFilter::Success, t(locale, "log_level_success"), totals[1], Some(theme.success)),
+            (LogFilter::Warn, t(locale, "log_level_warn"), totals[2], Some(theme.warning)),
+            (LogFilter::Error, t(locale, "log_level_error"), totals[3], Some(theme.danger)),
           ];
-          let _ = ui.select(log_filter, &options);
-          let _ = ui
-            .text_input(log_search)
-            .placeholder(t(locale, "log_search_placeholder"))
-            .w(150.0);
-          let has_logs = !tabs[tab_idx].logs.is_empty();
-          if ui
-            .button(t(locale, "log_copy"))
-            .small()
-            .outline()
-            .disabled(!has_logs)
-            .tooltip(t(locale, "log_copy_tip"))
-            .clicked()
-          {
-            ui.copy_text(&log_copy_text);
+          for (filter_value, label, count, dot) in chip_defs {
+            let active = *log_filter == filter_value;
+            let mut chip_style = Style::row()
+              .h(22.0)
+              .px(8.0)
+              .gap(4.0)
+              .items_center()
+              .rounded(11.0)
+              .bg(if active { theme.muted } else { theme.muted.alpha(0.0) });
+            if active {
+              chip_style = chip_style.border(1.0, theme.border);
+            }
+            let ((), chip_resp) = ui
+              .container(chip_style)
+              .hover(|s| {
+                if active {
+                  s
+                } else {
+                  s.bg(theme.muted.alpha(0.6))
+                }
+              })
+              .children_with_response(|ui| {
+                if let Some(color) = dot {
+                  ui.container(
+                    Style::row().w(6.0).h(6.0).rounded(3.0).bg(color),
+                  )
+                  .children(|_| {});
+                }
+                ui.text(label)
+                  .text_size(10.5)
+                  .text_color(if active {
+                    theme.foreground
+                  } else {
+                    theme.muted_foreground
+                  });
+                ui.text(count.to_string())
+                  .mono()
+                  .tabular_nums(true)
+                  .text_size(9.5)
+                  .text_color(theme.muted_foreground);
+              });
+            if chip_resp.clicked() {
+              *log_filter = filter_value;
+            }
           }
-          if ui
-            .button(t(locale, "log_clear"))
-            .small()
-            .outline()
-            .disabled(!has_logs)
-            .tooltip(t(locale, "log_clear_tip"))
-            .clicked()
-          {
-            clear_logs = true;
-          }
-          if ui
-            .button(t(locale, "log_export"))
-            .small()
-            .outline()
-            .disabled(!has_logs)
-            .tooltip(t(locale, "log_export_tip"))
-            .clicked()
-          {
-            actions.export_logs = true;
-            actions.export_log_text = log_copy_text.clone();
-          }
-          if ui
-            .button(t(locale, "log_history"))
-            .small()
-            .outline()
-            .tooltip(t(locale, "log_history_tip"))
-            .clicked()
-          {
-            actions.open_history = true;
-          }
-          if ui
-            .button("")
-            .icon(IconName::FolderOpen)
-            .small()
-            .ghost()
-            .icon_only()
-            .tooltip(t(locale, "log_open_dir_tip"))
-            .clicked()
-          {
-            actions.open_logs_dir = true;
-          }
+          // Tab scope segmented pill: 当前标签页 / 全部.
+          ui.container(
+            Style::row()
+              .h(22.0)
+              .rounded(11.0)
+              .border(1.0, theme.border)
+              .overflow_hidden(),
+          )
+          .children(|ui| {
+            for (label, is_all) in [
+              (t(locale, "log_scope_current"), false),
+              (t(locale, "all_logs"), true),
+            ] {
+              let active = *log_scope_all == is_all;
+              let ((), resp) = ui
+                .container(
+                  Style::row()
+                    .h_fill()
+                    .px(8.0)
+                    .gap(4.0)
+                    .items_center()
+                    .bg(if active { theme.muted } else { theme.muted.alpha(0.0) }),
+                )
+                .hover(|s| {
+                  if active {
+                    s
+                  } else {
+                    s.bg(theme.muted.alpha(0.5))
+                  }
+                })
+                .children_with_response(|ui| {
+                  ui.text(label)
+                    .text_size(10.5)
+                    .text_color(if active {
+                      theme.foreground
+                    } else {
+                      theme.muted_foreground
+                    });
+                });
+              if resp.clicked() {
+                *log_scope_all = is_all;
+              }
+            }
+          });
         } else if dock_kind == DockTab::Result {
           render_result_meta(ui, &tabs[tab_idx], locale);
         } else if dock_kind == DockTab::Runs {
@@ -490,6 +536,62 @@ pub fn render_bottom_dock(
           ui.text(t(locale, "dock_running_hint"))
             .text_size(11.0)
             .text_color(theme.muted_foreground);
+        }
+        // Logs tab: search + actions sit flush right, ahead of the dock
+        // maximize/close (main LogPanel toolbar: search is `ml-auto`).
+        if dock_kind == DockTab::Logs {
+          let _ = ui
+            .text_input(log_search)
+            .placeholder(t(locale, "log_search_placeholder"))
+            .w(150.0);
+          let has_logs = !tabs[tab_idx].logs.is_empty();
+          if ui
+            .button(t(locale, "log_export"))
+            .icon(IconName::Download)
+            .small()
+            .ghost()
+            .icon_only()
+            .disabled(!has_logs)
+            .tooltip(t(locale, "log_export_tip"))
+            .clicked()
+          {
+            actions.export_logs = true;
+            actions.export_log_text = log_copy_text.clone();
+          }
+          if ui
+            .button(t(locale, "log_open_dir_tip"))
+            .icon(IconName::FolderOpen)
+            .small()
+            .ghost()
+            .icon_only()
+            .tooltip(t(locale, "log_open_dir_tip"))
+            .clicked()
+          {
+            actions.open_logs_dir = true;
+          }
+          if ui
+            .button(t(locale, "log_history"))
+            .icon(IconName::History)
+            .small()
+            .ghost()
+            .icon_only()
+            .tooltip(t(locale, "log_history_tip"))
+            .clicked()
+          {
+            actions.open_history = true;
+          }
+          if ui
+            .button(t(locale, "log_clear"))
+            .icon(IconName::Trash)
+            .small()
+            .ghost()
+            .icon_only()
+            .disabled(!has_logs)
+            .tooltip(t(locale, "log_clear_tip"))
+            .clicked()
+          {
+            clear_logs = true;
+          }
         }
         let max_label = if *dock_maximized {
           t(locale, "header_restore")
@@ -545,6 +647,9 @@ pub fn render_bottom_dock(
         return;
       }
 
+      let mut toggle_collapse: Option<String> = None;
+      let mut log_rerun_branch: Option<usize> = None;
+      let mut log_hover_updates: Vec<(String, bool)> = Vec::new();
       ui.container(
         Style::column()
           .w_fill()
@@ -565,6 +670,11 @@ pub fn render_bottom_dock(
               log_filter,
               log_scope_all,
               log_search,
+              &tabs[tab_idx].log_collapsed,
+              &tabs[tab_idx].log_hover,
+              &mut log_hover_updates,
+              &mut toggle_collapse,
+              &mut log_rerun_branch,
             );
           }
           DockTab::Result => {
@@ -576,6 +686,22 @@ pub fn render_bottom_dock(
           }
         }
       });
+      if let Some(key) = toggle_collapse {
+        let tab = &mut tabs[tab_idx];
+        if !tab.log_collapsed.remove(&key) {
+          tab.log_collapsed.insert(key);
+        }
+      }
+      for (key, hovered) in log_hover_updates {
+        if hovered {
+          tabs[tab_idx].log_hover.insert(key, true);
+        } else {
+          tabs[tab_idx].log_hover.remove(&key);
+        }
+      }
+      if let Some(position) = log_rerun_branch {
+        actions.rerun_branch = Some(position);
+      }
     });
   actions
 }
@@ -588,104 +714,335 @@ fn render_logs(
   level_filter: &mut LogFilter,
   scope_all: &mut bool,
   search: &mut String,
+  collapsed: &std::collections::HashSet<String>,
+  hover: &std::collections::HashMap<String, bool>,
+  hover_updates: &mut Vec<(String, bool)>,
+  toggle_collapse: &mut Option<String>,
+  rerun_branch: &mut Option<usize>,
 ) {
-  let needle = search.trim().to_lowercase();
-  let mut rows: Vec<[String; 4]> = Vec::new();
-  let mut visit = |tab: &crate::workbench::TabState| {
-    for entry in &tab.logs {
-      if !level_filter.matches(entry.level) {
-        continue;
-      }
-      if !needle.is_empty() && !entry.message.to_lowercase().contains(&needle) {
-        continue;
-      }
-      rows.push([
-        entry.time.clone(),
-        log_level_style(locale, entry.level).to_string(),
-        entry.tab_name.clone(),
-        entry.message.clone(),
-      ]);
-    }
-  };
-  if *scope_all {
-    for tab in tabs {
-      visit(tab);
-    }
-  } else if let Some(tab) = tabs.get(tab_idx) {
-    visit(tab);
-  }
-
-  if rows.is_empty() {
-    ui.text(t(locale, "log_empty")).text_sm().muted();
-    return;
-  }
-  let columns = vec![
-    TableColumn::new(t(locale, "log_col_time")).w(72.0),
-    TableColumn::new(t(locale, "log_col_level")).w(56.0),
-    TableColumn::new(t(locale, "log_col_tab")).w(116.0),
-    TableColumn::new(t(locale, "log_col_message"))
-      .w(620.0)
-      .resizable(),
-  ];
   let theme = ui.theme().clone();
-  let error_label = t(locale, "log_level_error");
-  let warn_label = t(locale, "log_level_warn");
-  let table_resp = ui
-    .table(&columns, rows.len())
-    .row_height(24.0)
-    .h_fill()
-    .show(|row, index| {
-      if let Some(cells) = rows.get(index) {
-        for (column, cell) in cells.iter().enumerate() {
-          if column == 1 {
-            if cell == error_label {
-              row.text(cell).font_medium().text_color(theme.danger);
-            } else if cell == warn_label {
-              row.text(cell).font_medium().text_color(theme.accent);
-            } else {
-              row.text(cell).text_color(theme.muted_foreground);
-            }
-          } else if column == 2 {
-            // Tab badge: clicking copies the tab name (React log row badge).
-            let tab_name = cell.clone();
-            row.cell(|ui| {
-              let ((), badge) = ui
-                .container(
-                  Style::row()
-                    .h(18.0)
-                    .px(6.0)
-                    .items_center()
-                    .rounded(4.0)
-                    .bg(theme.muted),
-                )
-                .hover(|s| s.bg(theme.muted.alpha(0.70)))
-                .children_with_response(|ui| {
-                  ui.text(tab_name.clone())
-                    .text_size(10.5)
-                    .text_color(theme.muted_foreground)
-                    .truncate();
-                });
-              ui.tooltip(&badge, t(locale, "log_copy_tab_tooltip"));
-              if badge.clicked() {
-                ui.copy_text(tab_name.clone());
-                ui.toast(
-                  t(locale, "log_tab_copied").replace("{tab}", &tab_name),
-                )
-                .duration(std::time::Duration::from_secs(2));
-              }
-            });
-          } else {
-            row.text(cell);
-          }
-        }
+  let needle = search.trim().to_lowercase();
+  let scope_tabs: &[crate::workbench::TabState] = if *scope_all {
+    tabs
+  } else {
+    &tabs[tab_idx..tab_idx + 1]
+  };
+  let mut all_scoped: Vec<&crate::workbench::LogEntry> = Vec::new();
+  for tab in scope_tabs {
+    for entry in &tab.logs {
+      all_scoped.push(entry);
+    }
+  }
+  let entries: Vec<&crate::workbench::LogEntry> = all_scoped
+    .iter()
+    .copied()
+    .filter(|entry| {
+      level_filter.matches(entry.level)
+        && (needle.is_empty() || entry.message.to_lowercase().contains(&needle))
+    })
+    .collect();
+
+  let today =
+    crate::workbench::day_number_from_ms(crate::workbench::now_epoch_ms());
+
+  if entries.is_empty() {
+    let raw_empty = all_scoped.is_empty();
+    ui.column().w_fill().pt(20.0).gap(2.0).children(|ui| {
+      ui.text(if raw_empty {
+        t(locale, "no_logs_yet")
+      } else {
+        t(locale, "no_matching_logs")
+      })
+      .text_size(12.5)
+      .font_medium()
+      .text_color(theme.muted_foreground);
+      if raw_empty {
+        ui.text(t(locale, "execute_pipeline_hint"))
+          .text_size(11.5)
+          .text_color(theme.muted_foreground.alpha(0.7));
       }
     });
-  // Double-click (or Enter on a focused table) copies the whole log row as
-  // tab-separated text to the clipboard (React LogPanel row copy).
-  if let Some(index) = table_resp.activated() {
-    if let Some(cells) = rows.get(index) {
-      ui.copy_text(cells.join("\t"));
-    }
+    return;
+  }
+
+  let groups = crate::workbench::log_groups::build_log_groups(&entries);
+  ui.scroll().w_fill().h_fill().children(|ui| {
+    let mut previous_day: Option<i64> = None;
+    // Timeline (design 071 prototype): an 11px gutter + 17px rail cell keeps
+    // the 1px rail line at x=15 and the content column at x=28 (`pl-7`),
+    // the status node (9px) centred on the line at x=15.5.
+    ui.column().w_fill().pl(11.0).pb(8.0).children(|ui| {
+      for group in &groups {
+        if previous_day != Some(group.day) {
+          ui.row().w_fill().items_stretch().children(|ui| {
+            // The rail keeps running through day separators.
+            ui.stack().w(17.0).children(|ui| {
+              ui.container(
+                Style::column()
+                  .absolute()
+                  .left(4.0)
+                  .top(0.0)
+                  .bottom(0.0)
+                  .w(1.0)
+                  .bg(theme.border),
+              )
+              .children(|_| {});
+            });
+            ui.column().w_fill().children(|ui| {
+              ui.container(Style::row().h(12.0)).children(|_| {});
+              ui.text(log_day_label(group.day, today, locale))
+                .mono()
+                .tabular_nums(true)
+                .text_size(9.5)
+                .text_color(theme.muted_foreground);
+            });
+          });
+          previous_day = Some(group.day);
+        }
+        let is_collapsed = collapsed.contains(&group.key);
+        // Actions reveal on header hover (main: opacity-0 group-hover/head:
+        // opacity-100). cpui computes the response after children render, so
+        // visibility rides on the previous frame's hover state.
+        let was_hovered = hover.get(&group.key).copied().unwrap_or(false);
+        let group_text = group
+          .entries
+          .iter()
+          .map(|entry| {
+            format!(
+              "{} {} {} {}",
+              entry.time,
+              entry.level.label(),
+              entry.tab_name,
+              entry.message
+            )
+          })
+          .collect::<Vec<_>>()
+          .join("\n");
+        ui.row().w_fill().items_stretch().children(|ui| {
+          // Timeline gutter: the 1px rail line runs the full row height and
+          // the node sits on top of it, centred on the 32px header row.
+          let (dot_border, dot_bg) = match group.status {
+            crate::workbench::log_groups::GroupStatus::Info => {
+              (theme.muted_foreground.alpha(0.6), theme.surface)
+            }
+            crate::workbench::log_groups::GroupStatus::Success => {
+              (theme.success, theme.success.alpha(0.2))
+            }
+            crate::workbench::log_groups::GroupStatus::Warning => {
+              (theme.warning, theme.warning.alpha(0.2))
+            }
+            crate::workbench::log_groups::GroupStatus::Error => {
+              (theme.danger, theme.danger.alpha(0.2))
+            }
+          };
+          ui.stack().w(17.0).children(|ui| {
+            ui.container(
+              Style::column()
+                .absolute()
+                .left(4.0)
+                .top(0.0)
+                .bottom(0.0)
+                .w(1.0)
+                .bg(theme.border),
+            )
+            .children(|_| {});
+            ui.container(
+              Style::row()
+                .absolute()
+                .left(0.0)
+                .top(11.0)
+                .w(9.0)
+                .h(9.0)
+                .rounded(4.5)
+                .border(1.5, dot_border)
+                .bg(dot_bg),
+            )
+            .children(|_| {});
+          });
+          // Content column: header + (expanded) entries.
+          ui.column().w_fill().children(|ui| {
+            let ((), header_resp) = ui
+              .row()
+              .w_fill()
+              .h(32.0)
+              .pr(4.0)
+              .gap(8.0)
+              .items_center()
+              .rounded(6.0)
+              .hover(|s| s.bg(theme.muted.alpha(0.40)))
+              .children_with_response(|ui| {
+                ui.icon(if is_collapsed {
+                  IconName::ChevronRight
+                } else {
+                  IconName::ChevronDown
+                })
+                .size(12.0)
+                .text_color(theme.muted_foreground);
+                // Label: natural width capped at 220 (main `max-w-[220px]
+                // truncate`) so the meta stays right beside a short name.
+                ui.container(Style::row().max_w(220.0)).children(|ui| {
+                  ui.text(group.label.clone())
+                    .truncate()
+                    .text_size(11.5)
+                    .font_medium()
+                    .text_color(theme.foreground);
+                });
+                let unit = t(locale, "log_count_unit");
+                let meta_text = group
+                  .entries
+                  .first()
+                  .map(|entry| entry.time.clone())
+                  .unwrap_or_default();
+                let meta_text = if unit.is_empty() {
+                  format!("{meta_text} · {}", group.entries.len())
+                } else {
+                  format!("{meta_text} · {} {unit}", group.entries.len())
+                };
+                ui.text(meta_text)
+                  .mono()
+                  .tabular_nums(true)
+                  .text_size(10.0)
+                  .text_color(theme.muted_foreground);
+                if group.error_count > 0 {
+                  ui.text(format!(
+                    "{} {}",
+                    group.error_count,
+                    t(locale, "log_level_error")
+                  ))
+                  .mono()
+                  .tabular_nums(true)
+                  .text_size(10.0)
+                  .text_color(theme.danger);
+                }
+                if group.warn_count > 0 {
+                  ui.text(format!(
+                    "{} {}",
+                    group.warn_count,
+                    t(locale, "log_level_warn")
+                  ))
+                  .mono()
+                  .tabular_nums(true)
+                  .text_size(10.0)
+                  .text_color(theme.warning);
+                }
+                if group.status == crate::workbench::log_groups::GroupStatus::Success {
+                  ui.text(t(locale, "log_level_success"))
+                    .mono()
+                    .text_size(10.0)
+                    .text_color(theme.muted_foreground);
+                }
+                ui.spacer();
+                // Invisible until the row is hovered; keeps its space either
+                // way (opacity, not display, in main).
+                let action_color = if was_hovered {
+                  theme.muted_foreground
+                } else {
+                  theme.muted_foreground.alpha(0.0)
+                };
+                let ((), copy_resp) = ui
+                  .container(
+                    Style::row()
+                      .h(22.0)
+                      .px(6.0)
+                      .items_center()
+                      .rounded(5.0),
+                  )
+                  .hover(|s| s.bg(theme.muted.alpha(0.4)))
+                  .children_with_response(|ui| {
+                    ui.text(t(locale, "log_copy_all"))
+                      .text_size(11.0)
+                      .text_color(action_color);
+                  });
+                if was_hovered && copy_resp.clicked() {
+                  ui.copy_text(group_text);
+                }
+                let rerun_position = group.run_id.as_ref().and_then(|run_id| {
+                  tabs[tab_idx]
+                    .branches
+                    .iter()
+                    .position(|branch| &branch.run_id == run_id)
+                });
+                if let Some(position) = rerun_position {
+                  let ((), rerun_resp) = ui
+                    .container(
+                      Style::row()
+                        .h(22.0)
+                        .px(6.0)
+                        .items_center()
+                        .rounded(5.0),
+                    )
+                    .hover(|s| s.bg(theme.muted.alpha(0.4)))
+                    .children_with_response(|ui| {
+                      ui.text(t(locale, "log_rerun"))
+                        .text_size(11.0)
+                        .text_color(action_color);
+                    });
+                  if was_hovered && rerun_resp.clicked() {
+                    *rerun_branch = Some(position);
+                  }
+                }
+              });
+            hover_updates.push((group.key.clone(), header_resp.hovered()));
+            if header_resp.clicked() {
+              *toggle_collapse = Some(group.key.clone());
+            }
+            if !is_collapsed {
+              for entry in &group.entries {
+                ui.row().w_fill().gap(8.0).items_start().children(|ui| {
+                  ui.container(Style::row().w(48.0).pt(3.0)).children(|ui| {
+                    ui.text(entry.time.clone())
+                      .mono()
+                      .tabular_nums(true)
+                      .text_size(10.0)
+                      .text_color(theme.muted_foreground.alpha(0.7));
+                  });
+                  ui.container(Style::row().pt(6.0)).children(|ui| {
+                    ui.container(
+                      Style::row()
+                        .w(6.0)
+                        .h(6.0)
+                        .rounded(3.0)
+                        .bg(log_dot_color(&theme, entry.level)),
+                    )
+                    .children(|_| {});
+                  });
+                  ui.text(entry.message.clone())
+                    .w_fill()
+                    .mono()
+                    .text_size(11.0)
+                    .line_height(17.0)
+                    .text_color(theme.foreground);
+                });
+              }
+            }
+          });
+        });
+      }
+    });
+  });
+}
+
+/// Dot colour for a log level (info rides the accent, like the old table's
+/// muted WARN tone; success/warning/error carry their semantic colours).
+fn log_dot_color(theme: &Theme, level: LogLevel) -> Color {
+  match level {
+    LogLevel::Info => theme.accent,
+    LogLevel::Success => theme.success,
+    LogLevel::Warn => theme.warning,
+    LogLevel::Error => theme.danger,
+  }
+}
+
+/// `今天 · 01-01` / `昨天 · 12-31` / `12-31` for a UTC+8 day number.
+fn log_day_label(day: i64, today: i64, locale: Locale) -> String {
+  let (month, d) = crate::workbench::civil_month_day(day);
+  let md = format!("{month:02}-{d:02}");
+  if day == today {
+    format!("{} · {md}", t(locale, "log_day_today"))
+  } else if day + 1 == today {
+    format!("{} · {md}", t(locale, "log_day_yesterday"))
+  } else {
+    md
   }
 }
 
@@ -2226,5 +2583,145 @@ mod tests {
     );
     let unix = build_simple_export_path("/tmp/orders.tsv", "orders.tsv", "xlsx", "42");
     assert_eq!(unix, "/tmp/orders_easycsv_42.xlsx");
+  }
+}
+
+#[cfg(test)]
+mod timeline_tests {
+  use super::*;
+  use crate::workbench::LogEntry;
+  use cpui_test::{Harness, Setup};
+
+  struct LogsOnly {
+    wb: Workbench,
+  }
+
+  impl cpui::App for LogsOnly {
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+      let wb = &mut self.wb;
+      let mut toggle: Option<String> = None;
+      let mut rerun: Option<usize> = None;
+      let mut hover_updates: Vec<(String, bool)> = Vec::new();
+      render_logs(
+        ui,
+        &wb.tabs,
+        0,
+        Locale::Zh,
+        &mut wb.log_filter,
+        &mut wb.log_scope_all,
+        &mut wb.log_search,
+        &wb.tabs[0].log_collapsed,
+        &wb.tabs[0].log_hover,
+        &mut hover_updates,
+        &mut toggle,
+        &mut rerun,
+      );
+      for (key, hovered) in hover_updates {
+        if hovered {
+          wb.tabs[0].log_hover.insert(key, true);
+        } else {
+          wb.tabs[0].log_hover.remove(&key);
+        }
+      }
+    }
+  }
+
+  /// The log drawer draws the timeline rail: a 1px line at x=15 (design 071
+  /// prototype `.rail`) running past the group nodes, with the node on top.
+  #[test]
+  fn log_timeline_rail_line_is_painted() {
+    let mut wb = Workbench::new(2);
+    let at_ms = 1_700_000_000_000u64;
+    wb.tabs[0].logs = vec![
+      LogEntry {
+        time: "20:00:01".to_string(),
+        level: LogLevel::Info,
+        tab_name: "示例".to_string(),
+        message: "first line".to_string(),
+        run_id: Some("run-a".to_string()),
+        at_ms,
+        day: crate::workbench::day_number_from_ms(at_ms),
+      },
+      LogEntry {
+        time: "20:00:02".to_string(),
+        level: LogLevel::Success,
+        tab_name: "示例".to_string(),
+        message: "second line".to_string(),
+        run_id: Some("run-a".to_string()),
+        at_ms: at_ms + 1000,
+        day: crate::workbench::day_number_from_ms(at_ms + 1000),
+      },
+    ];
+    let mut harness = Harness::with(Setup::new().size(600.0, 300.0), LogsOnly { wb });
+    harness.frame();
+    let snap = harness.snapshot();
+    let w = snap.width as usize;
+    let bg = snap.pixels[60 * w + 500];
+    // The rail column paints continuously through the whole list (day
+    // separator + header + entries ≈ 100px at scale 1).
+    let mut painted = 0;
+    for y in 4..96 {
+      if snap.pixels[y * w + 15] != bg {
+        painted += 1;
+      }
+    }
+    assert!(
+      painted > 60,
+      "timeline rail line should paint column x=15 (painted={painted} of 92)"
+    );
+    // Content stays clear of the gutter: column x=24 is background.
+    let mut content_ink = 0;
+    for y in 4..96 {
+      if snap.pixels[y * w + 24] != bg {
+        content_ink += 1;
+      }
+    }
+    assert!(
+      content_ink < 10,
+      "gutter beside the line should stay clear (ink={content_ink})"
+    );
+    // Meta (time · count · success) sits beside the short label "示例",
+    // not pushed out by a fixed 220px label width: look for text ink in
+    // the x window right after the label on the header row.
+    let mut meta_ink = 0;
+    for y in 30..56 {
+      for x in 80..220 {
+        if snap.pixels[y * w + x] != bg {
+          meta_ink += 1;
+        }
+      }
+    }
+    assert!(
+      meta_ink > 20,
+      "header meta should start beside the label (meta_ink={meta_ink})"
+    );
+
+    // Hover-revealed actions (main: opacity-0 group-hover/head:opacity-100):
+    // hidden by default, shown after the pointer enters the header row.
+    let ink_in_actions = |snap: &cpui::Snapshot, w: usize| {
+      let mut ink = 0;
+      for y in 30..54 {
+        for x in 470..595 {
+          if snap.pixels[y * w + x] != bg {
+            ink += 1;
+          }
+        }
+      }
+      ink
+    };
+    let hidden_ink = ink_in_actions(snap, w);
+    assert!(
+      hidden_ink < 20,
+      "copy/re-run actions must stay hidden without hover (ink={hidden_ink})"
+    );
+    harness.move_to((520.0, 42.0));
+    for _ in 0..3 {
+      harness.frame();
+    }
+    let shown_ink = ink_in_actions(harness.snapshot(), w);
+    assert!(
+      shown_ink > 20,
+      "copy/re-run actions should reveal on row hover (ink={shown_ink})"
+    );
   }
 }

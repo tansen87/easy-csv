@@ -18,3 +18,6 @@ cpui = { git = "https://github.com/tansen87/cpui.git", rev = "f4b108aef7cce431c9
 tokio = { version = "^1.54.2", features = ["rt-multi-thread", "time"] }
 serde = { version = "^1", features = ["derive"] }
 serde_json = "^1"
+
+[dev-dependencies]
+cpui-test = { git = "https://github.com/tansen87/cpui.git", rev = "f4b108aef7cce431c980d04b6dccae930fef0810" }
