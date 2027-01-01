@@ -348,15 +348,11 @@ export function SettingsDialog({
 
         {/* A real footer band, not buttons floating over the list: rows used
             to scroll underneath the old overlay, which read as a
-            rendering bug. There is no Save button - every change writes itself
-            through immediately - so the left side states that and the right
-            side keeps only the reset action. */}
-        <div className="flex h-14 flex-none items-center justify-between gap-4 border-t border-border px-5">
-          <span className="flex min-w-0 items-center gap-1.5 truncate text-[11.5px] text-muted-foreground">
-            {t.settingsLiveNote}
-          </span>
+            rendering bug. Every change writes itself through immediately, so
+            the global reset action sits alone at the bottom-right. */}
+        <div className="flex h-8 flex-none items-center justify-end gap-4 px-5 mb-2">
           <div className="flex flex-none items-center gap-2">
-            <Button variant="secondary" onClick={handleReset}>
+            <Button variant="ghost" onClick={handleReset} size="sm">
               {isResetClicked && <Check className="h-4 w-4" />}
               {t.resetToDefaults}
             </Button>

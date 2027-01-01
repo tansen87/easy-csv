@@ -128,6 +128,9 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
       "accent",
       "hue",
       "surface-tint",
+      "fit-view",
+      "notification",
+      "tray",
     ]);
 
     for (const group of SETTINGS_GROUPS) {
@@ -164,12 +167,12 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
       container.querySelector(`#${sectionElementId("general")}`),
     ).toBeTruthy();
     expect(
-      container.querySelector(`#${sectionElementId("data-canvas")}`),
+      container.querySelector(`#${sectionElementId("data")}`),
     ).toBeNull();
 
-    selectGroup(container, "window");
+    selectGroup(container, "data");
     expect(
-      container.querySelector(`#${sectionElementId("window")}`),
+      container.querySelector(`#${sectionElementId("data")}`),
     ).toBeTruthy();
     expect(
       container.querySelector(`#${sectionElementId("general")}`),
@@ -193,16 +196,15 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
     expect(rowIds(container)).not.toContain("plugins");
   });
 
-  // Group order is a product decision: General, Data & canvas, Window &
-  // notifications, Runs & logs, Shortcuts, Plugins, AI, Updates, Maintenance.
+  // Group order is a product decision: General, Data, Runs & logs,
+  // Shortcuts, Plugins, AI, Updates, Maintenance.
   // Plugins precede AI because xan must be installed before anything runs.
   it("orders the directory as defined — plugins before AI", () => {
     const { container } = renderDialog();
 
     expect(navButtons(container).map((button) => button.textContent)).toEqual([
       "General",
-      "Data & canvas",
-      "Window & notifications",
+      "Data",
       "Runs & logs",
       "Shortcuts",
       "Plugins",
@@ -228,7 +230,7 @@ describe("settings dialog — search (design 030 §4.3)", () => {
 
     expect(rowIds(container)).toEqual(["tray"]);
     // The matching group's heading survives as context.
-    expect(container.textContent).toContain("Window & notifications");
+    expect(container.textContent).toContain("General");
   });
 
   it("filters by a `keywords` alias, which is invisible in the UI", () => {
@@ -284,7 +286,7 @@ describe("settings dialog — whole-row activation (design 030 §4.2)", () => {
   // the AI dropdowns next to it worked.
   it("opens the delimiter dropdown when its row is clicked", () => {
     const { container } = renderDialog();
-    selectGroup(container, "data-canvas");
+    selectGroup(container, "data");
     const row = container.querySelector(
       '[data-settings-row="delimiter"]',
     ) as HTMLElement;
@@ -303,7 +305,7 @@ describe("settings dialog — whole-row activation (design 030 §4.2)", () => {
 
   it("toggles the switch when its row is clicked", () => {
     const { container, props } = renderDialog({ noHeaders: false });
-    selectGroup(container, "data-canvas");
+    selectGroup(container, "data");
     const row = container.querySelector(
       '[data-settings-row="no-headers"]',
     ) as HTMLElement;
@@ -318,7 +320,7 @@ describe("settings dialog — whole-row activation (design 030 §4.2)", () => {
 
   it("paints the switch with the accent when it is on", () => {
     const { container } = renderDialog({ noHeaders: true });
-    selectGroup(container, "data-canvas");
+    selectGroup(container, "data");
     const control = container.querySelector(
       '[data-settings-row="no-headers"] [role="switch"]',
     ) as HTMLElement;
@@ -517,12 +519,12 @@ describe("settings dialog — directory and footer", () => {
     const { container } = renderDialog();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Window & notifications" }),
+      screen.getByRole("button", { name: "Data" }),
     );
 
-    expect(rowIds(container)).toEqual(["notification", "tray"]);
+    expect(rowIds(container)).toEqual(["delimiter", "no-headers"]);
     expect(
-      container.querySelector(`#${sectionElementId("window")}`),
+      container.querySelector(`#${sectionElementId("data")}`),
     ).toBeTruthy();
     expect(
       container.querySelector(`#${sectionElementId("general")}`),
@@ -532,7 +534,7 @@ describe("settings dialog — directory and footer", () => {
       (button) => button.getAttribute("aria-current") === "true",
     );
     expect(active.map((button) => button.textContent)).toEqual([
-      "Window & notifications",
+      "Data",
     ]);
   });
 
@@ -541,16 +543,15 @@ describe("settings dialog — directory and footer", () => {
     type("tray");
     expect(rowIds(container)).toEqual(["tray"]);
 
-    selectGroup(container, "data-canvas");
+    selectGroup(container, "data");
 
     expect((searchbox() as HTMLInputElement).value).toBe("");
     expect(rowIds(container)).toEqual([
       "delimiter",
       "no-headers",
-      "fit-view",
     ]);
     expect(
-      container.querySelector(`#${sectionElementId("data-canvas")}`),
+      container.querySelector(`#${sectionElementId("data")}`),
     ).toBeTruthy();
   });
 
@@ -568,14 +569,15 @@ describe("settings dialog — directory and footer", () => {
 
   it("has no manual save button — changes save themselves", () => {
     const { container, props } = renderDialog();
-    selectGroup(container, "data-canvas");
+    selectGroup(container, "data");
 
     // Every control receives its change callback directly and the data layer
     // persists it; there is no footer action to wait for.
     expect(
       screen.queryByRole("button", { name: /Save Settings/i }),
     ).toBeNull();
-    expect(container.textContent).toMatch(/saved automatically/i);
+    expect(screen.getByRole("button", { name: /Reset to defaults/i }))
+      .toBeTruthy();
 
     fireEvent.click(
       container.querySelector(

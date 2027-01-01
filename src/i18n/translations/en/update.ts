@@ -33,7 +33,8 @@ export const enUpdate = {
   updateSection: "Check for updates",
   settingsUpdateSource: "Update source",
   settingsUpdateSourceDesc:
-    "Where app updates and the plugin catalog / plugin downloads come from",
-  settingsAutoCheckUpdate: "Auto-check for updates",
-  settingsAutoCheckUpdateDesc: "When enabled, silently check for updates",
+    "Where app updates and the plugin catalog, plugin downloads come from",
+  settingsAutoCheckUpdate: "Check for updates",
+  settingsAutoCheckUpdateDesc:
+    "When enabled, automatically check for updates once a day",
 };

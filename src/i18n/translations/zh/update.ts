@@ -25,7 +25,7 @@ export const zhUpdate = {
 
   updateSection: "检查更新",
   settingsUpdateSource: "更新源",
-  settingsUpdateSourceDesc: "检查更新、下载安装包与插件清单/插件的来源",
-  settingsAutoCheckUpdate: "自动检查更新",
-  settingsAutoCheckUpdateDesc: "启用后, 静默检查更新",
+  settingsUpdateSourceDesc: "检查更新, 下载安装包与插件清单, 插件的来源",
+  settingsAutoCheckUpdate: "检查更新",
+  settingsAutoCheckUpdateDesc: "启用后, 每天一次自动检查更新",
 };

@@ -200,8 +200,6 @@ export interface Translations {
   settingsNavHintClear: string;
   settingsGroupAppearance: string;
   settingsGroupData: string;
-  settingsGroupDataCanvas: string;
-  settingsGroupWindow: string;
   settingsGroupRunLogs: string;
   settingsGroupShortcuts: string;
   shortcutRecording: string;
@@ -236,8 +234,6 @@ export interface Translations {
   settingsHueDesc: string;
   settingsSurfaceTint: string;
   settingsSurfaceTintDesc: string;
-  /** When a settings change takes effect - the footer's left-hand note. */
-  settingsLiveNote: string;
   /** Accessible names for the concurrency stepper's two buttons. */
   settingsDecrease: string;
   settingsIncrease: string;

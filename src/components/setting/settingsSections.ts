@@ -10,8 +10,7 @@ import type { Translations } from "@/i18n/translations/types";
  * 2. the group list is the single source for both the nav entries and the
  *    content pages. Both are asserted in `SettingsDialog.test.tsx`.
  *
- * Order: General, Data & canvas, Window & notifications, Runs & logs,
- * Shortcuts, Plugins, AI, Updates, Maintenance. Destructive actions live in
+ * Order: General, Data, Runs & logs, Shortcuts, Plugins, AI, Updates, Maintenance. Destructive actions live in
  * Maintenance at the bottom; plugins precede AI because xan must be installed
  * before anything runs while AI is optional.
  */
@@ -179,11 +178,49 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
           "卡片",
         ],
       },
+      {
+        id: "fit-view",
+        titleKey: "doubleClickFitView",
+        descKey: "doubleClickFitViewDesc",
+        control: "checkbox",
+        keywords: [
+          "fit",
+          "zoom",
+          "canvas",
+          "double click",
+          "视图",
+          "缩放",
+          "双击",
+          "画布",
+        ],
+      },
+      {
+        id: "notification",
+        titleKey: "systemNotification",
+        descKey: "systemNotificationDesc",
+        control: "checkbox",
+        keywords: ["notification", "notify", "alert", "通知", "提醒"],
+      },
+      {
+        id: "tray",
+        titleKey: "minimizeToTray",
+        descKey: "minimizeToTrayDesc",
+        control: "checkbox",
+        keywords: [
+          "tray",
+          "minimize",
+          "background",
+          "close",
+          "托盘",
+          "最小化",
+          "后台",
+        ],
+      },
     ],
   },
   {
-    id: "data-canvas",
-    nameKey: "settingsGroupDataCanvas",
+    id: "data",
+    nameKey: "settingsGroupData",
     rows: [
       {
         id: "delimiter",
@@ -206,50 +243,6 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
         descKey: "noHeadersDesc",
         control: "checkbox",
         keywords: ["header", "headers", "column names", "表头", "首行", "列名"],
-      },
-      {
-        id: "fit-view",
-        titleKey: "doubleClickFitView",
-        descKey: "doubleClickFitViewDesc",
-        control: "checkbox",
-        keywords: [
-          "fit",
-          "zoom",
-          "canvas",
-          "double click",
-          "视图",
-          "缩放",
-          "双击",
-          "画布",
-        ],
-      },
-    ],
-  },
-  {
-    id: "window",
-    nameKey: "settingsGroupWindow",
-    rows: [
-      {
-        id: "notification",
-        titleKey: "systemNotification",
-        descKey: "systemNotificationDesc",
-        control: "checkbox",
-        keywords: ["notification", "notify", "alert", "通知", "提醒"],
-      },
-      {
-        id: "tray",
-        titleKey: "minimizeToTray",
-        descKey: "minimizeToTrayDesc",
-        control: "checkbox",
-        keywords: [
-          "tray",
-          "minimize",
-          "background",
-          "close",
-          "托盘",
-          "最小化",
-          "后台",
-        ],
       },
     ],
   },
