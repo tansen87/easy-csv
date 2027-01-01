@@ -818,7 +818,7 @@ impl FlowState {
 
   /// Add a pre-configured catalog command without opening its panel or
   /// rewriting the advanced graph edges (input-node column quick actions).
-  fn add_quick_command(
+  pub fn add_quick_command(
     &mut self,
     command_id: &str,
     params: &[(&str, String)],

@@ -1116,40 +1116,6 @@ impl Workbench {
     self.log(tasks, idx, log_level, log_msg, None);
   }
 
-  pub fn handle_sample_ready(
-    &mut self,
-    tasks: &mut TaskEngine,
-    result: Result<String, String>,
-    fallback_delimiter: String,
-    force_delimiter: bool,
-    locale: Locale,
-  ) {
-    match result {
-      Ok(path) => {
-        let idx = self.ensure_open_target();
-        self.begin_open(
-          tasks,
-          idx,
-          path,
-          fallback_delimiter,
-          force_delimiter,
-          locale,
-        );
-      }
-      Err(error) => {
-        let idx = self.active.min(self.tabs.len().saturating_sub(1));
-        self.tabs[idx].status = format!("{}: {}", t(locale, "sample_failed"), one_line(&error));
-        self.log(
-          tasks,
-          idx,
-          LogLevel::Error,
-          format!("{}: {error}", t(locale, "sample_failed")),
-          None,
-        );
-      }
-    }
-  }
-
   pub fn start_run(
     &mut self,
     tasks: &mut TaskEngine,

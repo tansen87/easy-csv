@@ -1830,31 +1830,53 @@ fn render_tab_strip(
   actions
 }
 
+/// The pill caption names the step the NEXT click will install (design 027
+/// §11.2); once everything is on the canvas it points at the run button.
+fn demo_reveal_caption(locale: Locale, revealed: usize) -> &'static str {
+  match revealed {
+    0 => t(locale, "onboarding_demo_reveal_action1"),
+    1 => t(locale, "onboarding_demo_reveal_action2"),
+    _ => t(locale, "onboarding_demo_reveal_action3"),
+  }
+}
+
 fn render_empty_state(
   ui: &mut Ui<'_>,
   locale: Locale,
   theme: &Theme,
-  fallback_delimiter: &str,
-  sample_clicked: &mut bool,
-  open_clicked: &mut bool,
   recent_files: &[crate::recent::RecentFile],
+  recent_flows: &[crate::tools::templates::TemplateEntry],
   recent_open: &mut Option<String>,
   import_clicked: &mut bool,
+  flow_open: &mut Option<String>,
+  task_tool: &mut Option<SimpleTool>,
+  convert_clicked: &mut bool,
+  sample_clicked: &mut bool,
+  open_clicked: &mut bool,
 ) {
-  let _ = fallback_delimiter;
-  const ROWS: [(&str, &str, &str, &str); 8] = [
-    ("2026-07-01", "西南", "服饰", "14,447.65"),
-    ("2026-07-01", "华东", "数码", "12,950.81"),
-    ("2026-07-01", "西南", "数码", "13,200.21"),
-    ("2026-07-02", "华南", "食品", "13,774.78"),
-    ("2026-07-02", "东北", "家电", "12,199.54"),
-    ("2026-07-02", "华东", "服饰", "11,191.66"),
-    ("2026-07-02", "华南", "服饰", "14,091.62"),
-    ("2026-07-03", "华南", "家电", "-"),
-  ];
-  const STEPS: [&str; 3] = ["search", "dedup", "groupby"];
   let paper = crate::theme::paper(theme);
   let paper_rule = theme.foreground.mix(paper, 0.08);
+
+  // Every task has a wired callback (React EmptyState TASK_DEFS), so the
+  // six-row task index is always shown. Sheet and task card stretch to the
+  // same height (React `items-stretch`): 20 padding + 16 heading + 8 gap
+  // + 6×48 rows + 5 dividers + 12 gap + 1 rule + 12 pt + 16 hint + 20 padding.
+  const CARD_H: f32 = 397.0;
+  const TASKS_W: f32 = 300.0;
+  const TASKS: [(&str, &str); 6] = [
+    ("empty_task_merge", "empty_task_merge_desc"),
+    ("empty_task_merge_excel", "empty_task_merge_excel_desc"),
+    ("empty_task_batch_search", "empty_task_batch_search_desc"),
+    ("empty_task_convert", "empty_task_convert_desc"),
+    ("empty_task_diff", "empty_task_diff_desc"),
+    ("empty_task_split_bad_rows", "empty_task_split_bad_rows_desc"),
+  ];
+  const SHEET_COLUMNS: [&str; 8] = ["A", "B", "C", "D", "E", "F", "G", "H"];
+
+  let window = ui.window_size();
+  let content_w = (window.0 - 48.0).min(1112.0).max(340.0);
+  let has_recent = !recent_files.is_empty() || !recent_flows.is_empty();
+
   ui.stack().w_fill().fill().children(|ui| {
     ui.row()
       .w_fill()
@@ -1862,324 +1884,353 @@ fn render_empty_state(
       .justify_center()
       .items_center()
       .children(|ui| {
-        // max-w-[928px] grid-cols-[412px_452px] gap-16
-        ui.row().gap(64.0).items_center().children(|ui| {
-          // CPUI Box containers do not grow their hit/centering rect from
-          // children, so the left column's height must include the optional
-          // recent-files block; otherwise the rows paint but cannot be clicked.
-          let recent_count = recent_files
-            .len()
-            .min(crate::recent::MAX_VISIBLE_RECENT);
-          let left_height = 208.0
-            + if recent_count == 0 {
-              0.0
-            } else {
-              59.0 + recent_count as f32 * 46.0
-            };
-          ui.column()
-            .w(412.0)
-            .h(left_height)
-            .items_start()
-            .children(|ui| {
-            ui.text(t(locale, "empty_formats"))
-              .text_size(12.0)
-              .text_color(theme.muted_foreground);
-            ui.container(Style::row().h(12.0)).children(|_| {});
-            ui.text(t(locale, "empty_title"))
-              .text_size(28.0)
-              .line_height(35.0)
-              .letter_spacing(-0.4)
-              .font_medium()
-              .text_color(theme.foreground);
-            ui.container(Style::row().h(12.0)).children(|_| {});
-            ui.text(t(locale, "empty_subtitle"))
-              .w(400.0)
-              .text_size(14.0)
-              .line_height(24.0)
-              .line_clamp(2)
-              .text_color(theme.muted_foreground);
-            ui.container(Style::row().h(32.0)).children(|_| {});
-            ui.row().gap(12.0).items_center().children(|ui| {
-              if ui
-                .button(t(locale, "open_file"))
-                .primary()
-                .large()
-                .clicked()
-              {
-                *open_clicked = true;
-              }
-              if ui
-                .button(t(locale, "open_sample"))
-                .outline()
-                .large()
-                .clicked()
-              {
-                *sample_clicked = true;
-              }
-            });
-            ui.container(Style::row().h(16.0)).children(|_| {});
-            ui.row().gap(8.0).items_center().children(|ui| {
-              if ui
-                .button(t(locale, "menu_import_workflow"))
-                .small()
-                .link()
-                .clicked()
-              {
-                *import_clicked = true;
-              }
-              ui.container(Style::row().w(1.0).h(12.0).bg(theme.border))
-                .children(|_| {});
-              kbd_chip(ui, theme, "Ctrl F");
-              ui.text(t(locale, "empty_add_step_short"))
-                .text_size(12.0)
-                .text_color(theme.muted_foreground);
-              ui.container(Style::row().w(1.0).h(12.0).bg(theme.border))
-                .children(|_| {});
-              kbd_chip(ui, theme, "Ctrl O");
-              ui.text(t(locale, "open_file"))
-                .text_size(12.0)
-                .text_color(theme.muted_foreground);
-            });
-            // Recent files (React EmptyState): border-top + up to 5 rows
-            // (index / name + path / short opened time), click opens the file.
-            if !recent_files.is_empty() {
-              ui.container(Style::row().h(28.0)).children(|_| {});
-              ui.container(
-                Style::row()
-                  .w_fill()
-                  .h(1.0)
-                  .bg(theme.border),
-              )
-              .children(|_| {});
-              ui.container(Style::row().h(8.0)).children(|_| {});
-              ui.text(t(locale, "recent_files"))
-                .text_size(12.0)
-                .text_color(theme.muted_foreground);
-              ui.container(Style::row().h(6.0)).children(|_| {});
-              for (index, file) in recent_files
-                .iter()
-                .take(crate::recent::MAX_VISIBLE_RECENT)
-                .enumerate()
-              {
-                ui.column().w_fill().gap(0.0).children(|ui| {
-                  let label = format!(
-                    "{}   {}   ·   {}",
-                    index + 1,
-                    file.name,
-                    crate::recent::short_time(&file.opened_at)
-                  );
-                  if ui.button(label).ghost().w_fill().clicked() {
-                    *recent_open = Some(file.path.clone());
-                  }
-                  ui.text(file.path.clone())
-                    .w_fill()
-                    .truncate()
+        ui.column().w(content_w).children(|ui| {
+          ui.row().w_fill().gap(20.0).items_center().children(|ui| {
+            // The sheet: a clean raised surface with quiet ledger marks
+            // (design 032, reworked by 097).
+            let mut sheet = ui
+              .column()
+              .w_fill()
+              .h(CARD_H)
+              .rounded(16.0)
+              .bg(paper)
+              .border(1.0, theme.border);
+            if !crate::theme::is_dark(theme) {
+              sheet = sheet.shadow(3.0, 1.0, theme.foreground.alpha(0.04));
+            }
+            sheet.overflow_hidden().children(|ui| {
+              // Header: formats left, import + GitHub star links right.
+              ui.row()
+                .w_fill()
+                .h(44.0)
+                .px(20.0)
+                .gap(12.0)
+                .items_center()
+                .children(|ui| {
+                  ui.text(t(locale, "empty_formats"))
+                    .mono()
                     .text_size(11.0)
                     .text_color(theme.muted_foreground);
+                  ui.spacer();
+                  if ui
+                    .button(t(locale, "empty_import_flow"))
+                    .small()
+                    .link()
+                    .clicked()
+                  {
+                    *import_clicked = true;
+                  }
+                  ui.container(Style::row().w(1.0).h(12.0).bg(theme.border))
+                    .children(|_| {});
+                  let ((), github_resp) = ui
+                    .container(
+                      Style::row()
+                        .h(22.0)
+                        .px(6.0)
+                        .gap(6.0)
+                        .items_center()
+                        .rounded(5.0),
+                    )
+                    .hover(|s| s.bg(theme.muted.alpha(0.6)))
+                    .children_with_response(|ui| {
+                      ui.icon(IconName::Star)
+                        .size(14.0)
+                        .text_color(theme.muted_foreground);
+                      ui.text(t(locale, "star_github"))
+                        .text_size(12.0)
+                        .text_color(theme.muted_foreground);
+                    });
+                  if github_resp.clicked() {
+                    let _ = easycsv_core::update::open_release_url(
+                      "https://github.com/tansen87/easy-csv",
+                    );
+                  }
                 });
-              }
-            }
-          });
-
-          // Right column: sample table + caption.
-          ui.column().w(452.0).items_start().gap(12.0).children(|ui| {
-            ui.container(
-              Style::column()
-                .w(452.0)
-                // CPUI Box containers do not auto-size from children; 32 header
-                // + 8 × 28 rows + 40 footer + 2px border = 298.
-                .h(298.0)
-                .rounded(14.0)
-                .bg(paper)
-                .border(1.0, theme.border)
-                .shadow(
-                  if crate::theme::is_dark(theme) { 0.0 } else { 2.0 },
-                  if crate::theme::is_dark(theme) { 0.0 } else { 1.0 },
-                  theme.foreground.alpha(0.05),
-                ),
-            )
-            .overflow_hidden()
-            .children(|ui| {
-              // grid-cols-[24px_84px_48px_48px_minmax(0,1fr)] gap-2.5
-              let head = Style::row()
+              ui.container(Style::row().w_fill().h(1.0).bg(paper_rule))
+                .children(|_| {});
+              // Body: title, subtitle, entry actions, drop hint.
+              ui.column()
                 .w_fill()
-                .h(32.0)
-                .pl(10.0)
-                .pr(14.0)
-                .gap(10.0)
-                .items_center();
-              let header_cell = |ui: &mut Ui<'_>, label: &str, width: Option<f32>| {
-                let mut text = ui.text(label).text_size(12.0).text_color(theme.muted_foreground);
-                if let Some(width) = width {
-                  text = text.w(width);
-                }
-                drop(text);
-              };
-              ui.container(head).children(|ui| {
-                ui.container(Style::row().w(24.0)).children(|_| {});
-                header_cell(ui, "日期", Some(84.0));
-                header_cell(ui, "地区", Some(48.0));
-                header_cell(ui, "品类", Some(48.0));
-                ui.spacer();
-                // 金额: right-aligned
-                ui.container(Style::row().w_fill().justify_end()).children(|ui| {
-                  ui.text("金额")
-                    .text_size(12.0)
-                    .text_color(theme.muted_foreground);
-                });
-              });
-              ui.container(Style::row().w_fill().h(1.0).bg(paper_rule))
-                .children(|_| {});
-              for (index, (date, region, category, amount)) in ROWS.iter().enumerate() {
-                let flagged = index == ROWS.len() - 1;
-                let row_bg = if flagged {
-                  theme.warning.alpha(0.10)
-                } else {
-                  paper.alpha(0.0)
-                };
-                ui.container(
-                  Style::row()
-                    .w_fill()
-                    .h(28.0)
-                    .pl(10.0)
-                    .pr(14.0)
-                    .gap(10.0)
-                    .items_center()
-                    .bg(row_bg),
-                )
+                .h(CARD_H - 78.0)
+                .justify_center()
+                .items_start()
+                .px(32.0)
                 .children(|ui| {
-                  ui.container(Style::row().w(24.0).justify_end()).children(|ui| {
-                    let mut num = ui
-                      .text(format!("{}", index + 1))
-                      .mono()
-                      .text_size(12.0)
-                      .text_color(if flagged {
-                        theme.warning
-                      } else {
-                        theme.muted_foreground
-                      });
-                    if flagged {
-                      num = num.font_semibold();
+                  ui.text(t(locale, "empty_title"))
+                    .text_size(28.0)
+                    .line_height(35.0)
+                    .letter_spacing(-0.4)
+                    .font_medium()
+                    .text_color(theme.foreground);
+                  ui.container(Style::row().h(10.0)).children(|_| {});
+                  ui.text(t(locale, "empty_subtitle"))
+                    .w_fill()
+                    .text_size(13.0)
+                    .line_height(20.0)
+                    .text_color(theme.muted_foreground);
+                  ui.container(Style::row().h(32.0)).children(|_| {});
+                  ui.row().gap(12.0).items_center().children(|ui| {
+                    if ui
+                      .button(t(locale, "open_file"))
+                      .primary()
+                      .large()
+                      .clicked()
+                    {
+                      *open_clicked = true;
                     }
-                    drop(num);
+                    if ui
+                      .button(t(locale, "open_sample"))
+                      .outline()
+                      .large()
+                      .clicked()
+                    {
+                      *sample_clicked = true;
+                    }
                   });
-                  ui.text(*date)
-                    .w(84.0)
-                    .text_size(13.0)
-                    .text_color(theme.muted_foreground);
-                  ui.text(*region)
-                    .w(48.0)
-                    .text_size(13.0)
-                    .text_color(theme.muted_foreground);
-                  ui.text(*category)
-                    .w(48.0)
-                    .text_size(13.0)
-                    .text_color(theme.muted_foreground);
-                  ui.container(Style::row().w_fill().justify_end()).children(|ui| {
-                    ui.text(*amount)
+                  ui.container(Style::row().h(20.0)).children(|_| {});
+                  ui.row().gap(8.0).items_center().children(|ui| {
+                    ui.icon(IconName::UploadLine)
+                      .size(14.0)
+                      .text_color(theme.muted_foreground);
+                    ui.text(t(locale, "empty_drop_hint"))
                       .mono()
-                      .tabular_nums(true)
-                      .text_size(12.0)
-                      .text_color(if flagged {
-                        theme.muted_foreground
-                      } else {
-                        theme.foreground
-                      });
+                      .text_size(11.0)
+                      .text_color(theme.muted_foreground);
                   });
                 });
-              }
-              // Pipeline strip: search → dedup → groupby   ……   地区 → 5 行
               ui.container(Style::row().w_fill().h(1.0).bg(paper_rule))
                 .children(|_| {});
-              ui.container(
-                Style::row()
-                  .w_fill()
-                  .h(40.0)
-                  .px(14.0)
-                  .items_center()
-                  .gap(0.0),
-              )
-              .children(|ui| {
-                for (index, step) in STEPS.iter().enumerate() {
+              // Footer: ledger column letters A..H.
+              ui.row().w_fill().h(32.0).items_center().children(|ui| {
+                for (index, column) in SHEET_COLUMNS.iter().enumerate() {
                   if index > 0 {
-                    ui.text("→")
-                      .text_size(12.0)
-                      .text_color(theme.muted_foreground);
+                    ui.container(Style::column().w(1.0).h_fill().bg(paper_rule))
+                      .children(|_| {});
                   }
                   ui.container(
-                    Style::row()
-                      .h(20.0)
-                      .px(6.0)
-                      .items_center()
-                      .rounded(5.0)
-                      .bg(theme.surface)
-                      .border(
-                        1.0,
-                        if index == 0 {
-                          theme.foreground.alpha(0.20)
-                        } else {
-                          theme.border
-                        },
-                      ),
+                    Style::row().w_fill().h_fill().justify_center().items_center(),
                   )
                   .children(|ui| {
-                    ui.text(*step)
+                    ui.text(*column)
                       .mono()
-                      .text_size(12.0)
-                      .text_color(if index == 0 {
-                        theme.foreground
-                      } else {
-                        theme.muted_foreground
-                      });
+                      .text_size(10.0)
+                      .text_color(theme.muted_foreground.alpha(0.7));
                   });
                 }
-                ui.spacer();
-                ui.row().gap(4.0).items_center().children(|ui| {
-                  ui.text("地区")
-                    .text_size(12.0)
-                    .text_color(theme.accent);
-                  ui.text("→")
-                    .text_size(12.0)
-                    .text_color(theme.accent);
-                  ui.text(t(locale, "empty_result_rows"))
-                    .font_semibold()
-                    .text_size(12.0)
-                    .text_color(theme.accent);
-                });
               });
             });
-            ui.text(t(locale, "empty_sample_caption"))
-              .text_size(12.0)
-              .text_color(theme.muted_foreground);
+
+            // Task index: every card opens an existing tool, so every card
+            // has a working path to an output.
+            ui.column()
+              .w(TASKS_W)
+              .h(CARD_H)
+              .p(20.0)
+              .rounded(16.0)
+              .bg(paper.alpha(0.8))
+              .border(1.0, theme.border)
+              .children(|ui| {
+                ui.text(t(locale, "empty_tasks_title"))
+                  .text_size(12.0)
+                  .font_medium()
+                  .text_color(theme.muted_foreground);
+                ui.container(Style::row().h(8.0)).children(|_| {});
+                for (index, (title_key, desc_key)) in TASKS.iter().enumerate() {
+                  if index > 0 {
+                    ui.container(
+                      Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.6)),
+                    )
+                    .children(|_| {});
+                  }
+                  let ((), row_resp) = ui
+                    .container(
+                      Style::row()
+                        .w_fill()
+                        .h(48.0)
+                        .px(4.0)
+                        .gap(12.0)
+                        .items_center()
+                        .rounded(6.0),
+                    )
+                    .hover(|s| s.bg(theme.muted.alpha(0.35)))
+                    .children_with_response(|ui| {
+                      ui.text(format!("{:02}", index + 1))
+                        .mono()
+                        .tabular_nums(true)
+                        .w(24.0)
+                        .text_size(11.0)
+                        .text_color(theme.muted_foreground.alpha(0.7));
+                      ui.column().w_fill().children(|ui| {
+                        ui.text(t(locale, *title_key))
+                          .text_size(13.0)
+                          .line_height(20.0)
+                          .font_medium()
+                          .text_color(theme.foreground);
+                        ui.text(t(locale, *desc_key))
+                          .text_size(12.0)
+                          .line_height(16.0)
+                          .text_color(theme.muted_foreground);
+                      });
+                      ui.icon(IconName::ArrowUpRight)
+                        .size(14.0)
+                        .text_color(theme.muted_foreground);
+                    });
+                  if row_resp.clicked() {
+                    match index {
+                      0 => *task_tool = Some(SimpleTool::CatCsv),
+                      1 => *task_tool = Some(SimpleTool::MergeExcel),
+                      2 => *task_tool = Some(SimpleTool::BatchSearch),
+                      3 => *convert_clicked = true,
+                      4 => *task_tool = Some(SimpleTool::CsvDiff),
+                      _ => *task_tool = Some(SimpleTool::Separate),
+                    }
+                  }
+                }
+                ui.spacer();
+                ui.container(Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.6)))
+                  .children(|_| {});
+                ui.container(Style::row().h(12.0)).children(|_| {});
+                ui.text(t(locale, "empty_tasks_more_hint"))
+                  .text_size(11.0)
+                  .line_height(16.0)
+                  .text_color(theme.muted_foreground);
+              });
           });
+
+          // Recent files and flows (React `hasRecent` section).
+          if has_recent {
+            ui.container(Style::row().w_fill().h(16.0)).children(|_| {});
+            ui.container(Style::row().w_fill().h(1.0).bg(theme.border))
+              .children(|_| {});
+            ui.container(Style::row().w_fill().h(12.0)).children(|_| {});
+            ui.row().w_fill().gap(32.0).items_start().children(|ui| {
+              if !recent_files.is_empty() {
+                ui.column().w_fill().children(|ui| {
+                  ui.text(t(locale, "recent_files"))
+                    .text_size(12.0)
+                    .font_medium()
+                    .text_color(theme.muted_foreground);
+                  ui.container(Style::row().h(8.0)).children(|_| {});
+                  let visible = recent_files.len().min(crate::recent::MAX_VISIBLE_RECENT);
+                  for (index, file) in
+          recent_files.iter().take(crate::recent::MAX_VISIBLE_RECENT).enumerate()
+        {
+                    let ((), row_resp) = ui
+                      .container(
+                        Style::row()
+                          .w_fill()
+                          .h(40.0)
+                          .px(4.0)
+                          .gap(10.0)
+                          .items_center()
+                          .rounded(7.0),
+                      )
+                      .hover(|s| s.bg(theme.muted.alpha(0.4)))
+                      .children_with_response(|ui| {
+                        ui.text(format!("{:02}", index + 1))
+                          .mono()
+                          .tabular_nums(true)
+                          .w(28.0)
+                          .text_size(11.0)
+                          .text_color(theme.muted_foreground.alpha(0.7));
+                        ui.column().w_fill().children(|ui| {
+                          ui.text(file.name.clone())
+                            .w_fill()
+                            .truncate()
+                            .text_size(13.0)
+                            .line_height(20.0)
+                            .text_color(theme.foreground);
+                          ui.text(file.path.clone())
+                            .w_fill()
+                            .truncate()
+                            .text_size(12.0)
+                            .line_height(16.0)
+                            .text_color(theme.muted_foreground);
+                        });
+                        ui.text(crate::recent::short_time(&file.opened_at))
+                          .mono()
+                          .tabular_nums(true)
+                          .text_size(11.0)
+                          .text_color(theme.muted_foreground);
+                      });
+                    if row_resp.clicked() {
+                      *recent_open = Some(file.path.clone());
+                    }
+                    if index + 1 < visible {
+                      ui.container(
+                        Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.5)),
+                      )
+                      .children(|_| {});
+                    }
+                  }
+                });
+              }
+              if !recent_flows.is_empty() {
+                ui.column().w_fill().children(|ui| {
+                  ui.text(t(locale, "empty_recent_flows"))
+                    .text_size(12.0)
+                    .font_medium()
+                    .text_color(theme.muted_foreground);
+                  ui.container(Style::row().h(8.0)).children(|_| {});
+                  let visible = recent_flows.len().min(crate::recent::MAX_VISIBLE_RECENT);
+                  for (index, flow) in
+          recent_flows.iter().take(crate::recent::MAX_VISIBLE_RECENT).enumerate()
+        {
+                    let steps = flow
+                      .graph
+                      .get("nodes")
+                      .and_then(|nodes| nodes.as_array())
+                      .map(|nodes| nodes.len().saturating_sub(1))
+                      .unwrap_or(0);
+                    let ((), row_resp) = ui
+                      .container(
+                        Style::row()
+                          .w_fill()
+                          .h(40.0)
+                          .px(4.0)
+                          .gap(10.0)
+                          .items_center()
+                          .rounded(7.0),
+                      )
+                      .hover(|s| s.bg(theme.muted.alpha(0.4)))
+                      .children_with_response(|ui| {
+                        ui.text(flow.name.clone())
+                          .w_fill()
+                          .truncate()
+                          .text_size(13.0)
+                          .line_height(20.0)
+                          .text_color(theme.foreground);
+                        ui.text(format!(
+                          "{} {}",
+                          steps,
+                          t(locale, "simple_step_unit")
+                        ))
+                        .mono()
+                        .tabular_nums(true)
+                        .text_size(11.0)
+                        .text_color(theme.muted_foreground);
+                        ui.text(crate::recent::short_time(&flow.updated))
+                          .mono()
+                          .tabular_nums(true)
+                          .text_size(11.0)
+                          .text_color(theme.muted_foreground);
+                      });
+                    if row_resp.clicked() {
+                      *flow_open = Some(flow.id.clone());
+                    }
+                    if index + 1 < visible {
+                      ui.container(
+                        Style::row().w_fill().h(1.0).bg(theme.border.alpha(0.5)),
+                      )
+                      .children(|_| {});
+                    }
+                  }
+                });
+              }
+            });
+          }
         });
       });
-
-    // Bottom-right GitHub link (React EmptyState footer link).
-    let link = ui
-      .container(
-        Style::row()
-          .absolute()
-          .right(24.0)
-          .bottom(20.0)
-          .h(22.0)
-          .px(6.0)
-          .gap(6.0)
-          .items_center()
-          .rounded(5.0),
-      )
-      .hover(|s| s.bg(theme.muted.alpha(0.6)))
-      .children_with_response(|ui| {
-        ui.text("GitHub")
-          .text_size(12.0)
-          .text_color(theme.muted_foreground);
-        ui.text(t(locale, "star_github"))
-          .text_size(12.0)
-          .text_color(theme.muted_foreground);
-      });
-    if link.1.clicked() {
-      let _ = easycsv_core::update::open_release_url("https://github.com/tansen87/easy-csv");
-    }
   });
 }
 
@@ -2205,6 +2256,10 @@ pub struct NativeApp {
   /// Inline tab rename `(tab index, edit buffer)` (double-click a tab).
   tab_rename: Option<(usize, String)>,
   about_open: bool,
+  /// Landing "Recent flows" replay waiting for the picked file to load.
+  pending_replay_flow: Option<PendingReplayFlow>,
+  /// Sample reveal pill state (design 027 §11.2), while the demo builds.
+  demo_reveal: Option<DemoReveal>,
   help_open: bool,
   /// Command id shown in the help dialog (palette Shift+Enter / panel help).
   command_help: Option<String>,
@@ -2234,7 +2289,113 @@ struct PendingSimpleExport {
   source_delimiter: String,
 }
 
+/// Landing "Recent flows" replay: a template graph waiting for the picked
+/// CSV to finish loading (both open steps reset the tab's flow, so the
+/// graph is applied in the `CsvLoaded` event).
+struct PendingReplayFlow {
+  tab_id: String,
+  name: String,
+  graph: serde_json::Value,
+}
+
+/// Sample-pipeline reveal (design 027 §11.2, main parity): the demo pipeline
+/// installs itself one click at a time via the canvas pill. `revealed` counts
+/// the steps already on the canvas; `Running` waits for the CSV load (or the
+/// final click) to fire the single automatic run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DemoRevealStage {
+  Steps,
+  Running,
+}
+
+#[derive(Clone)]
+struct DemoReveal {
+  tab_id: String,
+  revealed: usize,
+  stage: DemoRevealStage,
+  run_started: bool,
+}
+
 impl NativeApp {
+  /// Install demo step `installed` (1-based) on the tab's canvas: the
+  /// pre-configured command node plus the chain edge from the previous step
+  /// (or the input node for the first). Mirrors main's builtin demo template:
+  /// ① search 金额 non-empty ② dedup ③ groupby 地区 sum(col("金额")).
+  fn install_demo_step(&mut self, tab_idx: usize, installed: usize, locale: Locale) {
+    const DEMO_STEPS: [(&str, &[(&str, &str)]); 3] = [
+      ("search", &[("select", "金额"), ("non-empty", "true")]),
+      ("dedup", &[]),
+      (
+        "groupby",
+        &[
+          ("columns", "地区"),
+          ("expression", "sum(col(\"金额\")) as \"金额合计\""),
+        ],
+      ),
+    ];
+    const DEMO_LABELS: [&str; 3] = [
+      "builtin_step_search_amount",
+      "builtin_step_dedup",
+      "builtin_step_group_by_region",
+    ];
+    if installed == 0 || installed > DEMO_STEPS.len() || tab_idx >= self.wb.tabs.len() {
+      return;
+    }
+    let index = installed - 1;
+    let (command_id, params) = DEMO_STEPS[index];
+    let label = t(locale, DEMO_LABELS[index]).to_string();
+    let params: Vec<(&str, String)> = params
+      .iter()
+      .map(|(name, value)| (*name, (*value).to_string()))
+      .collect();
+    let flow = &mut self.wb.tabs[tab_idx].flow;
+    let Some(new_id) = flow.add_quick_command(command_id, &params, &label) else {
+      return;
+    };
+    let from = if installed == 1 {
+      flow
+        .nodes
+        .iter()
+        .find(|node| node.kind == crate::flow::model::NodeKind::Input)
+        .map(|node| node.id)
+    } else {
+      let order = flow.step_order();
+      order.get(installed - 2).copied()
+    };
+    if let Some(from) = from {
+      flow
+        .edges
+        .push(crate::flow::model::FlowEdge { from, to: new_id });
+    }
+  }
+
+  /// Fire the demo's single automatic run ("跑一遍" click). If the sample CSV
+  /// has not been read yet (or a run is active), the stage moves to `Running`
+  /// and the CsvLoaded hook starts the run once the data lands.
+  fn demo_start_run(&mut self, locale: Locale, active_running: bool) {
+    let Some(demo) = self.demo_reveal.clone() else {
+      return;
+    };
+    if demo.stage != DemoRevealStage::Steps {
+      return;
+    }
+    let Some(idx) = self.wb.tab_index(&demo.tab_id) else {
+      self.demo_reveal = None;
+      return;
+    };
+    let ready = self.wb.tabs[idx].file.is_some() && !active_running;
+    if ready && self.wb.start_run(&mut self.tasks, idx, locale, self.xan) {
+      if let Some(state) = self.demo_reveal.as_mut() {
+        state.stage = DemoRevealStage::Running;
+        state.run_started = true;
+      }
+    } else if ready {
+      self.demo_reveal = None;
+    } else if let Some(state) = self.demo_reveal.as_mut() {
+      state.stage = DemoRevealStage::Running;
+    }
+  }
+
   pub fn new() -> Self {
     let config = easycsv_core::config::load_config().unwrap_or_default();
     let fallback_delimiter = config.default_delimiter.unwrap_or_else(|| ",".to_string());
@@ -2299,6 +2460,8 @@ impl NativeApp {
       recent_files: crate::recent::load(),
       tab_rename: None,
       about_open: false,
+      pending_replay_flow: None,
+      demo_reveal: None,
       help_open: false,
       command_help: None,
       open_settings_from_ai: false,
@@ -2361,6 +2524,47 @@ impl NativeApp {
           self
             .wb
             .handle_csv_loaded(&self.tasks, &tab_id, path, result, locale);
+          // Replay flow (landing "Recent flows"): the template graph is
+          // applied only after the async CSV load settles, because both
+          // begin_open and handle_csv_loaded reset the tab's flow.
+          let pending = self
+            .pending_replay_flow
+            .take_if(|pending| pending.tab_id == tab_id);
+          if let Some(pending) = pending {
+            if let Some(idx) = self.wb.tab_index(&tab_id) {
+              match self.wb.tabs[idx].flow.load_graph_json(&pending.graph) {
+                Ok(()) => {
+                  self.wb.tabs[idx].clear_run_result();
+                  self.wb.tabs[idx].title = pending.name;
+                }
+                Err(error) => {
+                  self.notice =
+                    Some(format!("{}: {error}", t(locale, "templates_apply_failed")));
+                }
+              }
+            }
+          }
+          // Demo reveal: the "跑一遍" click may land before the sample CSV
+          // has been read - start the run now that it has.
+          let demo_start = self.demo_reveal.as_ref().and_then(|demo| {
+            (demo.tab_id == tab_id
+              && demo.stage == DemoRevealStage::Running
+              && !demo.run_started)
+              .then(|| demo.tab_id.clone())
+          });
+          if let Some(demo_tab) = demo_start {
+            if let Some(idx) = self.wb.tab_index(&demo_tab) {
+              if self.wb.start_run(&mut self.tasks, idx, locale, self.xan) {
+                if let Some(state) = self.demo_reveal.as_mut() {
+                  state.run_started = true;
+                }
+              } else {
+                self.demo_reveal = None;
+              }
+            } else {
+              self.demo_reveal = None;
+            }
+          }
         }
         AppEvent::XanChecked(installed) => {
           self.xan = Some(installed);
@@ -2384,13 +2588,37 @@ impl NativeApp {
             .handle_exported(&self.tasks, locale, &tab_id, path, result);
         }
         AppEvent::SampleReady(result) => {
-          self.wb.handle_sample_ready(
-            &mut self.tasks,
-            result,
-            self.fallback_delimiter.clone(),
-            self.force_delimiter,
-            locale,
-          );
+          // "See an example" (design 027 §4.1, main parity): the sample opens
+          // in a NEW tab whose canvas starts empty, and the demo pipeline
+          // installs itself step by step via the reveal pill.
+          match result {
+            Ok(path) => {
+              let idx = self.wb.push_empty_tab();
+              self.wb.active = idx;
+              // The demo owns its data and pins the delimiter it was written
+              // with (main: defaultDelimiter ","): a run that starts before
+              // the file is read must not fall back to the global default.
+              self.wb.begin_open(
+                &mut self.tasks,
+                idx,
+                path,
+                ",".to_string(),
+                true,
+                locale,
+              );
+              self.wb.tabs[idx].flow.hide_first_guide = true;
+              let tab_id = self.wb.tabs[idx].id.clone();
+              self.demo_reveal = Some(DemoReveal {
+                tab_id,
+                revealed: 0,
+                stage: DemoRevealStage::Steps,
+                run_started: false,
+              });
+            }
+            Err(error) => {
+              self.notice = Some(format!("{}: {error}", t(locale, "sample_failed")));
+            }
+          }
         }
         AppEvent::HistoryLoaded(result) => {
           self.history_dialog.loading = false;
@@ -2717,6 +2945,32 @@ impl App for NativeApp {
         _ => {}
       }
     }
+    if let Some(outcome) = ui.file_dialog_outcome("replay-flow-csv") {
+      match outcome {
+        FileDialogOutcome::Chosen(paths) => {
+          let pending = self.pending_replay_flow.take();
+          if let (Some(path), Some(mut pending)) = (paths.first(), pending) {
+            let path_text = path.display().to_string();
+            let _ = crate::recent::remember(&mut self.recent_files, &path_text);
+            let idx = self.wb.push_empty_tab();
+            self.wb.active = idx;
+            pending.tab_id = self.wb.tabs[idx].id.clone();
+            self.pending_replay_flow = Some(pending);
+            self.wb.begin_open(
+              &mut self.tasks,
+              idx,
+              path_text,
+              self.fallback_delimiter.clone(),
+              self.force_delimiter,
+              locale,
+            );
+          }
+        }
+        _ => {
+          self.pending_replay_flow = None;
+        }
+      }
+    }
     if let Some(outcome) = ui.file_dialog_outcome("open-csv-new-tab") {
       if let FileDialogOutcome::Chosen(paths) = outcome {
         if let Some(path) = paths.first() {
@@ -2994,6 +3248,9 @@ impl App for NativeApp {
     let mut recent_open: Option<String> = None;
     let mut save_workflow_clicked = false;
     let mut import_workflow_clicked = false;
+    let mut replay_flow_open: Option<String> = None;
+    let mut demo_advance_clicked = false;
+    let mut demo_skip_clicked = false;
     let mut export_workflow_clicked = false;
     let mut help_center_clicked = false;
     let mut report_issue_clicked = false;
@@ -4239,6 +4496,98 @@ impl App for NativeApp {
                       });
                   }
 
+                  // Demo reveal pill (design 027 §11.2): the sample pipeline
+                  // installs itself one click at a time, bottom centre.
+                  let demo_pill = self
+                    .demo_reveal
+                    .clone()
+                    .filter(|demo| demo.tab_id == self.wb.tabs[active_idx].id);
+                  if let Some(demo) = demo_pill {
+                    let pill_theme = ui.theme();
+                    let (caption, progress, is_complete) =
+                      if demo.stage == DemoRevealStage::Running {
+                        (
+                          t(locale, "onboarding_demo_reveal_running").to_string(),
+                          None,
+                          false,
+                        )
+                      } else {
+                        let complete = demo.revealed >= 3;
+                        let caption = if complete {
+                          t(locale, "onboarding_demo_reveal_ready").to_string()
+                        } else {
+                          demo_reveal_caption(locale, demo.revealed).to_string()
+                        };
+                        (caption, Some((demo.revealed, 3usize)), complete)
+                      };
+                    ui.row()
+                      .absolute()
+                      .left(0.0)
+                      .right(0.0)
+                      .bottom(dock_inset + 14.0)
+                      .justify_center()
+                      .children(|ui| {
+                        ui.row()
+                          .h(30.0)
+                          .pl(6.0)
+                          .pr(4.0)
+                          .gap(8.0)
+                          .items_center()
+                          .rounded(15.0)
+                          .bg(pill_theme.surface)
+                          .border(1.0, pill_theme.accent.alpha(0.3))
+                          .shadow(16.0, 4.0, pill_theme.foreground.alpha(0.12))
+                          .children(|ui| {
+                            if let Some((installed, total)) = progress {
+                              ui.container(
+                                Style::row()
+                                  .h(18.0)
+                                  .px(8.0)
+                                  .items_center()
+                                  .justify_center()
+                                  .rounded(9.0)
+                                  .bg(pill_theme.accent),
+                              )
+                              .children(|ui| {
+                                ui.text(format!("{installed}/{total}"))
+                                  .mono()
+                                  .tabular_nums(true)
+                                  .font_semibold()
+                                  .text_size(10.0)
+                                  .text_color(pill_theme.accent_foreground);
+                              });
+                            }
+                            ui.text(caption)
+                              .font_medium()
+                              .text_size(12.0)
+                              .text_color(pill_theme.accent);
+                            if demo.stage == DemoRevealStage::Steps {
+                              let advance_label = if is_complete {
+                                t(locale, "onboarding_demo_reveal_run")
+                              } else {
+                                t(locale, "onboarding_demo_reveal_next")
+                              };
+                              if ui
+                                .button(advance_label)
+                                .small()
+                                .primary()
+                                .clicked()
+                              {
+                                demo_advance_clicked = true;
+                              }
+                              if ui
+                                .button(t(locale, "onboarding_demo_reveal_skip"))
+                                .small()
+                                .ghost()
+                                .clicked()
+                              {
+                                demo_skip_clicked = true;
+                              }
+                            }
+                          });
+                      });
+                  }
+
                   // bottom dock: logs / result / runs, overlaid at the bottom edge.
                   if self.wb.dock_open {
                     ui.container(
@@ -4338,16 +4687,29 @@ impl App for NativeApp {
                 }
               }
             } else {
+              // Landing page (design 032 reworked by 097): lazy-load flow
+              // templates so "Recent flows" mirrors the React templateStore.
+              if !self.tools.templates.loaded && !self.tools.templates.loading {
+                self.tools.templates.loading = true;
+                self.tasks.load_templates();
+              }
+              let mut recent_flows: Vec<crate::tools::templates::TemplateEntry> =
+                self.tools.templates.templates.clone();
+              recent_flows.sort_by(|a, b| b.updated.cmp(&a.updated));
+              recent_flows.truncate(5);
               render_empty_state(
                 ui,
                 locale,
                 &theme,
-                self.fallback_delimiter.as_str(),
-                &mut sample_clicked,
-                &mut open_clicked,
                 &self.recent_files,
+                &recent_flows,
                 &mut recent_open,
                 &mut import_workflow_clicked,
+                &mut replay_flow_open,
+                &mut open_simple_tool,
+                &mut open_convert_menu,
+                &mut sample_clicked,
+                &mut open_clicked,
               );
             }
           });
@@ -5042,6 +5404,28 @@ impl App for NativeApp {
         .filter("EasyCsv Workflow", &["json"]);
       ui.show_file_dialog("workflow-import", dialog);
     }
+    if let Some(template_id) = replay_flow_open {
+      let entry = self
+        .tools
+        .templates
+        .templates
+        .iter()
+        .find(|tpl| tpl.id == template_id)
+        .map(|tpl| (tpl.name.clone(), tpl.graph.clone()));
+      if let Some((name, graph)) = entry {
+        self.pending_replay_flow = Some(PendingReplayFlow {
+          tab_id: String::new(),
+          name,
+          graph,
+        });
+        ui.show_file_dialog(
+          "replay-flow-csv",
+          FileDialog::open_file()
+            .filter("CSV", &["csv", "tsv", "txt"])
+            .title(t(locale, "open_file")),
+        );
+      }
+    }
     if export_workflow_clicked {
       let idx = self.wb.active.min(self.wb.tabs.len().saturating_sub(1));
       let name = self.wb.tabs[idx].title.clone();
@@ -5086,6 +5470,56 @@ impl App for NativeApp {
     }
     if sample_clicked {
       self.tasks.ensure_sample_data();
+    }
+    // Demo reveal: drop the pill once the automatic run has finished (or if
+    // the demo tab was closed before the run started).
+    let demo_finished = self.demo_reveal.as_ref().is_some_and(|demo| {
+      if demo.run_started {
+        return match self.wb.tab_index(&demo.tab_id) {
+          Some(idx) => self.wb.tabs[idx].run.is_none(),
+          None => true,
+        };
+      }
+      demo.stage != DemoRevealStage::Steps
+        || self.wb.tab_index(&demo.tab_id).is_none()
+    });
+    if demo_finished {
+      self.demo_reveal = None;
+    }
+    if demo_advance_clicked {
+      if let Some(demo) = self.demo_reveal.clone() {
+        if demo.stage == DemoRevealStage::Steps {
+          if demo.revealed < 3 {
+            let revealed = demo.revealed + 1;
+            if let Some(idx) = self.wb.tab_index(&demo.tab_id) {
+              self.install_demo_step(idx, revealed, locale);
+              self.wb.invalidate_result(idx);
+              if let Some(state) = self.demo_reveal.as_mut() {
+                state.revealed = revealed;
+              }
+            }
+          } else {
+            self.demo_start_run(locale, active_running);
+          }
+        }
+      }
+    }
+    if demo_skip_clicked {
+      if let Some(demo) = self.demo_reveal.clone() {
+        if demo.stage == DemoRevealStage::Steps {
+          if let Some(idx) = self.wb.tab_index(&demo.tab_id) {
+            while demo.revealed < 3 {
+              let revealed = demo.revealed + 1;
+              self.install_demo_step(idx, revealed, locale);
+              if let Some(state) = self.demo_reveal.as_mut() {
+                state.revealed = revealed;
+              }
+            }
+            self.wb.invalidate_result(idx);
+            self.demo_start_run(locale, active_running);
+          }
+        }
+      }
     }
     if add_step_palette {
       self.wb.tabs[self.wb.active].flow.open_palette();
