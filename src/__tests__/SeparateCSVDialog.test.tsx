@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { LanguageProvider } from "@/i18n";
+import { translations } from "@/i18n/translations";
 import { SeparateCSVDialog } from "@/modules/dialogs/file/SeparateCSVDialog";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -117,7 +118,7 @@ describe("SeparateCSVDialog streaming option", () => {
 
     const checkboxes = screen.getAllByRole("checkbox");
     const streamingBox = screen.getByLabelText(
-      "Streaming (large files)",
+      "Streaming",
     ) as HTMLInputElement;
     expect(streamingBox).toBeInTheDocument();
     expect(streamingBox.checked).toBe(false);
@@ -141,7 +142,7 @@ describe("SeparateCSVDialog streaming option", () => {
     renderDialog();
 
     const streamingBox = screen.getByLabelText(
-      "Streaming (large files)",
+      "Streaming",
     ) as HTMLInputElement;
     fireEvent.click(streamingBox);
     expect(streamingBox.checked).toBe(true);
@@ -160,7 +161,7 @@ describe("SeparateCSVDialog streaming option", () => {
     const { rerender } = renderDialog();
 
     const streamingBox = () =>
-      screen.getByLabelText("Streaming (large files)") as HTMLInputElement;
+      screen.getByLabelText("Streaming") as HTMLInputElement;
 
     fireEvent.click(streamingBox());
     expect(streamingBox().checked).toBe(true);
@@ -529,9 +530,9 @@ describe("SeparateCSVDialog ignore-quoting option", () => {
     fireEvent.click(ignoreQuoting);
     expect(ignoreQuoting.checked).toBe(false);
 
-    // The collapsed summary lists exactly the options that are on.
+    // The collapsed summary falls back to the neutral hint once nothing is on.
     const toggle = screen.getByRole("button", { name: /Advanced options/ });
-    expect(toggle.textContent).not.toContain("Ignore quoting");
+    expect(toggle.textContent).toContain(translations.en.separateAdvancedHint);
 
     fireEvent.click(screen.getByRole("button", { name: "Separate" }));
     await waitFor(() => {

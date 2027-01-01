@@ -2333,10 +2333,10 @@ function AppContent() {
                         ui.setShowCsvDiff(true);
                       },
                       splitBadRows: () => {
-                        ui.setSplitLinesInitialInput(
+                        ui.setSeparateCsvInitialInput(
                           tabsHook.getCurrentTab()?.inputFile || undefined,
                         );
-                        ui.setShowSplitLines(true);
+                        ui.setShowSeparateCsv(true);
                       },
                     }}
                     branchProgress={currentRun?.branch ?? null}
