@@ -293,7 +293,7 @@ export function Select({
         listClassName,
       )}
     >
-      <ScrollAreaPrimitive.Root className="relative overflow-hidden">
+      <ScrollAreaPrimitive.Root className="group/scroll-area relative overflow-hidden">
         <ScrollAreaPrimitive.Viewport
           className={cn("w-full overflow-y-auto px-2 rounded-[inherit]", listMaxHeight)}
           style={portalMaxHeight ? { maxHeight: portalMaxHeight } : undefined}

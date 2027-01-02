@@ -65,7 +65,7 @@ const ScrollArea = React.forwardRef<
   ) => (
     <ScrollAreaPrimitive.Root
       ref={ref}
-      className={cn("relative overflow-hidden", className)}
+      className={cn("group/scroll-area relative overflow-hidden", className)}
       {...props}
     >
       <ScrollAreaPrimitive.Viewport
@@ -109,7 +109,10 @@ const ScrollBar = React.forwardRef<
         // viewport's right edge, so a sticky section header that carries a
         // z-index of its own would otherwise paint across it and make the bar
         // appear to vanish mid-scroll.
-        "z-panel flex touch-none select-none transition-colors",
+        // Hidden until the pointer enters this scroll area; keeps the chrome
+        // quiet while staying discoverable on hover.
+        "z-panel flex touch-none select-none opacity-0 transition-opacity duration-150",
+        "group-hover/scroll-area:opacity-100",
         orientation === "vertical" &&
           "h-full w-2.5 border-l border-l-transparent p-[1px]",
         orientation === "horizontal" &&
