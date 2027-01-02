@@ -37,6 +37,7 @@ import type {
 import { FlowPanel, type StepMoveApi } from "@/modules/pipeline/FlowPanel";
 import { SimpleWorkspace } from "@/modules/simple-mode/SimpleWorkspace";
 import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
+import type { SimpleExportFormat } from "@/types/xan";
 import { draftFromStep } from "@/modules/simple-mode/lib/draftFromStep";
 import {
   buildSimpleEdges,
@@ -59,6 +60,8 @@ interface HomeViewProps {
   onRunAndExport?: (
     request: SimpleExportRequest,
   ) => Promise<string | null> | void;
+  simpleExportFormat?: SimpleExportFormat;
+  simpleExportDelimiter?: string;
   onOpenExportFolder?: (path: string) => void;
   isSimpleExporting?: boolean;
   onCancelSimpleExport?: () => void;
@@ -163,6 +166,8 @@ export const HomeView = React.memo(function HomeView({
   selectedTabId,
   viewMode = "advanced",
   onRunAndExport,
+  simpleExportFormat = "csv",
+  simpleExportDelimiter = "auto",
   onOpenExportFolder,
   isSimpleExporting = false,
   onCancelSimpleExport,
@@ -480,6 +485,8 @@ export const HomeView = React.memo(function HomeView({
             onOpenExportFolder={onOpenExportFolder}
             onCancel={onCancelSimpleExport}
             exportDelimiter={delimiter || ","}
+            exportFormat={simpleExportFormat}
+            exportDelimiterPreference={simpleExportDelimiter}
             onAddQuick={handleQuickAction}
             onOpenCommand={setCommandDialog}
             onEditStep={handleSimpleEditStep}

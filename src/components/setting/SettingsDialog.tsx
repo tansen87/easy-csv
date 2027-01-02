@@ -6,7 +6,7 @@ import { useLanguage } from "@/i18n";
 import { useTheme } from "@/components/setting/ThemeProvider";
 import { AIConfig } from "@/services/ai/types";
 import type { UpdateSource } from "@/services/update";
-import type { DelimiterMode } from "@/types/xan";
+import type { DelimiterMode, SimpleExportFormat } from "@/types/xan";
 import type { ShortcutActionId, ShortcutMap } from "@/lib/shortcuts";
 import { countMatches, filterSettings } from "@/utils/settingsSearch";
 import { SettingsNav } from "./SettingsNav";
@@ -18,12 +18,12 @@ import { SETTINGS_GROUP_IDS, buildSettingsModel } from "./settingsSections";
  * The settings dialog. Two columns inside one frame:
  *
  * ```
- * ┌ title ────────────────────────────────── ✕ ┐
+ * ┌ title ────────────────────────────────────X─┐
  * │ directory   │ search                        │
- * │ (10 groups) │ sticky group heading          │
+ * │ (  groups ) │ sticky group heading          │
  * │             │ one row per setting           │
  * ├─────────────┴───────────────────────────────┤
- * │ auto-save note              [reset]         │
+ * │                                    [reset]  │
  * └─────────────────────────────────────────────┘
  * ```
  *
@@ -36,43 +36,42 @@ import { SETTINGS_GROUP_IDS, buildSettingsModel } from "./settingsSections";
 interface SettingsDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  /** `"auto"` = detect on open; a concrete delimiter turns detection off. */
   delimiterMode: DelimiterMode;
   onDelimiterModeChange: (mode: DelimiterMode) => void;
   noHeaders: boolean;
   onNoHeadersChange: (value: boolean) => void;
+  simpleExportFormat: SimpleExportFormat;
+  onSimpleExportFormatChange: (value: SimpleExportFormat) => void;
+  simpleExportDelimiter: string;
+  onSimpleExportDelimiterChange: (value: string) => void;
   systemNotification: boolean;
   onSystemNotificationChange: (value: boolean) => void;
   minimizeToTray: boolean;
   onMinimizeToTrayChange: (value: boolean) => void;
   doubleClickFitView: boolean;
   onDoubleClickFitViewChange: (value: boolean) => void;
+  restoreSession: boolean;
+  onRestoreSessionChange: (value: boolean) => void;
   autoCheckUpdate: boolean;
   onAutoCheckUpdateChange: (value: boolean) => void;
   updateSource: UpdateSource;
   onUpdateSourceChange: (value: UpdateSource) => void;
-  /** Bumped after the update source changes so the plugin list reloads. */
   catalogRevision?: number;
-  /** Parallel run limit. */
   maxConcurrentRuns: number;
   onMaxConcurrentRunsChange: (value: number) => void;
-  /** Log file retention in days; backend clamps to 0..=90. */
+  executionHistoryLimit: number;
+  onExecutionHistoryLimitChange: (value: number) => void;
   logRetentionDays: number;
   onLogRetentionDaysChange: (value: number) => void;
-  /** Auto-open the log drawer when a run starts (071); default off. */
   autoShowLogPanel: boolean;
   onAutoShowLogPanelChange: (value: boolean) => void;
-  /** Open `data/logs/` in the system file manager. */
   onOpenLogsDir: () => void;
-  /** Clear the "intro seen" flag so the canvas guide shows again. */
   onResetOnboarding?: () => void;
-  /** Design 083: rebindable app shortcuts (written through immediately). */
   shortcuts: ShortcutMap;
   onShortcutChange: (id: ShortcutActionId, combo: string) => void;
   onResetShortcuts: () => void;
   aiConfig: AIConfig;
   onAIConfigChange: (config: AIConfig) => void;
-  /** Forwarded to the plugins tab, which reports install/remove outcomes. */
   showToast: (
     message: string,
     type?: "info" | "success" | "warning" | "error",
@@ -98,12 +97,18 @@ export function SettingsDialog({
   onDelimiterModeChange,
   noHeaders,
   onNoHeadersChange,
+  simpleExportFormat,
+  onSimpleExportFormatChange,
+  simpleExportDelimiter,
+  onSimpleExportDelimiterChange,
   systemNotification,
   onSystemNotificationChange,
   minimizeToTray,
   onMinimizeToTrayChange,
   doubleClickFitView,
   onDoubleClickFitViewChange,
+  restoreSession,
+  onRestoreSessionChange,
   autoCheckUpdate,
   onAutoCheckUpdateChange,
   updateSource,
@@ -111,6 +116,8 @@ export function SettingsDialog({
   catalogRevision,
   maxConcurrentRuns,
   onMaxConcurrentRunsChange,
+  executionHistoryLimit,
+  onExecutionHistoryLimitChange,
   logRetentionDays,
   onLogRetentionDaysChange,
   autoShowLogPanel,
@@ -317,12 +324,18 @@ export function SettingsDialog({
               onDelimiterModeChange={onDelimiterModeChange}
               noHeaders={noHeaders}
               onNoHeadersChange={onNoHeadersChange}
+              simpleExportFormat={simpleExportFormat}
+              onSimpleExportFormatChange={onSimpleExportFormatChange}
+              simpleExportDelimiter={simpleExportDelimiter}
+              onSimpleExportDelimiterChange={onSimpleExportDelimiterChange}
               systemNotification={systemNotification}
               onSystemNotificationChange={onSystemNotificationChange}
               minimizeToTray={minimizeToTray}
               onMinimizeToTrayChange={onMinimizeToTrayChange}
               doubleClickFitView={doubleClickFitView}
               onDoubleClickFitViewChange={onDoubleClickFitViewChange}
+              restoreSession={restoreSession}
+              onRestoreSessionChange={onRestoreSessionChange}
               autoCheckUpdate={autoCheckUpdate}
               onAutoCheckUpdateChange={onAutoCheckUpdateChange}
               updateSource={updateSource}
@@ -330,6 +343,8 @@ export function SettingsDialog({
               catalogRevision={catalogRevision}
               maxConcurrentRuns={maxConcurrentRuns}
               onMaxConcurrentRunsChange={onMaxConcurrentRunsChange}
+              executionHistoryLimit={executionHistoryLimit}
+              onExecutionHistoryLimitChange={onExecutionHistoryLimitChange}
               logRetentionDays={logRetentionDays}
               onLogRetentionDaysChange={onLogRetentionDaysChange}
               autoShowLogPanel={autoShowLogPanel}

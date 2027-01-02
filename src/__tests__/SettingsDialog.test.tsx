@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, fireEvent, screen } from "@testing-library/react";
+import { render, fireEvent, screen, within } from "@testing-library/react";
 
 import { LanguageProvider } from "@/i18n";
 import { ThemeProvider } from "@/components/setting/ThemeProvider";
@@ -48,18 +48,26 @@ function renderDialog(overrides: Record<string, unknown> = {}) {
     onDelimiterModeChange: vi.fn(),
     noHeaders: false,
     onNoHeadersChange: vi.fn(),
+    simpleExportFormat: "csv",
+    onSimpleExportFormatChange: vi.fn(),
+    simpleExportDelimiter: "auto",
+    onSimpleExportDelimiterChange: vi.fn(),
     systemNotification: true,
     onSystemNotificationChange: vi.fn(),
     minimizeToTray: true,
     onMinimizeToTrayChange: vi.fn(),
     doubleClickFitView: true,
     onDoubleClickFitViewChange: vi.fn(),
+    restoreSession: true,
+    onRestoreSessionChange: vi.fn(),
     autoCheckUpdate: true,
     onAutoCheckUpdateChange: vi.fn(),
     updateSource: "github",
     onUpdateSourceChange: vi.fn(),
     maxConcurrentRuns: 4,
     onMaxConcurrentRunsChange: vi.fn(),
+    executionHistoryLimit: 50,
+    onExecutionHistoryLimitChange: vi.fn(),
     logRetentionDays: 7,
     onLogRetentionDaysChange: vi.fn(),
     autoShowLogPanel: false,
@@ -131,6 +139,7 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
       "fit-view",
       "notification",
       "tray",
+      "restore-session",
     ]);
 
     for (const group of SETTINGS_GROUPS) {
@@ -396,6 +405,60 @@ describe("settings dialog — whole-row activation (design 030 §4.2)", () => {
     // The control must follow the accent, not stay on a neutral colour.
     expect(control.className).toContain("bg-primary");
   });
+
+  it("toggles restore-session from its row", () => {
+    const { container, props } = renderDialog({ restoreSession: true });
+    const row = container.querySelector(
+      '[data-settings-row="restore-session"]',
+    ) as HTMLElement;
+
+    fireEvent.click(row);
+
+    expect(props.onRestoreSessionChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("settings dialog — new defaults", () => {
+  it("reports the table export format and delimiter defaults", () => {
+    const { container, props } = renderDialog();
+    selectGroup(container, "data");
+
+    const formatRow = container.querySelector(
+      '[data-settings-row="export-format"]',
+    ) as HTMLElement;
+    fireEvent.click(within(formatRow).getByRole("radio", { name: "Excel" }));
+    expect(props.onSimpleExportFormatChange).toHaveBeenCalledWith("xlsx");
+
+    const delimiterRow = container.querySelector(
+      '[data-settings-row="export-delimiter"]',
+    ) as HTMLElement;
+    const combo = within(delimiterRow).getByRole("combobox") as HTMLInputElement;
+    expect(combo.value).toBe("Follow source file");
+    fireEvent.click(combo);
+    const option = screen
+      .getAllByRole("option")
+      .find((node) => node.textContent === "Semicolon (;)");
+    fireEvent.click(option!);
+    expect(props.onSimpleExportDelimiterChange).toHaveBeenCalledWith(";");
+  });
+
+  it("reports the execution history limit", () => {
+    const { container, props } = renderDialog({ executionHistoryLimit: 50 });
+    selectGroup(container, "run-logs");
+
+    const row = container.querySelector(
+      '[data-settings-row="execution-history-limit"]',
+    ) as HTMLElement;
+    const combo = within(row).getByRole("combobox") as HTMLInputElement;
+    expect(combo.value).toBe("50");
+    fireEvent.click(combo);
+    const option = screen
+      .getAllByRole("option")
+      .find((node) => node.textContent === "100");
+    fireEvent.click(option!);
+
+    expect(props.onExecutionHistoryLimitChange).toHaveBeenCalledWith(100);
+  });
 });
 
 describe("settings dialog — accent row (design 034)", () => {
@@ -589,7 +652,12 @@ describe("settings dialog — directory and footer", () => {
       screen.getByRole("button", { name: "Data" }),
     );
 
-    expect(rowIds(container)).toEqual(["delimiter", "no-headers"]);
+    expect(rowIds(container)).toEqual([
+      "delimiter",
+      "no-headers",
+      "export-format",
+      "export-delimiter",
+    ]);
     expect(
       container.querySelector(`#${sectionElementId("data")}`),
     ).toBeTruthy();
@@ -616,6 +684,8 @@ describe("settings dialog — directory and footer", () => {
     expect(rowIds(container)).toEqual([
       "delimiter",
       "no-headers",
+      "export-format",
+      "export-delimiter",
     ]);
     expect(
       container.querySelector(`#${sectionElementId("data")}`),

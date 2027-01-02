@@ -30,7 +30,7 @@ import {
   isBuiltinProvider,
 } from "@/services/ai/types";
 import { loadProviderApiKey } from "@/services/ai";
-import type { DelimiterMode } from "@/types/xan";
+import type { DelimiterMode, SimpleExportFormat } from "@/types/xan";
 import type { UpdateSource } from "@/services/update";
 import type { ShortcutActionId, ShortcutMap } from "@/lib/shortcuts";
 import { SettingsRow } from "./SettingsRow";
@@ -66,39 +66,38 @@ interface SettingsTabContentProps {
   onDelimiterModeChange: (mode: DelimiterMode) => void;
   noHeaders: boolean;
   onNoHeadersChange: (value: boolean) => void;
+  simpleExportFormat: SimpleExportFormat;
+  onSimpleExportFormatChange: (value: SimpleExportFormat) => void;
+  simpleExportDelimiter: string;
+  onSimpleExportDelimiterChange: (value: string) => void;
   systemNotification: boolean;
   onSystemNotificationChange: (value: boolean) => void;
   minimizeToTray: boolean;
   onMinimizeToTrayChange: (value: boolean) => void;
   doubleClickFitView: boolean;
   onDoubleClickFitViewChange: (value: boolean) => void;
+  restoreSession: boolean;
+  onRestoreSessionChange: (value: boolean) => void;
   autoCheckUpdate: boolean;
   onAutoCheckUpdateChange: (value: boolean) => void;
-  /** Single source for app updates and plugins: GitHub (default) or Gitee. */
   updateSource: UpdateSource;
   onUpdateSourceChange: (value: UpdateSource) => void;
-  /** Bumped after the update source changes so the plugin list reloads. */
   catalogRevision?: number;
-  /** Parallel run limit; backend clamps to 1..=16. */
   maxConcurrentRuns: number;
   onMaxConcurrentRunsChange: (value: number) => void;
-  /** Log file retention in days; backend clamps to 0..=90. */
+  executionHistoryLimit: number;
+  onExecutionHistoryLimitChange: (value: number) => void;
   logRetentionDays: number;
   onLogRetentionDaysChange: (value: number) => void;
-  /** Auto-open the log drawer when a run starts (071); default off. */
   autoShowLogPanel: boolean;
   onAutoShowLogPanelChange: (value: boolean) => void;
-  /** Open `data/logs/` in the system file manager. */
   onOpenLogsDir: () => void;
-  /** Clear the "intro seen" flag so the canvas guide shows again. */
   onResetOnboarding?: () => void;
-  /** Design 083: current bindings and their editor. */
   shortcuts: ShortcutMap;
   onShortcutChange: (id: ShortcutActionId, combo: string) => void;
   onResetShortcuts: () => void;
   aiConfig: AIConfig;
   onAIConfigChange: (config: AIConfig) => void;
-  /** Used by the plugins / clear-data actions to report outcomes. */
   showToast: (
     message: string,
     type?: "info" | "success" | "warning" | "error",
@@ -258,12 +257,18 @@ export function SettingsTabContent({
   onDelimiterModeChange,
   noHeaders,
   onNoHeadersChange,
+  simpleExportFormat,
+  onSimpleExportFormatChange,
+  simpleExportDelimiter,
+  onSimpleExportDelimiterChange,
   systemNotification,
   onSystemNotificationChange,
   minimizeToTray,
   onMinimizeToTrayChange,
   doubleClickFitView,
   onDoubleClickFitViewChange,
+  restoreSession,
+  onRestoreSessionChange,
   autoCheckUpdate,
   onAutoCheckUpdateChange,
   updateSource,
@@ -271,6 +276,8 @@ export function SettingsTabContent({
   catalogRevision,
   maxConcurrentRuns,
   onMaxConcurrentRunsChange,
+  executionHistoryLimit,
+  onExecutionHistoryLimitChange,
   logRetentionDays,
   onLogRetentionDaysChange,
   autoShowLogPanel,
@@ -408,7 +415,9 @@ export function SettingsTabContent({
                     ? autoShowLogPanel
                     : row.id === "surface-tint"
                       ? surfaceTint
-                      : autoCheckUpdate;
+                      : row.id === "restore-session"
+                        ? restoreSession
+                        : autoCheckUpdate;
         const change =
           row.id === "no-headers"
             ? onNoHeadersChange
@@ -422,7 +431,9 @@ export function SettingsTabContent({
                     ? onAutoShowLogPanelChange
                     : row.id === "surface-tint"
                       ? onSurfaceTintChange
-                      : onAutoCheckUpdateChange;
+                      : row.id === "restore-session"
+                        ? onRestoreSessionChange
+                        : onAutoCheckUpdateChange;
         return (
           <SettingsSwitch
             ref={(node) => {
@@ -446,7 +457,7 @@ export function SettingsTabContent({
         const min = isRetention ? 0 : 1;
         const max = isRetention ? 90 : 16;
         return (
-          <div className="flex h-8 items-center overflow-hidden rounded-lg border border-border bg-card">
+          <div className="flex h-8 w-[108px] items-center overflow-hidden rounded-lg border border-border bg-card">
             <button
               type="button"
               aria-label={t.settingsDecrease}
@@ -470,7 +481,7 @@ export function SettingsTabContent({
                 if (Number.isNaN(next)) return;
                 change(Math.min(max, Math.max(min, next)));
               }}
-              className="h-full w-9 border-x border-border/60 bg-transparent text-center font-mono text-xs tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="h-full min-w-0 flex-1 border-x border-border/60 bg-transparent text-center font-mono text-xs tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
             <button
               type="button"
@@ -584,10 +595,86 @@ export function SettingsTabContent({
           />
         );
 
+      case "exportFormat":
+        return (
+          <SegmentChoice
+            ariaLabel={row.title}
+            value={simpleExportFormat}
+            onChange={onSimpleExportFormatChange}
+            options={[
+              { label: "CSV", value: "csv" as const },
+              { label: "Excel", value: "xlsx" as const },
+            ]}
+            width={160}
+          />
+        );
+
+      case "exportDelimiter":
+        return (
+          <div
+            ref={(node) => {
+              selectRefs.current[row.id] = node;
+            }}
+          >
+            <Select
+              ariaLabel={row.title}
+              value={simpleExportDelimiter}
+              onChange={onSimpleExportDelimiterChange}
+              options={[
+                { label: t.settingsExportDelimiterFollow, value: "auto" },
+                { label: t.splitComma, value: "," },
+                { label: t.splitSemicolon, value: ";" },
+                { label: t.splitTab, value: "\t" },
+                { label: t.splitPipe, value: "|" },
+                { label: "^", value: "^" },
+              ]}
+              placeholder={row.title}
+              size="sm"
+              width={160}
+              listMaxHeight="max-h-36"
+              portal
+              listClassName={DIALOG_LIST_CLASS}
+            />
+          </div>
+        );
+
+      case "historyLimit":
+        return (
+          <div
+            ref={(node) => {
+              selectRefs.current[row.id] = node;
+            }}
+          >
+            <Select
+              ariaLabel={row.title}
+              value={String(executionHistoryLimit)}
+              onChange={(value) =>
+                onExecutionHistoryLimitChange(Number(value))
+              }
+              options={[
+                { label: "20", value: "20" },
+                { label: "50", value: "50" },
+                { label: "100", value: "100" },
+              ]}
+              placeholder={row.title}
+              size="sm"
+              width={108}
+              listMaxHeight="max-h-36"
+              portal
+              listClassName={DIALOG_LIST_CLASS}
+            />
+          </div>
+        );
+
       case "action":
         if (row.id === "open-logs-dir") {
           return (
-            <Button variant="secondary" size="sm" onClick={onOpenLogsDir}>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-w-[108px]"
+              onClick={onOpenLogsDir}
+            >
               {t.logOpenDirAction}
             </Button>
           );
@@ -794,6 +881,8 @@ export function SettingsTabContent({
       // has to be in this list too, or clicking its row did nothing while the
       // AI dropdowns worked.
       case "delimiter":
+      case "exportDelimiter":
+      case "historyLimit":
       case "provider":
       case "model":
         return activateSelect(row.id);
@@ -814,6 +903,7 @@ export function SettingsTabContent({
       case "accent":
       case "hue":
       case "updateSource":
+      case "exportFormat":
         return undefined;
       default: {
         const unhandled: never = row.control;

@@ -2,10 +2,7 @@ use rusqlite::{Connection, params};
 use serde_json::Map;
 use std::sync::Mutex;
 
-use crate::config::get_resources_dir;
-
-/// Cap on how many execution history records are kept (LRU by insertion).
-const EXECUTION_HISTORY_MAX: i64 = 100;
+use crate::config::{execution_history_limit, get_resources_dir, normalize_execution_history_limit};
 
 #[tauri::command]
 pub async fn save_pipeline_versions(pipeline_id: String, versions: String) -> Result<(), String> {
@@ -405,8 +402,8 @@ fn platform_os_version() -> Option<String> {
 
 // Execution history
 // SQLite-backed execution records. Only summary stats are stored (no full
-// stdout), keeping each row small; the newest `EXECUTION_HISTORY_MAX` rows
-// are kept and older ones pruned on every save.
+// stdout), keeping each row small; the newest `execution_history_limit()`
+// rows (20 / 50 / 100, default 50) are kept and older ones pruned on save.
 
 struct ExecutionHistoryDb {
   conn: Mutex<Connection>,
@@ -449,9 +446,29 @@ fn get_execution_history_db() -> Option<&'static ExecutionHistoryDb> {
   })
 }
 
-/// Persist one execution record, then prune to the most recent 100 rows.
+/// Delete rows beyond the newest `limit` records.
+fn prune_history_rows(conn: &Connection, limit: i64) -> Result<(), String> {
+  conn
+    .execute(
+      "DELETE FROM execution_history WHERE id NOT IN \
+       (SELECT id FROM execution_history ORDER BY id DESC LIMIT ?1)",
+      params![limit],
+    )
+    .map_err(|e| format!("Failed to prune execution history: {}", e))?;
+  Ok(())
+}
+
+/// Apply a new retention cap to records already on disk.
+pub fn prune_execution_history(limit: u32) -> Result<(), String> {
+  let db = get_execution_history_db().ok_or("Database not initialized")?;
+  let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
+  prune_history_rows(&conn, limit as i64)
+}
+
+/// Persist one execution record, then prune to the configured retention cap.
 #[tauri::command]
 pub async fn save_execution_history(entry: String) -> Result<(), String> {
+  let limit = execution_history_limit() as i64;
   let db = get_execution_history_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
 
@@ -491,24 +508,20 @@ pub async fn save_execution_history(entry: String) -> Result<(), String> {
     .map_err(|e| format!("Failed to save execution history: {}", e))?;
 
   // LRU-style prune: keep the most recent records.
-  conn
-    .execute(
-      "DELETE FROM execution_history WHERE id NOT IN \
-       (SELECT id FROM execution_history ORDER BY id DESC LIMIT ?1)",
-      params![EXECUTION_HISTORY_MAX],
-    )
-    .map_err(|e| format!("Failed to prune execution history: {}", e))?;
+  prune_history_rows(&conn, limit)?;
 
   Ok(())
 }
 
-/// Load the most recent execution records (default 100, newest first).
+/// Load the most recent execution records (default: the configured cap).
 #[tauri::command]
 pub async fn load_execution_history(limit: Option<u32>) -> Result<String, String> {
+  let configured = execution_history_limit() as i64;
+  let max_limit = limit
+    .map(|value| normalize_execution_history_limit(value) as i64)
+    .unwrap_or(configured);
   let db = get_execution_history_db().ok_or("Database not initialized")?;
   let conn = db.conn.lock().map_err(|e| format!("Lock error: {}", e))?;
-
-  let max_limit = limit.unwrap_or(100).max(1);
 
   let mut stmt = conn
     .prepare(

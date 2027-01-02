@@ -18,8 +18,7 @@ export const enPipeline = {
   cancelExecution: "Cancel Execution",
   executionCancelled: "Execution cancelled",
   maxConcurrentRuns: "Concurrent executions",
-  maxConcurrentRunsDesc:
-    "Runs beyond this limit wait in line and start as soon as a slot frees up (1-16)",
+  maxConcurrentRunsDesc: "Maximum number of tag pages executed simultaneously",
   bottomDock: "Bottom dock",
   sidebar: "Sidebar",
   viewDockResize: "Resize panel",
@@ -413,8 +412,7 @@ export const enPipeline = {
   simpleDeleteStep: "Delete step",
   simpleDragStep: "Drag to reorder steps",
   simpleInsertAfterStep: "Add step after this",
-  simpleReorderLockedHint:
-    "This flow has branches; reorder steps in Flow",
+  simpleReorderLockedHint: "This flow has branches; reorder steps in Flow",
   simpleColumnsCount: "{count} columns",
   simpleAllColumns: "All columns",
   simpleMoreResults: "{count} more results",

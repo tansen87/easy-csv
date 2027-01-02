@@ -4,14 +4,12 @@ import { X } from "lucide-react";
 
 import { Select } from "@/components/ui/Select";
 import { useLanguage } from "@/i18n";
-import type {
-  SimpleExportFormat,
-  SimpleExportRequest,
-} from "@/modules/simple-mode/lib/simpleExport";
+import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
+import type { SimpleExportFormat } from "@/types/xan";
 
 interface SimpleExportDialogProps {
+  defaultFormat?: SimpleExportFormat;
   defaultDelimiter: string;
-  /** Auto-generated target path; shown read-only, never typed by the user. */
   defaultPath: string;
   onClose: () => void;
   onSubmit: (
@@ -20,13 +18,14 @@ interface SimpleExportDialogProps {
 }
 
 export function SimpleExportDialog({
+  defaultFormat = "csv",
   defaultDelimiter,
   defaultPath,
   onClose,
   onSubmit,
 }: SimpleExportDialogProps) {
   const { t } = useLanguage();
-  const [format, setFormat] = useState<SimpleExportFormat>("csv");
+  const [format, setFormat] = useState<SimpleExportFormat>(defaultFormat);
   const [delimiter, setDelimiter] = useState(defaultDelimiter || ",");
   const [savePath, setSavePath] = useState(defaultPath);
 

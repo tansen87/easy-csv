@@ -1,4 +1,6 @@
-export type SimpleExportFormat = "csv" | "xlsx";
+import type { SimpleExportFormat } from "@/types/xan";
+
+export type { SimpleExportFormat };
 
 export interface SimpleExportRequest {
   /** Last executable step whose prefix is run and written. */

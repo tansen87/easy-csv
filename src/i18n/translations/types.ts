@@ -210,6 +210,15 @@ export interface Translations {
   settingsGroupUpdate: string;
   settingsGroupMaintenance: string;
   settingsGroupAbout: string;
+  settingsRestoreSession: string;
+  settingsRestoreSessionDesc: string;
+  settingsExportFormat: string;
+  settingsExportFormatDesc: string;
+  settingsExportDelimiter: string;
+  settingsExportDelimiterDesc: string;
+  settingsExportDelimiterFollow: string;
+  settingsExecutionHistoryLimit: string;
+  settingsExecutionHistoryLimitDesc: string;
   settingsClear: string;
   settingsExpand: string;
   settingsCollapse: string;

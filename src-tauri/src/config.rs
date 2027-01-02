@@ -48,6 +48,17 @@ pub struct AppConfig {
   /// validation; this is only an opaque blob so a new shortcut never needs a
   /// migration. `None` → the built-in defaults.
   pub shortcuts: Option<String>,
+  /// Reopen the previous session's tabs and docked panel states on launch.
+  /// `None` → app default (true).
+  pub restore_session: Option<bool>,
+  /// Default file type for the table workspace's "Run & export":
+  /// `"csv"` (default) or `"xlsx"`.
+  pub simple_export_format: Option<String>,
+  /// Default CSV delimiter for the table workspace's export: `"auto"` follows
+  /// the source file's detected delimiter, otherwise a concrete delimiter.
+  pub simple_export_delimiter: Option<String>,
+  /// Number of execution history records to keep: 20, 50 (default) or 100.
+  pub execution_history_limit: Option<u32>,
 }
 
 impl Default for AppConfig {
@@ -66,6 +77,10 @@ impl Default for AppConfig {
       log_retention_days: None,
       auto_show_log_panel: None,
       shortcuts: None,
+      restore_session: Some(true),
+      simple_export_format: Some("csv".to_string()),
+      simple_export_delimiter: Some("auto".to_string()),
+      execution_history_limit: Some(50),
     }
   }
 }
@@ -545,6 +560,12 @@ pub fn load_config() -> Result<AppConfig, String> {
   let log_retention_days = get_config_string("log_retention_days").and_then(|v| v.parse().ok());
   let auto_show_log_panel = get_config_string("auto_show_log_panel").and_then(|v| v.parse().ok());
   let shortcuts = get_config_string("shortcuts");
+  let restore_session = get_config_string("restore_session").and_then(|v| v.parse().ok());
+  let simple_export_format = get_config_string("simple_export_format");
+  let simple_export_delimiter = get_config_string("simple_export_delimiter");
+  let execution_history_limit = get_config_string("execution_history_limit")
+    .and_then(|v| v.parse().ok())
+    .map(normalize_execution_history_limit);
 
   Ok(AppConfig {
     default_delimiter: default_delimiter.or(default.default_delimiter),
@@ -561,6 +582,10 @@ pub fn load_config() -> Result<AppConfig, String> {
     log_retention_days: log_retention_days.or(default.log_retention_days),
     auto_show_log_panel: auto_show_log_panel.or(default.auto_show_log_panel),
     shortcuts: shortcuts.or(default.shortcuts),
+    restore_session: restore_session.or(default.restore_session),
+    simple_export_format: simple_export_format.or(default.simple_export_format),
+    simple_export_delimiter: simple_export_delimiter.or(default.simple_export_delimiter),
+    execution_history_limit: execution_history_limit.or(default.execution_history_limit),
   })
 }
 
@@ -608,6 +633,18 @@ pub fn save_config(config: &AppConfig) -> Result<(), String> {
   }
   if let Some(ref v) = config.shortcuts {
     set_config_string("shortcuts", v)?;
+  }
+  if let Some(v) = config.restore_session {
+    set_config_string("restore_session", &v.to_string())?;
+  }
+  if let Some(ref v) = config.simple_export_format {
+    set_config_string("simple_export_format", v)?;
+  }
+  if let Some(ref v) = config.simple_export_delimiter {
+    set_config_string("simple_export_delimiter", v)?;
+  }
+  if let Some(v) = config.execution_history_limit {
+    set_config_string("execution_history_limit", &v.to_string())?;
   }
   Ok(())
 }
@@ -810,6 +847,101 @@ pub async fn set_auto_show_log_panel(enabled: bool) -> Result<(), String> {
   let mut config = load_config()?;
   config.auto_show_log_panel = Some(enabled);
   save_config(&config)
+}
+
+/// Default execution-history retention (the middle of 20 / 50 / 100).
+pub const EXECUTION_HISTORY_DEFAULT_LIMIT: u32 = 50;
+
+/// Snap a value onto the three offered limits: 20, 50 or 100.
+pub fn normalize_execution_history_limit(value: u32) -> u32 {
+  if value <= 20 {
+    20
+  } else if value <= 50 {
+    50
+  } else {
+    100
+  }
+}
+
+/// Configured execution-history retention, normalised to 20 / 50 / 100.
+pub fn execution_history_limit() -> u32 {
+  load_config()
+    .unwrap_or_default()
+    .execution_history_limit
+    .map(normalize_execution_history_limit)
+    .unwrap_or(EXECUTION_HISTORY_DEFAULT_LIMIT)
+}
+
+fn is_valid_simple_export_format(value: &str) -> bool {
+  matches!(value, "csv" | "xlsx")
+}
+
+fn is_valid_simple_export_delimiter(value: &str) -> bool {
+  matches!(value, "auto" | "," | ";" | "\t" | "|" | "^")
+}
+
+#[tauri::command]
+pub async fn get_restore_session() -> Option<bool> {
+  load_config().unwrap_or_default().restore_session
+}
+
+#[tauri::command]
+pub async fn set_restore_session(enabled: bool) -> Result<(), String> {
+  let mut config = load_config()?;
+  config.restore_session = Some(enabled);
+  save_config(&config)
+}
+
+#[tauri::command]
+pub async fn get_simple_export_format() -> Option<String> {
+  load_config().unwrap_or_default().simple_export_format
+}
+
+/// Persist the table workspace's default export format (`"csv"` or `"xlsx"`).
+#[tauri::command]
+pub async fn set_simple_export_format(format: String) -> Result<(), String> {
+  if !is_valid_simple_export_format(&format) {
+    return Err(format!("unknown export format: {format}"));
+  }
+  let mut config = load_config()?;
+  config.simple_export_format = Some(format);
+  save_config(&config)
+}
+
+#[tauri::command]
+pub async fn get_simple_export_delimiter() -> Option<String> {
+  load_config().unwrap_or_default().simple_export_delimiter
+}
+
+/// Persist the table workspace's default CSV export delimiter. `"auto"` follows
+/// the source file's detected delimiter; concrete delimiters are validated so a
+/// hand-edited database cannot inject an unsupported separator.
+#[tauri::command]
+pub async fn set_simple_export_delimiter(delimiter: String) -> Result<(), String> {
+  if !is_valid_simple_export_delimiter(&delimiter) {
+    return Err(format!("unknown export delimiter: {delimiter:?}"));
+  }
+  let mut config = load_config()?;
+  config.simple_export_delimiter = Some(delimiter);
+  save_config(&config)
+}
+
+#[tauri::command]
+pub async fn get_execution_history_limit() -> Option<u32> {
+  load_config().unwrap_or_default().execution_history_limit
+}
+
+/// Persist how many execution history records to keep (20 / 50 / 100). The new
+/// cap is applied to records already on disk right away; pruning is best-effort
+/// so a failure there never prevents the setting itself from saving.
+#[tauri::command]
+pub async fn set_execution_history_limit(value: u32) -> Result<(), String> {
+  let normalized = normalize_execution_history_limit(value);
+  let mut config = load_config()?;
+  config.execution_history_limit = Some(normalized);
+  save_config(&config)?;
+  let _ = crate::storage::prune_execution_history(normalized);
+  Ok(())
 }
 
 #[tauri::command]
@@ -1235,6 +1367,40 @@ mod tests {
       None
     );
     let _ = std::fs::remove_dir_all(&root);
+  }
+}
+
+/// Pure helpers that do not touch the config database.
+#[cfg(test)]
+mod limit_tests {
+  use super::*;
+
+  #[test]
+  fn execution_history_limit_snaps_to_the_three_offered_values() {
+    for (input, expected) in [
+      (0, 20),
+      (20, 20),
+      (21, 50),
+      (50, 50),
+      (51, 100),
+      (100, 100),
+      (999, 100),
+    ] {
+      assert_eq!(normalize_execution_history_limit(input), expected, "{input}");
+    }
+    assert_eq!(EXECUTION_HISTORY_DEFAULT_LIMIT, 50);
+  }
+
+  #[test]
+  fn export_settings_only_accept_known_values() {
+    assert!(is_valid_simple_export_format("csv"));
+    assert!(is_valid_simple_export_format("xlsx"));
+    assert!(!is_valid_simple_export_format("excel"));
+    for delimiter in ["auto", ",", ";", "\t", "|", "^"] {
+      assert!(is_valid_simple_export_delimiter(delimiter), "{delimiter:?}");
+    }
+    assert!(!is_valid_simple_export_delimiter(" "));
+    assert!(!is_valid_simple_export_delimiter(""));
   }
 }
 

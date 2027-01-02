@@ -44,12 +44,23 @@ export const enSettings = {
   settingsGroupLogs: "Logs",
   settingsGroupMaintenance: "Maintenance",
   settingsGroupAbout: "About",
+  settingsRestoreSession: "Restore session",
+  settingsRestoreSessionDesc:
+    "When enabled, restores the previously open tabs and panel layout",
+  settingsExportFormat: "Table export format",
+  settingsExportFormatDesc:
+    "Default file type for Run & export in the table workspace",
+  settingsExportDelimiter: "Table export delimiter",
+  settingsExportDelimiterDesc: "Default delimiter for CSV exports",
+  settingsExportDelimiterFollow: "Follow source file",
+  settingsExecutionHistoryLimit: "Execution history limit",
+  settingsExecutionHistoryLimitDesc:
+    "Keep only the most recent execution records; older ones are pruned automatically",
   logRetentionDays: "Log retention",
   logRetentionDaysDesc:
-    "One log file per day; files older than the retention are pruned at startup. 0 keeps logs in memory only.",
+    "One log file per day; files older than the retention are pruned at startup.",
   logOpenDirAction: "Open log folder",
-  logOpenDirDesc:
-    "Logs live under data/logs, one easy-csv-YYYY-MM-DD.log file per day",
+  logOpenDirDesc: "Logs live under data/logs",
   autoShowLogPanel: "Open the log panel",
   autoShowLogPanelDesc: "When enabled, open the panel log tab during runtime",
   settingsClear: "Clear",

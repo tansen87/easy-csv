@@ -2,10 +2,13 @@ import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ExecutionHistoryEntry, ExecutionHistoryInput } from "@/types/xan";
 
-const HISTORY_LIMIT = 100;
+/** Default retention: 50 records (settings offer 20 / 50 / 100). */
+export const DEFAULT_EXECUTION_HISTORY_LIMIT = 50;
 
 /** F6: persisted execution history access (SQLite via Tauri commands). */
-export function useExecutionHistory() {
+export function useExecutionHistory(
+  limit: number = DEFAULT_EXECUTION_HISTORY_LIMIT,
+) {
   const [history, setHistory] = useState<ExecutionHistoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -13,7 +16,7 @@ export function useExecutionHistory() {
     setLoading(true);
     try {
       const content = await invoke<string>("load_execution_history", {
-        limit: HISTORY_LIMIT,
+        limit,
       });
       setHistory(JSON.parse(content));
     } catch (error) {
@@ -22,7 +25,7 @@ export function useExecutionHistory() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [limit]);
 
   const saveEntry = useCallback(async (entry: ExecutionHistoryInput) => {
     try {

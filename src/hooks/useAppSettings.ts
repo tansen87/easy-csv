@@ -1,6 +1,10 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { UpdateSource } from "@/services/update";
+import type { SimpleExportFormat } from "@/types/xan";
+
+/** Export delimiters the table workspace understands (`"auto"` = source file). */
+const SIMPLE_EXPORT_DELIMITERS = new Set(["auto", ",", ";", "\t", "|", "^"]);
 
 type ShowToast = (
   message: string,
@@ -46,6 +50,15 @@ export function useAppSettings(showToastRef: React.RefObject<ShowToast>) {
   const [logRetentionDays, setLogRetentionDaysState] = useState(7);
   /** Auto-open the log drawer when a run starts (071); default off. */
   const [autoShowLogPanel, setAutoShowLogPanelState] = useState(false);
+  /** Reopen the previous session's tabs and panel layout on launch. */
+  const [restoreSession, setRestoreSessionState] = useState(true);
+  /** Default file type for the table workspace's "Run & export". */
+  const [simpleExportFormat, setSimpleExportFormatState] =
+    useState<SimpleExportFormat>("csv");
+  /** `"auto"` follows the source file's detected delimiter. */
+  const [simpleExportDelimiter, setSimpleExportDelimiterState] = useState("auto");
+  /** Execution history retention: 20 / 50 / 100 records. */
+  const [executionHistoryLimit, setExecutionHistoryLimitState] = useState(50);
 
   /** Tail of the in-flight write chain per backend command. */
   const writeQueues = useRef<Map<string, Promise<void>>>(new Map());
@@ -267,6 +280,54 @@ export function useAppSettings(showToastRef: React.RefObject<ShowToast>) {
     [persist],
   );
 
+  const setRestoreSession = useCallback(
+    (value: boolean) => {
+      setRestoreSessionState(value);
+      return persist(
+        "set_restore_session",
+        { enabled: value },
+        "restore session",
+      );
+    },
+    [persist],
+  );
+
+  const setSimpleExportFormat = useCallback(
+    (value: SimpleExportFormat) => {
+      setSimpleExportFormatState(value);
+      return persist(
+        "set_simple_export_format",
+        { format: value },
+        "table export format",
+      );
+    },
+    [persist],
+  );
+
+  const setSimpleExportDelimiter = useCallback(
+    (value: string) => {
+      setSimpleExportDelimiterState(value);
+      return persist(
+        "set_simple_export_delimiter",
+        { delimiter: value },
+        "table export delimiter",
+      );
+    },
+    [persist],
+  );
+
+  const setExecutionHistoryLimit = useCallback(
+    (value: number) => {
+      setExecutionHistoryLimitState(value);
+      return persist(
+        "set_execution_history_limit",
+        { value },
+        "execution history limit",
+      );
+    },
+    [persist],
+  );
+
   const loadDefaultDelimiter = useCallback(async () => {
     try {
       const saved = await invoke<string | null>("get_default_delimiter");
@@ -399,6 +460,58 @@ export function useAppSettings(showToastRef: React.RefObject<ShowToast>) {
     }
   }, [showToastRef]);
 
+  const loadRestoreSession = useCallback(async () => {
+    try {
+      const saved = await invoke<boolean | null>("get_restore_session");
+      if (saved !== null) setRestoreSessionState(saved);
+    } catch (error) {
+      showToastRef.current(
+        `Failed to load restore session setting: ${error}`,
+        "error",
+      );
+    }
+  }, [showToastRef]);
+
+  const loadSimpleExportFormat = useCallback(async () => {
+    try {
+      const saved = await invoke<string | null>("get_simple_export_format");
+      if (saved === "csv" || saved === "xlsx") setSimpleExportFormatState(saved);
+    } catch (error) {
+      showToastRef.current(
+        `Failed to load table export format: ${error}`,
+        "error",
+      );
+    }
+  }, [showToastRef]);
+
+  const loadSimpleExportDelimiter = useCallback(async () => {
+    try {
+      const saved = await invoke<string | null>("get_simple_export_delimiter");
+      if (typeof saved === "string" && SIMPLE_EXPORT_DELIMITERS.has(saved)) {
+        setSimpleExportDelimiterState(saved);
+      }
+    } catch (error) {
+      showToastRef.current(
+        `Failed to load table export delimiter: ${error}`,
+        "error",
+      );
+    }
+  }, [showToastRef]);
+
+  const loadExecutionHistoryLimit = useCallback(async () => {
+    try {
+      const saved = await invoke<number | null>("get_execution_history_limit");
+      if (saved === 20 || saved === 50 || saved === 100) {
+        setExecutionHistoryLimitState(saved);
+      }
+    } catch (error) {
+      showToastRef.current(
+        `Failed to load execution history limit: ${error}`,
+        "error",
+      );
+    }
+  }, [showToastRef]);
+
   const loadAll = useCallback(async () => {
     await Promise.all([
       loadDefaultDelimiter(),
@@ -412,6 +525,10 @@ export function useAppSettings(showToastRef: React.RefObject<ShowToast>) {
       loadMaxConcurrentRuns(),
       loadLogRetentionDays(),
       loadAutoShowLogPanel(),
+      loadRestoreSession(),
+      loadSimpleExportFormat(),
+      loadSimpleExportDelimiter(),
+      loadExecutionHistoryLimit(),
     ]);
   }, [
     loadDefaultDelimiter,
@@ -425,6 +542,10 @@ export function useAppSettings(showToastRef: React.RefObject<ShowToast>) {
     loadMaxConcurrentRuns,
     loadLogRetentionDays,
     loadAutoShowLogPanel,
+    loadRestoreSession,
+    loadSimpleExportFormat,
+    loadSimpleExportDelimiter,
+    loadExecutionHistoryLimit,
   ]);
 
   return {
@@ -450,6 +571,14 @@ export function useAppSettings(showToastRef: React.RefObject<ShowToast>) {
     setLogRetentionDays,
     autoShowLogPanel,
     setAutoShowLogPanel,
+    restoreSession,
+    setRestoreSession,
+    simpleExportFormat,
+    setSimpleExportFormat,
+    simpleExportDelimiter,
+    setSimpleExportDelimiter,
+    executionHistoryLimit,
+    setExecutionHistoryLimit,
     loadAll,
     flushPending,
   };

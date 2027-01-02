@@ -256,6 +256,84 @@ describe("SimpleWorkspace (design 089)", () => {
     );
   });
 
+  it("opens the export dialog with the configured defaults", () => {
+    const onRunAndExport = vi.fn();
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={onRunAndExport}
+          exportDelimiter=","
+          exportFormat="xlsx"
+          exportDelimiterPreference=";"
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "运行 / 导出" }));
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByText(/^订单明细_easycsv_\d{14}\.xlsx$/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Excel" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "运行并导出" }),
+    );
+    expect(onRunAndExport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stepId: "s1",
+        format: "xlsx",
+        delimiter: ";",
+      }),
+    );
+  });
+
+  it("uses a concrete delimiter preference for CSV exports", () => {
+    const onRunAndExport = vi.fn();
+    render(
+      <LanguageProvider>
+        <SimpleWorkspace
+          steps={steps}
+          headers={headers}
+          rows={rows}
+          inputFileName="订单明细.csv"
+          isExecuting={false}
+          onRunAndExport={onRunAndExport}
+          exportDelimiter=","
+          exportFormat="csv"
+          exportDelimiterPreference=";"
+          onAddQuick={vi.fn()}
+          onOpenCommand={vi.fn()}
+          onEditStep={vi.fn()}
+          onDeleteStep={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "运行 / 导出" }));
+    const dialog = screen.getByRole("dialog");
+    expect(
+      (within(dialog).getByRole("combobox") as HTMLInputElement).value,
+    ).toBe("分号 (;)");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "运行并导出" }),
+    );
+    expect(onRunAndExport).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "csv", delimiter: ";" }),
+    );
+  });
+
   it("shows the exported path after a successful run", async () => {
     const onRunAndExport = vi.fn().mockResolvedValue("C:\\out.csv");
     const onOpenExportFolder = vi.fn();

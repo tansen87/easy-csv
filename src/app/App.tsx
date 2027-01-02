@@ -301,7 +301,7 @@ function AppContent() {
   );
 
   // Execution history
-  const executionHistory = useExecutionHistory();
+  const executionHistory = useExecutionHistory(settings.executionHistoryLimit);
 
   // Auto-update. `beforeInstall` flushes the session because the
   // Windows installer quits the app before replacing it.
@@ -874,10 +874,23 @@ function AppContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.loadAll, tabsHook.loadRecentFiles]);
 
+  const { restoreSession, markHydrated } = session;
+  const restoreSessionWithPreference = useCallback(async () => {
+    try {
+      // Read the persisted value directly: bootstrap starts before the React
+      // settings state has necessarily re-rendered with the loaded value.
+      const saved = await invoke<boolean | null>("get_restore_session");
+      if (saved === false) return [];
+    } catch {
+      // Unreadable preference: fall back to restoring the last session.
+    }
+    return restoreSession();
+  }, [restoreSession]);
+
   useAppBootstrap({
     initialize: initializeApp,
-    restoreSession: session.restoreSession,
-    onRestoreComplete: session.markHydrated,
+    restoreSession: restoreSessionWithPreference,
+    onRestoreComplete: markHydrated,
     loadVersions: versionsHook.loadVersions,
     selectedTabId: tabsHook.selectedTabId,
     loadCsvData: tabsHook.loadCsvData,
@@ -2268,13 +2281,13 @@ function AppContent() {
             </header>
 
             <main className="absolute inset-0 flex flex-col overflow-hidden">
-              {/* Canvas and the right-hand dock share one row, so the dock is a
-                real column instead of an overlay (design 076). */}
               <div className="flex flex-1 overflow-hidden">
                 <div className="min-w-0 flex-1">
                   <HomeView
                     viewMode={viewMode}
                     onRunAndExport={handleRunAndExportSimple}
+                    simpleExportFormat={settings.simpleExportFormat}
+                    simpleExportDelimiter={settings.simpleExportDelimiter}
                     onOpenExportFolder={(path) => {
                       void invoke("reveal_paths", { paths: [path] }).catch(
                         () => {},
@@ -2607,8 +2620,6 @@ function AppContent() {
             <SettingsDialog
               isOpen={ui.showSettingsDialog}
               onClose={() => {
-                // Write anything still sitting in the 300ms save debounce
-                // before the controls unmount (design 091).
                 settings.flushPending();
                 ui.setShowSettingsDialog(false);
               }}
@@ -2616,12 +2627,18 @@ function AppContent() {
               onDelimiterModeChange={onDelimiterModeChange}
               noHeaders={settings.noHeaders}
               onNoHeadersChange={settings.setNoHeaders}
+              simpleExportFormat={settings.simpleExportFormat}
+              onSimpleExportFormatChange={settings.setSimpleExportFormat}
+              simpleExportDelimiter={settings.simpleExportDelimiter}
+              onSimpleExportDelimiterChange={settings.setSimpleExportDelimiter}
               systemNotification={settings.systemNotification}
               onSystemNotificationChange={settings.setSystemNotification}
               minimizeToTray={settings.minimizeToTray}
               onMinimizeToTrayChange={settings.setMinimizeToTray}
               doubleClickFitView={settings.doubleClickFitView}
               onDoubleClickFitViewChange={settings.setDoubleClickFitView}
+              restoreSession={settings.restoreSession}
+              onRestoreSessionChange={settings.setRestoreSession}
               autoCheckUpdate={settings.autoCheckUpdate}
               onAutoCheckUpdateChange={settings.setAutoCheckUpdate}
               updateSource={settings.updateSource}
@@ -2629,6 +2646,8 @@ function AppContent() {
               catalogRevision={pluginCatalogRevision}
               maxConcurrentRuns={settings.maxConcurrentRuns}
               onMaxConcurrentRunsChange={settings.setMaxConcurrentRuns}
+              executionHistoryLimit={settings.executionHistoryLimit}
+              onExecutionHistoryLimitChange={settings.setExecutionHistoryLimit}
               logRetentionDays={settings.logRetentionDays}
               onLogRetentionDaysChange={handleLogRetentionDaysChange}
               autoShowLogPanel={settings.autoShowLogPanel}

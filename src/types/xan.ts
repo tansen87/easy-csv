@@ -186,6 +186,9 @@ export interface BatchFilterConfig {
 /** `"auto"` = re-detect on every read; any other value is a locked delimiter. */
 export type DelimiterMode = "auto" | string;
 
+/** File type offered by the table workspace's "Run & export" dialog. */
+export type SimpleExportFormat = "csv" | "xlsx";
+
 /** Delimiter resolution reported by the `read_csv_file` command. */
 export interface CsvReadResult {
   headers: string[];

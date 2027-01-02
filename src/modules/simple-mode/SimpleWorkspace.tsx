@@ -32,6 +32,7 @@ import { SimpleAddStepMenu } from "@/modules/simple-mode/SimpleAddStepMenu";
 import { EquivalentCommandDialog } from "@/modules/simple-mode/EquivalentCommandDialog";
 import { SimpleExportDialog } from "@/modules/simple-mode/SimpleExportDialog";
 import type { SimpleExportRequest } from "@/modules/simple-mode/lib/simpleExport";
+import type { SimpleExportFormat } from "@/types/xan";
 import { buildExportPath } from "@/modules/simple-mode/lib/simpleExport";
 import { isLinearChain } from "@/modules/simple-mode/lib/simpleEdges";
 import { SimpleTable } from "@/modules/simple-mode/SimpleTable";
@@ -54,6 +55,8 @@ interface SimpleWorkspaceProps {
   onOpenExportFolder?: (path: string) => void;
   onCancel?: () => void;
   exportDelimiter?: string;
+  exportFormat?: SimpleExportFormat;
+  exportDelimiterPreference?: string;
   onAddQuick: (request: QuickActionRequest) => void;
   onOpenCommand: (state: CommandDialogState) => void;
   onEditStep: (step: PipelineStep, anchor?: { x: number; y: number }) => void;
@@ -136,6 +139,8 @@ export function SimpleWorkspace({
   onOpenExportFolder,
   onCancel,
   exportDelimiter = ",",
+  exportFormat = "csv",
+  exportDelimiterPreference = "auto",
   onAddQuick,
   onOpenCommand,
   onEditStep,
@@ -204,9 +209,9 @@ export function SimpleWorkspace({
   const openExport = useCallback(() => {
     // The target name is fixed when the dialog opens: source folder, source
     // name, `_easycsv_` and the export time.
-    setExportPath(buildExportPath(tab?.inputFile, fileName, "csv"));
+    setExportPath(buildExportPath(tab?.inputFile, fileName, exportFormat));
     setExportOpen(true);
-  }, [tab?.inputFile, fileName]);
+  }, [tab?.inputFile, fileName, exportFormat]);
 
   const openMenuAt = useCallback(
     (element: HTMLElement, insertAfterStepId?: string) => {
@@ -1041,7 +1046,12 @@ export function SimpleWorkspace({
 
       {exportOpen && lastExecutable && onRunAndExport && (
         <SimpleExportDialog
-          defaultDelimiter={exportDelimiter}
+          defaultFormat={exportFormat}
+          defaultDelimiter={
+            exportDelimiterPreference === "auto"
+              ? exportDelimiter
+              : exportDelimiterPreference
+          }
           defaultPath={exportPath}
           onClose={() => setExportOpen(false)}
           onSubmit={async (options) => {

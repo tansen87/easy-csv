@@ -34,6 +34,9 @@ export type SettingsControl =
   | "model"
   | "apiKey"
   | "updateSource"
+  | "exportFormat"
+  | "exportDelimiter"
+  | "historyLimit"
   | "danger";
 
 export interface SettingsRowDef {
@@ -314,6 +317,23 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
           "后台",
         ],
       },
+      {
+        id: "restore-session",
+        titleKey: "settingsRestoreSession",
+        descKey: "settingsRestoreSessionDesc",
+        control: "checkbox",
+        keywords: [
+          "restore",
+          "session",
+          "startup",
+          "tabs",
+          "recover",
+          "恢复",
+          "会话",
+          "启动",
+          "标签页",
+        ],
+      },
     ],
   },
   {
@@ -342,6 +362,39 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
         control: "checkbox",
         keywords: ["header", "headers", "column names", "表头", "首行", "列名"],
       },
+      {
+        id: "export-format",
+        titleKey: "settingsExportFormat",
+        descKey: "settingsExportFormatDesc",
+        control: "exportFormat",
+        keywords: [
+          "export",
+          "format",
+          "csv",
+          "excel",
+          "xlsx",
+          "导出",
+          "格式",
+          "文件类型",
+        ],
+      },
+      {
+        id: "export-delimiter",
+        titleKey: "settingsExportDelimiter",
+        descKey: "settingsExportDelimiterDesc",
+        control: "exportDelimiter",
+        keywords: [
+          "export",
+          "delimiter",
+          "separator",
+          "csv",
+          "导出",
+          "分隔符",
+          "逗号",
+          "分号",
+          "制表符",
+        ],
+      },
     ],
   },
   {
@@ -361,6 +414,24 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
           "并行",
           "标签页",
           "排队",
+        ],
+      },
+      {
+        id: "execution-history-limit",
+        titleKey: "settingsExecutionHistoryLimit",
+        descKey: "settingsExecutionHistoryLimitDesc",
+        control: "historyLimit",
+        keywords: [
+          "history",
+          "execution",
+          "limit",
+          "retention",
+          "keep",
+          "执行历史",
+          "历史",
+          "保留",
+          "条数",
+          "记录",
         ],
       },
       {

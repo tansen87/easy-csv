@@ -129,6 +129,38 @@ const CASES: SetterCase[] = [
     command: "set_auto_show_log_panel",
     args: { enabled: true },
   },
+  {
+    name: "restore session",
+    setter: "setRestoreSession",
+    valueKey: "restoreSession",
+    value: false,
+    command: "set_restore_session",
+    args: { enabled: false },
+  },
+  {
+    name: "table export format",
+    setter: "setSimpleExportFormat",
+    valueKey: "simpleExportFormat",
+    value: "xlsx",
+    command: "set_simple_export_format",
+    args: { format: "xlsx" },
+  },
+  {
+    name: "table export delimiter",
+    setter: "setSimpleExportDelimiter",
+    valueKey: "simpleExportDelimiter",
+    value: ";",
+    command: "set_simple_export_delimiter",
+    args: { delimiter: ";" },
+  },
+  {
+    name: "execution history limit",
+    setter: "setExecutionHistoryLimit",
+    valueKey: "executionHistoryLimit",
+    value: 20,
+    command: "set_execution_history_limit",
+    args: { value: 20 },
+  },
 ];
 
 describe("useAppSettings — debounced auto-save", () => {
@@ -305,6 +337,14 @@ describe("useAppSettings — debounced auto-save", () => {
           return 8;
         case "get_log_retention_days":
           return 14;
+        case "get_restore_session":
+          return false;
+        case "get_simple_export_format":
+          return "xlsx";
+        case "get_simple_export_delimiter":
+          return ";";
+        case "get_execution_history_limit":
+          return 100;
         default:
           return null;
       }
@@ -320,6 +360,10 @@ describe("useAppSettings — debounced auto-save", () => {
     expect(result.current.autoDetectDelimiter).toBe(false);
     expect(result.current.maxConcurrentRuns).toBe(8);
     expect(result.current.logRetentionDays).toBe(14);
+    expect(result.current.restoreSession).toBe(false);
+    expect(result.current.simpleExportFormat).toBe("xlsx");
+    expect(result.current.simpleExportDelimiter).toBe(";");
+    expect(result.current.executionHistoryLimit).toBe(100);
     const setCalls = mockInvoke.mock.calls.filter(([cmd]) =>
       String(cmd).startsWith("set_"),
     );
