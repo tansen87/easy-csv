@@ -10,6 +10,8 @@
  * - a group survives when a row inside it matches — with only the matching rows
  *   kept — or when the **group name** itself matches, in which case the whole
  *   group is kept (that is how the plugin panel, which has no rows, is found);
+ * - a subgroup survives the same way: its own name matches (keeping all its
+ *   rows) or some of its rows match (keeping only those rows);
  * - the result keeps the input order: settings must not shuffle around.
  */
 
@@ -25,11 +27,20 @@ export interface SearchableRow {
   keywords?: string[];
 }
 
+export interface SearchableSubgroup {
+  id: string;
+  name: string;
+  keywords?: string[];
+  rows: SearchableRow[];
+}
+
 export interface SearchableGroup {
   id: string;
   name: string;
   groupKeywords?: string[];
   rows: SearchableRow[];
+  /** Sub-sections inside the group, each with its own heading and rows. */
+  subgroups?: SearchableSubgroup[];
   /** A group summarised by its heading rather than by rows. */
   summary?: "plugins" | "shortcuts";
 }
@@ -81,6 +92,25 @@ export function filterSettings<T extends SearchableGroup>(
     // plugin panel it is the *only* way in — the group holds no rows.
     if (groupMatches(group, terms)) {
       out.push(group);
+      continue;
+    }
+    if (group.subgroups && group.subgroups.length > 0) {
+      const kept: SearchableSubgroup[] = [];
+      for (const subgroup of group.subgroups) {
+        if (hits([subgroup.name, ...(subgroup.keywords ?? [])], terms)) {
+          kept.push(subgroup);
+          continue;
+        }
+        const rows = subgroup.rows.filter((row) => rowMatches(row, terms));
+        if (rows.length > 0) kept.push({ ...subgroup, rows });
+      }
+      if (kept.length > 0) {
+        out.push({
+          ...group,
+          rows: kept.flatMap((subgroup) => subgroup.rows),
+          subgroups: kept,
+        });
+      }
       continue;
     }
     const rows = group.rows.filter((row) => rowMatches(row, terms));

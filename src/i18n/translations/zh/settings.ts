@@ -39,6 +39,7 @@ export const zhSettings = {
   settingsGroupRun: "运行",
   settingsGroupLogs: "日志",
   settingsGroupMaintenance: "维护",
+  settingsGroupAbout: "关于",
   logRetentionDays: "日志保留天数",
   logRetentionDaysDesc:
     "每天一个日志文件, 超过保留天数在启动时清理; 0 = 只存内存, 不写文件",

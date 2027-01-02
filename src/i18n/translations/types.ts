@@ -209,6 +209,7 @@ export interface Translations {
   shortcutResetAll: string;
   settingsGroupUpdate: string;
   settingsGroupMaintenance: string;
+  settingsGroupAbout: string;
   settingsClear: string;
   settingsExpand: string;
   settingsCollapse: string;

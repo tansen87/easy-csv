@@ -43,6 +43,7 @@ export const enSettings = {
   settingsGroupRun: "Runs",
   settingsGroupLogs: "Logs",
   settingsGroupMaintenance: "Maintenance",
+  settingsGroupAbout: "About",
   logRetentionDays: "Log retention",
   logRetentionDaysDesc:
     "One log file per day; files older than the retention are pruned at startup. 0 keeps logs in memory only.",

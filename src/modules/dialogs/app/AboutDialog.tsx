@@ -1,38 +1,18 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
-import { invoke } from "@tauri-apps/api/core";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
 import { Button } from "@/components/ui/Button";
 import { useLanguage } from "@/i18n";
+import {
+  appSystemLine,
+  appWebviewLine,
+  buildAppInfoReport,
+  useAppInfo,
+} from "@/hooks/useAppInfo";
 import appIcon from "@/assets/app-icon.png";
 
 const REPO_URL = "https://github.com/tansen87/easy-csv";
 const REPO_LABEL = "github.com/tansen87/easy-csv";
-
-interface AppInfo {
-  version: string;
-  tauriVersion: string;
-  platform: string;
-  arch: string;
-  /** Release name, e.g. "Windows 11 Pro 24H2 (26100.2314)". */
-  osVersion: string;
-  /** WebView2 / WebKit version reported by the webview runtime. */
-  webviewVersion: string;
-}
-
-const PLATFORM_LABELS: Record<string, string> = {
-  windows: "Windows",
-  macos: "macOS",
-  linux: "Linux",
-};
-
-const ARCH_LABELS: Record<string, string> = {
-  x86_64: "x64",
-  aarch64: "arm64",
-  x86: "x86",
-  i686: "x86",
-  arm: "arm",
-};
 
 interface AboutDialogProps {
   isOpen: boolean;
@@ -42,23 +22,8 @@ interface AboutDialogProps {
 /** Compact colophon: build facts from the binary, plus the author signature. */
 export function AboutDialog({ isOpen, onClose }: AboutDialogProps) {
   const { t } = useLanguage();
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  const info = useAppInfo(isOpen);
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-    invoke<AppInfo>("get_app_info")
-      .then((next) => {
-        if (!cancelled) setInfo(next);
-      })
-      .catch(() => {
-        // Keep the em dashes; the dialog still opens with what it knows.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -83,32 +48,9 @@ export function AboutDialog({ isOpen, onClose }: AboutDialogProps) {
 
   if (!isOpen) return null;
 
-  const platformLabel = info
-    ? (PLATFORM_LABELS[info.platform] ?? info.platform)
-    : "—";
-  const archLabel = info ? (ARCH_LABELS[info.arch] ?? info.arch) : "—";
-  // Windows ships WebView2, macOS/Linux the system WebKit. The engine name is
-  // the useful half: "158.0.4370.45" alone means nothing in a bug report.
-  const webviewEngine = info?.platform === "windows" ? "WebView2" : "WebKit";
-  const webviewLine = info?.webviewVersion
-    ? `${webviewEngine} ${info.webviewVersion}`
-    : "—";
-  // The OS release already names the platform; keep the bare platform as the
-  // fallback for hosts that cannot report a release.
-  const systemLine = info
-    ? `${info.osVersion || platformLabel} · ${archLabel}`
-    : "—";
-
-  // One fact per line: this pastes into a bug report, and a single "·"-joined
-  // string is unreadable there — reviewers scan for the WebView line first.
-  const versionBlock = info
-    ? [
-        `easy-csv ${info.version}`,
-        `Tauri ${info.tauriVersion}`,
-        webviewLine,
-        systemLine,
-      ].join("\n")
-    : "";
+  const webviewLine = appWebviewLine(info);
+  const systemLine = appSystemLine(info);
+  const versionBlock = info ? buildAppInfoReport(info) : "";
 
   const handleCopy = () => {
     if (!versionBlock) return;

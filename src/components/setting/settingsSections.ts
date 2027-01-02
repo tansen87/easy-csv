@@ -10,8 +10,9 @@ import type { Translations } from "@/i18n/translations/types";
  * 2. the group list is the single source for both the nav entries and the
  *    content pages. Both are asserted in `SettingsDialog.test.tsx`.
  *
- * Order: General, Data, Runs & logs, Shortcuts, Plugins, AI, Updates, Maintenance. Destructive actions live in
- * Maintenance at the bottom; plugins precede AI because xan must be installed
+ * Order: General, Data, Runs & logs, Shortcuts, Plugins, AI, About. About
+ * merges Updates and Maintenance; destructive actions live in its Maintenance
+ * subsection at the bottom. Plugins precede AI because xan must be installed
  * before anything runs while AI is optional.
  */
 
@@ -53,15 +54,112 @@ export interface SettingsRowDef {
   dangerous?: true;
 }
 
+export interface SettingsSubgroupDef {
+  id: string;
+  nameKey: SettingsTextKey;
+  /** Aliases for the subgroup name (cross-language search, synonyms). */
+  keywords?: string[];
+  rows: SettingsRowDef[];
+}
+
 export interface SettingsGroupDef {
   id: string;
   nameKey: SettingsTextKey;
   /** Aliases for the group name itself (lets a category name be searched). */
   groupKeywords?: string[];
   rows: SettingsRowDef[];
+  /**
+   * Optional sub-sections rendered as their own heading + card. `rows` stays
+   * the flat list of every row in the group, in render order.
+   */
+  subgroups?: SettingsSubgroupDef[];
   /** The group's content is an embedded panel instead of rows. */
   summary?: "plugins" | "shortcuts";
 }
+
+const UPDATE_ROWS: SettingsRowDef[] = [
+  {
+    id: "update-source",
+    titleKey: "settingsUpdateSource",
+    descKey: "settingsUpdateSourceDesc",
+    control: "updateSource",
+    keywords: [
+      "update",
+      "source",
+      "channel",
+      "mirror",
+      "github",
+      "gitee",
+      "plugin",
+      "plugins",
+      "更新源",
+      "更新渠道",
+      "镜像",
+      "下载源",
+      "插件",
+      "插件源",
+    ],
+  },
+  {
+    id: "auto-check-update",
+    // Names what happens on its own, not the menu command.
+    titleKey: "settingsAutoCheckUpdate",
+    descKey: "settingsAutoCheckUpdateDesc",
+    control: "checkbox",
+    keywords: ["update", "upgrade", "version", "release", "更新", "升级", "版本"],
+  },
+];
+
+const MAINTENANCE_ROWS: SettingsRowDef[] = [
+  {
+    id: "onboarding-reset",
+    titleKey: "onboardingReset",
+    descKey: "onboardingResetDesc",
+    control: "action",
+    keywords: [
+      "onboarding",
+      "guide",
+      "tour",
+      "welcome",
+      "引导",
+      "新手",
+      "教程",
+    ],
+  },
+  {
+    id: "clear-execution-history",
+    titleKey: "clearExecutionHistory",
+    descKey: "clearExecutionHistoryDesc",
+    control: "danger",
+    dangerous: true,
+    keywords: ["history", "clear", "delete", "历史", "清除", "删除", "记录"],
+  },
+  // One row per AI data action, so each is searchable (design 030 §0.5).
+  {
+    id: "ai-clear-conversations",
+    titleKey: "aiClearConversations",
+    descKey: "aiClearConversationsDesc",
+    control: "danger",
+    dangerous: true,
+    keywords: ["conversation", "chat", "history", "对话", "聊天", "清除", "删除"],
+  },
+  {
+    id: "ai-clear-feedback",
+    titleKey: "aiClearFeedback",
+    descKey: "aiClearFeedbackDesc",
+    control: "danger",
+    dangerous: true,
+    keywords: ["feedback", "rating", "反馈", "评价", "清除", "删除"],
+  },
+  {
+    id: "ai-clear-corrections",
+    titleKey: "aiClearCorrections",
+    descKey: "aiClearCorrectionsDesc",
+    control: "danger",
+    dangerous: true,
+    keywords: ["correction", "rule", "纠正", "规则", "清除", "删除"],
+  },
+];
 
 export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   {
@@ -378,92 +476,35 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
     ],
   },
   {
-    id: "update",
-    nameKey: "settingsGroupUpdate",
-    rows: [
-      {
-        id: "update-source",
-        titleKey: "settingsUpdateSource",
-        descKey: "settingsUpdateSourceDesc",
-        control: "updateSource",
-        keywords: [
-          "update",
-          "source",
-          "channel",
-          "mirror",
-          "github",
-          "gitee",
-          "plugin",
-          "plugins",
-          "更新源",
-          "更新渠道",
-          "镜像",
-          "下载源",
-          "插件",
-          "插件源",
-        ],
-      },
-      {
-        id: "auto-check-update",
-        // Names what happens on its own, not the menu command.
-        titleKey: "settingsAutoCheckUpdate",
-        descKey: "settingsAutoCheckUpdateDesc",
-        control: "checkbox",
-        keywords: ["update", "upgrade", "version", "release", "更新", "升级", "版本"],
-      },
+    // Updates and maintenance are the two halves of "About": the page opens
+    // with the app's identity, then what can update it, then what it can wipe.
+    id: "about",
+    nameKey: "settingsGroupAbout",
+    groupKeywords: [
+      "about",
+      "app",
+      "application",
+      "version",
+      "info",
+      "关于",
+      "软件",
+      "应用",
+      "版本",
+      "版本信息",
     ],
-  },
-  {
-    id: "maintenance",
-    nameKey: "settingsGroupMaintenance",
-    rows: [
+    rows: [...UPDATE_ROWS, ...MAINTENANCE_ROWS],
+    subgroups: [
       {
-        id: "onboarding-reset",
-        titleKey: "onboardingReset",
-        descKey: "onboardingResetDesc",
-        control: "action",
-        keywords: [
-          "onboarding",
-          "guide",
-          "tour",
-          "welcome",
-          "引导",
-          "新手",
-          "教程",
-        ],
+        id: "update",
+        nameKey: "settingsGroupUpdate",
+        keywords: ["update", "updates", "upgrade", "更新", "升级"],
+        rows: UPDATE_ROWS,
       },
       {
-        id: "clear-execution-history",
-        titleKey: "clearExecutionHistory",
-        descKey: "clearExecutionHistoryDesc",
-        control: "danger",
-        dangerous: true,
-        keywords: ["history", "clear", "delete", "历史", "清除", "删除", "记录"],
-      },
-      // One row per AI data action, so each is searchable (design 030 §0.5).
-      {
-        id: "ai-clear-conversations",
-        titleKey: "aiClearConversations",
-        descKey: "aiClearConversationsDesc",
-        control: "danger",
-        dangerous: true,
-        keywords: ["conversation", "chat", "history", "对话", "聊天", "清除", "删除"],
-      },
-      {
-        id: "ai-clear-feedback",
-        titleKey: "aiClearFeedback",
-        descKey: "aiClearFeedbackDesc",
-        control: "danger",
-        dangerous: true,
-        keywords: ["feedback", "rating", "反馈", "评价", "清除", "删除"],
-      },
-      {
-        id: "ai-clear-corrections",
-        titleKey: "aiClearCorrections",
-        descKey: "aiClearCorrectionsDesc",
-        control: "danger",
-        dangerous: true,
-        keywords: ["correction", "rule", "纠正", "规则", "清除", "删除"],
+        id: "maintenance",
+        nameKey: "settingsGroupMaintenance",
+        keywords: ["maintenance", "维护"],
+        rows: MAINTENANCE_ROWS,
       },
     ],
   },
@@ -485,25 +526,40 @@ export interface SettingsRowModel extends SettingsRowDef {
   description?: string;
 }
 
+export interface SettingsSubgroupModel {
+  id: string;
+  name: string;
+  keywords?: string[];
+  rows: SettingsRowModel[];
+}
+
 export interface SettingsGroupModel {
   id: string;
   name: string;
   groupKeywords?: string[];
   rows: SettingsRowModel[];
+  subgroups?: SettingsSubgroupModel[];
   summary?: "plugins" | "shortcuts";
 }
 
 /** Resolve i18n keys once, so search / render work on plain strings. */
 export function buildSettingsModel(t: Translations): SettingsGroupModel[] {
+  const resolveRow = (row: SettingsRowDef): SettingsRowModel => ({
+    ...row,
+    title: t[row.titleKey],
+    description: row.descKey ? t[row.descKey] : undefined,
+  });
   return SETTINGS_GROUPS.map((group) => ({
     id: group.id,
     name: t[group.nameKey],
     groupKeywords: group.groupKeywords,
     summary: group.summary,
-    rows: group.rows.map((row) => ({
-      ...row,
-      title: t[row.titleKey],
-      description: row.descKey ? t[row.descKey] : undefined,
+    rows: group.rows.map(resolveRow),
+    subgroups: group.subgroups?.map((subgroup) => ({
+      id: subgroup.id,
+      name: t[subgroup.nameKey],
+      keywords: subgroup.keywords,
+      rows: subgroup.rows.map(resolveRow),
     })),
   }));
 }

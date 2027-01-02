@@ -17,6 +17,7 @@ import { Select } from "@/components/ui/Select";
 import { DelimiterModeSelect } from "@/components/ui/DelimiterModeSelect";
 import { PluginSection } from "./PluginSection";
 import { ShortcutsSection } from "./ShortcutsSection";
+import { SettingsAboutCard } from "./SettingsAboutCard";
 import { SettingsGroupCard } from "./SettingsGroupCard";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { SettingsSwitch } from "./SettingsSwitch";
@@ -821,6 +822,108 @@ export function SettingsTabContent({
     }
   };
 
+  const renderRow = (row: SettingsRowModel) => (
+    <React.Fragment key={row.id}>
+      <SettingsRow
+        id={row.id}
+        title={row.title}
+        description={row.description}
+        highlight={query}
+        extra={renderExtra(row)}
+        onActivate={activate(row)}
+      >
+        {renderControl(row)}
+      </SettingsRow>
+
+      {row.id === "ai-custom-provider" && customExpanded && (
+        <div className="space-y-3 border-b border-border/60 bg-muted/30 px-4 py-3">
+          <div>
+            <label className="block text-xs font-medium">
+              {t.aiProviderName}
+            </label>
+            <input
+              type="text"
+              value={aiConfig.providerName || ""}
+              onChange={(event) =>
+                onAIConfigChange({
+                  ...aiConfig,
+                  providerName: event.target.value,
+                })
+              }
+              placeholder="Provider"
+              className="mt-1 h-8 w-[280px] rounded-lg border border-border bg-card px-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium">{t.aiBaseUrl}</label>
+            <input
+              type="text"
+              value={aiConfig.baseUrl}
+              onChange={(event) =>
+                onAIConfigChange({
+                  ...aiConfig,
+                  baseUrl: event.target.value,
+                })
+              }
+              placeholder="https://api.example.com/v1"
+              className="mt-1 h-8 w-full max-w-[420px] rounded-lg border border-border bg-card px-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
+            />
+          </div>
+          <div>
+            <span className="block text-xs font-medium">{t.aiModels}</span>
+            <div className="mt-1 space-y-2">
+              {(aiConfig.models && aiConfig.models.length > 0
+                ? aiConfig.models
+                : [""]
+              ).map((model, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={model}
+                    onChange={(event) => {
+                      const models = [
+                        ...(aiConfig.models && aiConfig.models.length > 0
+                          ? aiConfig.models
+                          : [""]),
+                      ];
+                      models[index] = event.target.value;
+                      updateCustomModels(models);
+                    }}
+                    placeholder="Kimi-K2.6"
+                    className="h-8 w-[240px] rounded-lg border border-border bg-card px-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t.remove}
+                    onClick={() => {
+                      const models = [...(aiConfig.models || [])];
+                      models.splice(index, 1);
+                      updateCustomModels(models);
+                    }}
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-2"
+              onClick={() =>
+                updateCustomModels([...(aiConfig.models || []), ""])
+              }
+            >
+              <Plus className="h-3 w-3" />
+              {t.aiAddModel}
+            </Button>
+          </div>
+        </div>
+      )}
+    </React.Fragment>
+  );
+
   return (
     // `flex-1 min-h-0`, not `h-full`: this pane sits *below* the dialog's search
     // bar in a flex column, so `height: 100%` would measure the parent's full
@@ -869,128 +972,43 @@ export function SettingsTabContent({
                   />
                 </section>
               ) : (
-                <section className="mb-6">
-                  <SettingsSectionHeading
-                    id={sectionElementId(group.id)}
-                    name={group.name}
-                  />
-                  <SettingsGroupCard>
-                    {group.rows.map((row) => (
-                      <React.Fragment key={row.id}>
-                        <SettingsRow
-                          id={row.id}
-                          title={row.title}
-                          description={row.description}
-                          highlight={query}
-                          extra={renderExtra(row)}
-                          onActivate={activate(row)}
-                        >
-                          {renderControl(row)}
-                        </SettingsRow>
-
-                        {row.id === "ai-custom-provider" && customExpanded && (
-                          <div className="space-y-3 border-b border-border/60 bg-muted/30 px-4 py-3">
-                            <div>
-                              <label className="block text-xs font-medium">
-                                {t.aiProviderName}
-                              </label>
-                              <input
-                                type="text"
-                                value={aiConfig.providerName || ""}
-                                onChange={(event) =>
-                                  onAIConfigChange({
-                                    ...aiConfig,
-                                    providerName: event.target.value,
-                                  })
-                                }
-                                placeholder="Provider"
-                                className="mt-1 h-8 w-[280px] rounded-lg border border-border bg-card px-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-medium">
-                                {t.aiBaseUrl}
-                              </label>
-                              <input
-                                type="text"
-                                value={aiConfig.baseUrl}
-                                onChange={(event) =>
-                                  onAIConfigChange({
-                                    ...aiConfig,
-                                    baseUrl: event.target.value,
-                                  })
-                                }
-                                placeholder="https://api.example.com/v1"
-                                className="mt-1 h-8 w-full max-w-[420px] rounded-lg border border-border bg-card px-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
-                              />
-                            </div>
-                            <div>
-                              <span className="block text-xs font-medium">
-                                {t.aiModels}
-                              </span>
-                              <div className="mt-1 space-y-2">
-                                {(aiConfig.models && aiConfig.models.length > 0
-                                  ? aiConfig.models
-                                  : [""]
-                                ).map((model, index) => (
-                                  <div
-                                    key={index}
-                                    className="flex items-center gap-2"
-                                  >
-                                    <input
-                                      type="text"
-                                      value={model}
-                                      onChange={(event) => {
-                                        const models = [
-                                          ...(aiConfig.models &&
-                                          aiConfig.models.length > 0
-                                            ? aiConfig.models
-                                            : [""]),
-                                        ];
-                                        models[index] = event.target.value;
-                                        updateCustomModels(models);
-                                      }}
-                                      placeholder="Kimi-K2.6"
-                                      className="h-8 w-[240px] rounded-lg border border-border bg-card px-2 text-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/20"
-                                    />
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      aria-label={t.remove}
-                                      onClick={() => {
-                                        const models = [
-                                          ...(aiConfig.models || []),
-                                        ];
-                                        models.splice(index, 1);
-                                        updateCustomModels(models);
-                                      }}
-                                    >
-                                      <X className="h-3 w-3" />
-                                    </Button>
-                                  </div>
-                                ))}
-                              </div>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                className="mt-2"
-                                onClick={() =>
-                                  updateCustomModels([
-                                    ...(aiConfig.models || []),
-                                    "",
-                                  ])
-                                }
-                              >
-                                <Plus className="h-3 w-3" />
-                                {t.aiAddModel}
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-
-                      </React.Fragment>
-                    ))}
-                  </SettingsGroupCard>
+                <section
+                  className="mb-6"
+                  id={
+                    group.id === "about"
+                      ? sectionElementId(group.id)
+                      : undefined
+                  }
+                  tabIndex={group.id === "about" ? -1 : undefined}
+                >
+                  {/* About opens with the brand block, so a group heading above
+                      it would only repeat the product name. */}
+                  {group.id !== "about" && (
+                    <SettingsSectionHeading
+                      id={sectionElementId(group.id)}
+                      name={group.name}
+                    />
+                  )}
+                  {group.subgroups && group.subgroups.length > 0 ? (
+                    <div className="space-y-6">
+                      {group.id === "about" && <SettingsAboutCard />}
+                      {group.subgroups.map((subgroup) => (
+                        <div key={subgroup.id}>
+                          <SettingsSectionHeading
+                            id={`${sectionElementId(group.id)}-${subgroup.id}`}
+                            name={subgroup.name}
+                          />
+                          <SettingsGroupCard>
+                            {subgroup.rows.map(renderRow)}
+                          </SettingsGroupCard>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <SettingsGroupCard>
+                      {group.rows.map(renderRow)}
+                    </SettingsGroupCard>
+                  )}
                 </section>
               )}
             </section>

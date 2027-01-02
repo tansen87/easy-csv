@@ -147,6 +147,43 @@ describe("settings catalogue — accent aliases (design 034)", () => {
   });
 });
 
+describe("settings catalogue — About subgroups", () => {
+  const model = buildSettingsModel(zh);
+
+  it("matches a subgroup name and keeps all of its rows", () => {
+    const result = filterSettings(model, "更新");
+    expect(result.map((group) => group.id)).toEqual(["about"]);
+    expect(result[0].subgroups?.map((subgroup) => subgroup.id)).toEqual([
+      "update",
+    ]);
+    expect(result[0].rows.map((row) => row.id)).toEqual([
+      "update-source",
+      "auto-check-update",
+    ]);
+  });
+
+  it("matches a row inside a subgroup and keeps that subgroup", () => {
+    const result = filterSettings(model, "清除执行历史");
+    expect(result.map((group) => group.id)).toEqual(["about"]);
+    expect(result[0].subgroups?.map((subgroup) => subgroup.id)).toEqual([
+      "maintenance",
+    ]);
+    expect(result[0].rows.map((row) => row.id)).toEqual([
+      "clear-execution-history",
+    ]);
+  });
+
+  it("keeps the whole group when the group name itself matches", () => {
+    const result = filterSettings(model, "关于");
+    expect(result.map((group) => group.id)).toEqual(["about"]);
+    expect(result[0].subgroups?.map((subgroup) => subgroup.id)).toEqual([
+      "update",
+      "maintenance",
+    ]);
+    expect(result[0].rows).toHaveLength(7);
+  });
+});
+
 describe("countMatches", () => {
   it("counts rows, and a panel as one", () => {
     expect(countMatches(groups)).toBe(5);

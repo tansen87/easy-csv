@@ -197,7 +197,7 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
   });
 
   // Group order is a product decision: General, Data, Runs & logs,
-  // Shortcuts, Plugins, AI, Updates, Maintenance.
+  // Shortcuts, Plugins, AI, About (Updates + Maintenance).
   // Plugins precede AI because xan must be installed before anything runs.
   it("orders the directory as defined — plugins before AI", () => {
     const { container } = renderDialog();
@@ -209,8 +209,49 @@ describe("settings dialog — structure contracts (design 030 §0.4)", () => {
       "Shortcuts",
       "Plugins",
       "AI",
-      "Updates",
-      "Maintenance",
+      "About",
+    ]);
+  });
+
+  it("renders About as a brand block followed by the Updates and Maintenance cards", () => {
+    const { container } = renderDialog();
+    selectGroup(container, "about");
+
+    const section = container.querySelector(
+      `#${sectionElementId("about")}`,
+    ) as HTMLElement;
+    expect(section).toBeTruthy();
+    // The brand block is the page's title; only the two subsection headings
+    // remain.
+    expect(
+      Array.from(section.querySelectorAll("h3")).map((node) => node.textContent),
+    ).toEqual(["Updates", "Maintenance"]);
+
+    // Brand block: icon, product name, and version facts.
+    expect(container.querySelector('img[src*="app-icon"]')).toBeTruthy();
+    expect(container.textContent).toContain("Easy Csv");
+
+    // Two subsections, in order, each with its own heading and rows.
+    const updateHeading = container.querySelector(
+      `#${sectionElementId("about")}-update`,
+    ) as HTMLElement;
+    const maintenanceHeading = container.querySelector(
+      `#${sectionElementId("about")}-maintenance`,
+    ) as HTMLElement;
+    expect(updateHeading.textContent).toContain("Updates");
+    expect(maintenanceHeading.textContent).toContain("Maintenance");
+    expect(
+      updateHeading.compareDocumentPosition(maintenanceHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(rowIds(container)).toEqual([
+      "update-source",
+      "auto-check-update",
+      "onboarding-reset",
+      "clear-execution-history",
+      "ai-clear-conversations",
+      "ai-clear-feedback",
+      "ai-clear-corrections",
     ]);
   });
 
@@ -277,6 +318,32 @@ describe("settings dialog — search (design 030 §4.3)", () => {
     fireEvent.keyDown(window, { key: "/" });
 
     expect(document.activeElement).toBe(searchbox());
+  });
+
+  it("matches a subgroup name and keeps only that subsection", () => {
+    const { container } = renderDialog();
+
+    type("维护");
+
+    expect(rowIds(container)).toEqual([
+      "onboarding-reset",
+      "clear-execution-history",
+      "ai-clear-conversations",
+      "ai-clear-feedback",
+      "ai-clear-corrections",
+    ]);
+    expect(container.textContent).toContain("Maintenance");
+    expect(container.textContent).not.toContain("Updates");
+  });
+
+  it("matches a row inside About and keeps its subsection heading", () => {
+    const { container } = renderDialog();
+
+    type("更新源");
+
+    expect(rowIds(container)).toEqual(["update-source"]);
+    expect(container.textContent).toContain("Updates");
+    expect(container.textContent).not.toContain("Maintenance");
   });
 });
 
